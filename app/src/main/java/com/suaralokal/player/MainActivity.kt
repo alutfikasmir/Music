@@ -126,6 +126,33 @@ private var TextMuted by mutableStateOf(Color(0xFF9499A0))
 private val DangerRed = Color(0xFFFF6B6B)
 private val SheetScrim = Color.Black.copy(alpha = 0.62f)
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+private val FloatingSheetShape = RoundedCornerShape(28.dp)
+
+@Composable
+private fun GlassFloatingSheet(
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .clip(FloatingSheetShape)
+            .background(SheetGlassBg.copy(alpha = 0.96f))
+            .border(1.dp, GlassBorder, FloatingSheetShape)
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 12.dp, bottom = 6.dp)
+                .align(Alignment.CenterHorizontally)
+                .width(42.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(TextMuted.copy(alpha = 0.45f))
+        )
+        content()
+    }
+}
 
 private val MotionTween = tween<IntOffset>(durationMillis = 280, easing = FastOutSlowInEasing)
 private val FadeInTween = fadeIn(tween(200, easing = FastOutSlowInEasing))
@@ -1848,15 +1875,17 @@ private fun LibraryScreen(
         ModalBottomSheet(
             onDismissRequest = { showMultiSelectSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
+            GlassFloatingSheet {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
+                    
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1894,6 +1923,7 @@ private fun LibraryScreen(
                     selectedIds = emptySet()
                 }
             }
+                    }
         }
     }
 
@@ -1901,13 +1931,15 @@ private fun LibraryScreen(
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
+            GlassFloatingSheet {
             Column(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Sort by", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
@@ -1926,6 +1958,7 @@ private fun LibraryScreen(
                     }
                 }
             }
+                    }
         }
     }
 }
@@ -2141,12 +2174,14 @@ private fun PlaylistsScreen(
         ModalBottomSheet(
             onDismissRequest = { showExportChoice = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Export format", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated)
@@ -2159,6 +2194,7 @@ private fun PlaylistsScreen(
                     contentAlignment = Alignment.Center
                 ) { Text("Export as JSON", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
             }
+                    }
         }
     }
 
@@ -2166,12 +2202,14 @@ private fun PlaylistsScreen(
         ModalBottomSheet(
             onDismissRequest = { showCreate = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("New playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = newName, onValueChange = { newName = it }, singleLine = true,
@@ -2198,6 +2236,7 @@ private fun PlaylistsScreen(
                     ) { Text("Create", color = OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
+                    }
         }
     }
 }
@@ -2396,12 +2435,14 @@ private fun PlaylistDetailFullScreen(
         ModalBottomSheet(
             onDismissRequest = { songToRemove = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(s.title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                 ConceptMenuRow("Remove from playlist", DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) {
                     songToRemove = null
@@ -2412,6 +2453,7 @@ private fun PlaylistDetailFullScreen(
                     onSongMoreClick(s)
                 }
             }
+                    }
         }
     }
 
@@ -2419,12 +2461,14 @@ private fun PlaylistDetailFullScreen(
         ModalBottomSheet(
             onDismissRequest = { showMenu = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(playlist.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                 if (!isReadOnly) {
                     ConceptMenuRow("Add songs to playlist", TextPrimary, FontWeight.SemiBold, { PlusIcon(TextPrimary, 17.dp) }) { showMenu = false; showAddSongs = true }
@@ -2435,6 +2479,7 @@ private fun PlaylistDetailFullScreen(
                     ConceptMenuRow("Delete playlist", DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) { showMenu = false; onDeletePlaylist() }
                 }
             }
+                    }
         }
     }
 
@@ -2442,12 +2487,14 @@ private fun PlaylistDetailFullScreen(
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sort playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 if (!isReadOnly) SortOptionRow("Custom order", customOrder) { customOrder = true }
                 PlaylistSortOption.values().forEach { opt ->
@@ -2457,6 +2504,7 @@ private fun PlaylistDetailFullScreen(
                 }
                 Spacer(Modifier.height(6.dp)); AscDescToggle(sortAsc) { customOrder = false; sortAsc = it }
             }
+                    }
         }
     }
 
@@ -2464,12 +2512,14 @@ private fun PlaylistDetailFullScreen(
         ModalBottomSheet(
             onDismissRequest = { showAddSongs = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Text("Add songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
                 LazyColumn(modifier = Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     val candidates = allSongs.filterNot { playlist.songIds.contains(it.id) }
@@ -2489,6 +2539,7 @@ private fun PlaylistDetailFullScreen(
                     }
                 }
             }
+                    }
         }
     }
 
@@ -2496,12 +2547,14 @@ private fun PlaylistDetailFullScreen(
         ModalBottomSheet(
             onDismissRequest = { showRename = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Rename playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = renameText, onValueChange = { renameText = it }, singleLine = true,
@@ -2521,6 +2574,7 @@ private fun PlaylistDetailFullScreen(
                     }
                 }
             }
+                    }
         }
     }
 }
@@ -2660,16 +2714,19 @@ private fun ArtistDetailFullScreen(
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = SheetGlassBg,
+            containerColor = Color.Transparent,
             scrimColor = SheetScrim,
-            shape = SheetShape,
+            shape = FloatingSheetShape,
+        dragHandle = null,
             tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassFloatingSheet {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sort artist songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 PlaylistSortOption.values().forEach { opt -> SortOptionRow(opt.label, sortOption == opt) { sortOption = opt } }
                 Spacer(Modifier.height(6.dp)); AscDescToggle(sortAsc) { sortAsc = it }
             }
+                    }
         }
     }
 }
@@ -2823,12 +2880,14 @@ private fun FullSongListSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetGlassBg,
+        containerColor = Color.Transparent,
         scrimColor = SheetScrim,
-        shape = SheetShape,
+        shape = FloatingSheetShape,
+        dragHandle = null,
         tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            GlassFloatingSheet {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(
                 "$title (${songs.size})",
                 color = TextPrimary,
@@ -2862,7 +2921,8 @@ private fun FullSongListSheet(
                 }
             }
         }
-    }
+                }
+        }
 }
 
 @Composable
@@ -3145,6 +3205,13 @@ private fun NowPlayingFullScreen(
     var npDragY by remember { mutableFloatStateOf(0f) }
     var upNextDragY by remember { mutableFloatStateOf(0f) }
 
+    LaunchedEffect(showUpNext) {
+        if (!showUpNext) {
+            delay(300)
+            upNextDragY = 0f
+        }
+    }
+
     // Continuous drag-to-reorder state for Up Next queue
     val qRowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
     var draggingQueueIdx by remember { mutableStateOf<Int?>(null) }
@@ -3379,16 +3446,17 @@ private fun NowPlayingFullScreen(
                     .fillMaxWidth()
                     .fillMaxHeight(0.76f)
                     .offset { IntOffset(0, upNextDragY.roundToInt()) }
-                    .clip(SheetShape)
-                    .background(SheetGlassBg)
-                    .border(1.dp, GlassBorder, SheetShape)
                     .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .clip(FloatingSheetShape)
+                    .background(SheetGlassBg.copy(alpha = 0.96f))
+                    .border(1.dp, GlassBorder, FloatingSheetShape)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragEnd = { if (upNextDragY > 120f) showUpNext = false; upNextDragY = 0f },
+                            onDragEnd = { if (upNextDragY > 120f) showUpNext = false else upNextDragY = 0f },
                             onDragCancel = { upNextDragY = 0f },
                             onVerticalDrag = { change, delta -> change.consume(); upNextDragY = (upNextDragY + delta).coerceAtLeast(0f) }
                         )
@@ -3566,15 +3634,17 @@ private fun SongActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetGlassBg,
+        containerColor = Color.Transparent,
         scrimColor = SheetScrim,
-        shape = SheetShape,
+        shape = FloatingSheetShape,
+        dragHandle = null,
         tonalElevation = 0.dp
     ) {
+            GlassFloatingSheet {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(top = 4.dp, bottom = 24.dp),
@@ -3611,7 +3681,8 @@ private fun SongActionSheet(
                 ConceptMenuRow("Delete from device", DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) { onDismiss(); onDelete() }
             }
         }
-    }
+                }
+        }
 }
 
 @Composable
@@ -3642,12 +3713,14 @@ private fun SleepTimerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetGlassBg,
+        containerColor = Color.Transparent,
         scrimColor = SheetScrim,
-        shape = SheetShape,
+        shape = FloatingSheetShape,
+        dragHandle = null,
         tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassFloatingSheet {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Sleep timer", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             listOf(15, 30, 45, 60).forEach { mins ->
                 SortOptionRow("$mins minutes", false) { onSelectMinutes(mins) }
@@ -3660,7 +3733,8 @@ private fun SleepTimerSheet(
                 ) { Text("Turn off timer", color = DangerRed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
-    }
+                }
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -3694,15 +3768,17 @@ private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetGlassBg,
+        containerColor = Color.Transparent,
         scrimColor = SheetScrim,
-        shape = SheetShape,
+        shape = FloatingSheetShape,
+        dragHandle = null,
         tonalElevation = 0.dp
     ) {
+            GlassFloatingSheet {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
@@ -3727,7 +3803,8 @@ private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
                 }
             }
         }
-    }
+                }
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -3741,12 +3818,14 @@ private fun DeleteConfirmSheet(songs: List<Song>, onDismiss: () -> Unit, onConfi
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetGlassBg,
+        containerColor = Color.Transparent,
         scrimColor = SheetScrim,
-        shape = SheetShape,
+        shape = FloatingSheetShape,
+        dragHandle = null,
         tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GlassFloatingSheet {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Delete permanently?", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(message, color = TextMuted, fontSize = 15.sp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3754,7 +3833,8 @@ private fun DeleteConfirmSheet(songs: List<Song>, onDismiss: () -> Unit, onConfi
                 Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(DangerRed).bounceClick(onConfirm), contentAlignment = Alignment.Center) { Text("Delete", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
-    }
+                }
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -3770,12 +3850,14 @@ private fun AddToPlaylistSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetGlassBg,
+        containerColor = Color.Transparent,
         scrimColor = SheetScrim,
-        shape = SheetShape,
+        shape = FloatingSheetShape,
+        dragHandle = null,
         tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            GlassFloatingSheet {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (count == 1) "Add to playlist" else "Add $count songs to playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -3803,7 +3885,8 @@ private fun AddToPlaylistSheet(
                 }
             }
         }
-    }
+                }
+        }
 }
 
 @Composable
@@ -3841,13 +3924,15 @@ private fun SettingsEqualizerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SheetGlassBg,
+        containerColor = Color.Transparent,
         scrimColor = SheetScrim,
-        shape = SheetShape,
+        shape = FloatingSheetShape,
+        dragHandle = null,
         tonalElevation = 0.dp
     ) {
+            GlassFloatingSheet {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 28.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("Settings", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -3964,7 +4049,8 @@ private fun SettingsEqualizerSheet(
                 contentAlignment = Alignment.Center
             ) { Text("Rescan local library", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
         }
-    }
+                }
+        }
 }
 
 @Composable
