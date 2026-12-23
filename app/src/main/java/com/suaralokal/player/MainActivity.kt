@@ -1799,7 +1799,6 @@ private fun LibraryScreen(
             onDismissRequest = { showSortSheet = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp),
@@ -2042,7 +2041,6 @@ private fun PlaylistsScreen(
             onDismissRequest = { showExportChoice = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Export format", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -2066,7 +2064,6 @@ private fun PlaylistsScreen(
             onDismissRequest = { showCreate = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("New playlist", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -2259,7 +2256,6 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { songToRemove = null },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(s.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
@@ -2281,7 +2277,6 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showMenu = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(playlist.name, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
@@ -2303,7 +2298,6 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showSortSheet = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sort playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -2324,7 +2318,6 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showAddSongs = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
                 Text("Add songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
@@ -2354,7 +2347,6 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showRename = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Rename playlist", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -2517,7 +2509,6 @@ private fun ArtistDetailFullScreen(
             onDismissRequest = { showSortSheet = false },
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sort artist songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -2747,7 +2738,6 @@ private fun FullSongListSheet(
         onDismissRequest = onDismiss,
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
             Text("$title (${songs.size})", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, bottom = 10.dp))
@@ -3400,7 +3390,6 @@ private fun SongActionSheet(
         onDismissRequest = onDismiss,
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(
             modifier = Modifier
@@ -3472,7 +3461,6 @@ private fun SleepTimerSheet(
         onDismissRequest = onDismiss,
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Sleep timer", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -3523,7 +3511,6 @@ private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(
             modifier = Modifier
@@ -3568,7 +3555,6 @@ private fun DeleteConfirmSheet(songs: List<Song>, onDismiss: () -> Unit, onConfi
         onDismissRequest = onDismiss,
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Delete permanently?", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -3596,7 +3582,6 @@ private fun AddToPlaylistSheet(
         onDismissRequest = onDismiss,
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (count == 1) "Add to playlist" else "Add $count songs to playlist", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -3666,7 +3651,6 @@ private fun SettingsEqualizerSheet(
         onDismissRequest = onDismiss,
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 8.dp),
