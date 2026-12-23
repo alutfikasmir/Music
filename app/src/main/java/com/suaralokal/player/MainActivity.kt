@@ -1728,7 +1728,7 @@ private fun LibraryScreen(
                                 }
                             }
 
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = draggingLetter != null,
                                 enter = scaleIn(spring(dampingRatio = 0.75f)) + FadeInTween,
                                 exit = scaleOut(tween(150)) + FadeOutTween,
