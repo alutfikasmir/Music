@@ -3246,7 +3246,7 @@ private fun NowPlayingFullScreen(
         }
 
         // Glass Up Next Panel
-        AnimatedVisibility(
+        androidx.compose.animation.AnimatedVisibility(
             visible = showUpNext,
             enter = slideInVertically(MotionTween) { it } + FadeInTween,
             exit = slideOutVertically(MotionTween) { it } + FadeOutTween,
