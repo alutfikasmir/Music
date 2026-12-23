@@ -211,20 +211,6 @@ private object SessionStore {
     }
 }
 
-private data class FolderGroup(val name: String, val path: String, val songs: List<Song>)
-
-private fun buildFolderGroups(songs: List<Song>): List<FolderGroup> {
-    return songs
-        .groupBy { song ->
-            val parent = song.filePath?.let { File(it).parentFile }
-            parent?.absolutePath ?: "Unknown"
-        }
-        .map { (path, list) ->
-            val name = if (path == "Unknown") "Unknown folder" else File(path).name.ifBlank { path }
-            FolderGroup(name = name, path = path, songs = list.sortedBy { it.title.lowercase() })
-        }
-        .sortedBy { it.name.lowercase() }
-}
 
 private suspend fun readRealSampleRateHz(filePath: String?): Int? = withContext(Dispatchers.IO) {
     if (filePath.isNullOrBlank()) return@withContext null
