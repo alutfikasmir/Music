@@ -2965,7 +2965,11 @@ private fun PlaylistDetailFullScreen(
             .fillMaxSize()
             .graphicsLayer {
                 translationY = animatedPlDragY
-                alpha = 1f - (animatedPlDragY / 1400f).coerceIn(0f, 0.25f)
+                val dragP = (animatedPlDragY / 420f).coerceIn(0f, 1f)
+                val topR = (24f * dragP).dp
+                shadowElevation = if (animatedPlDragY > 1f) 24.dp.toPx() * dragP else 0f
+                shape = RoundedCornerShape(topStart = topR, topEnd = topR)
+                clip = animatedPlDragY > 1f
             }
             .background(BgMatte)
     ) {
@@ -3375,7 +3379,11 @@ private fun ArtistDetailFullScreen(
             .fillMaxSize()
             .graphicsLayer {
                 translationY = animatedArtDragY
-                alpha = 1f - (animatedArtDragY / 1400f).coerceIn(0f, 0.25f)
+                val dragP = (animatedArtDragY / 420f).coerceIn(0f, 1f)
+                val topR = (24f * dragP).dp
+                shadowElevation = if (animatedArtDragY > 1f) 24.dp.toPx() * dragP else 0f
+                shape = RoundedCornerShape(topStart = topR, topEnd = topR)
+                clip = animatedArtDragY > 1f
             }
             .background(BgMatte)
     ) {
@@ -3547,7 +3555,11 @@ private fun AlbumDetailFullScreen(
             .fillMaxSize()
             .graphicsLayer {
                 translationY = animatedAlbDragY
-                alpha = 1f - (animatedAlbDragY / 1400f).coerceIn(0f, 0.25f)
+                val dragP = (animatedAlbDragY / 420f).coerceIn(0f, 1f)
+                val topR = (24f * dragP).dp
+                shadowElevation = if (animatedAlbDragY > 1f) 24.dp.toPx() * dragP else 0f
+                shape = RoundedCornerShape(topStart = topR, topEnd = topR)
+                clip = animatedAlbDragY > 1f
             }
             .background(BgMatte)
     ) {
@@ -4309,14 +4321,20 @@ private fun NowPlayingFullScreen(
         }
     }
 
+    val npDragProgress = (animatedNpDragY / 420f).coerceIn(0f, 1f)
+    val npTopRadius = (24f * npDragProgress).dp
+    val npShape = RoundedCornerShape(topStart = npTopRadius, topEnd = npTopRadius)
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
                 translationY = animatedNpDragY
-                alpha = 1f - (animatedNpDragY / 1400f).coerceIn(0f, 0.25f)
+                shadowElevation = if (animatedNpDragY > 1f) 24.dp.toPx() * npDragProgress else 0f
+                shape = npShape
+                clip = animatedNpDragY > 1f
             }
-            .background(BgMatte)
+            .background(BgMatte, npShape)
     ) {
         AmbientGradientBackground(
             dominantColor = ambientColor,
@@ -4348,8 +4366,8 @@ private fun NowPlayingFullScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
-                        ChevronDownIcon(TextPrimary, 18.dp)
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
+                        ChevronDownIcon(TextPrimary, 22.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(sourceName, color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -4359,8 +4377,8 @@ private fun NowPlayingFullScreen(
                             }
                         }
                     }
-                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
-                        MoreDotsIcon(TextPrimary, 16.dp)
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
+                        MoreDotsIcon(TextPrimary, 20.dp)
                     }
                 }
 
@@ -4378,7 +4396,8 @@ private fun NowPlayingFullScreen(
                             trackKey = song.id,
                             isPlaying = isPlaying,
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .fillMaxWidth(0.82f)
+                                .widthIn(max = 320.dp)
                                 .aspectRatio(1f)
                                 .graphicsLayer {
                                     translationX = coverAnimX
@@ -4407,7 +4426,7 @@ private fun NowPlayingFullScreen(
                                 }
                         ) { _ ->
                             Box(
-                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).background(SurfaceSolid),
+                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(SurfaceSolid),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (song.albumArtUri != null) AsyncImage(model = rememberArtworkRequest(song.albumArtUri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -4416,7 +4435,7 @@ private fun NowPlayingFullScreen(
                         }
                     } else {
                         Box(
-                            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp))
+                            modifier = Modifier.fillMaxWidth(0.82f).widthIn(max = 320.dp).aspectRatio(1f).clip(RoundedCornerShape(24.dp))
                                 .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(22.dp)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -4509,12 +4528,12 @@ private fun NowPlayingFullScreen(
                         label = "NpTrackInfo"
                     ) { current ->
                         Column {
-                            Text(current.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee())
+                            Text(current.title, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee())
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(current.artist, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onArtistClick))
-                                Text(" • ", color = TextMuted, fontSize = 14.sp)
-                                Text(current.album, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onAlbumClick))
+                                Text(current.artist, color = TextMuted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onArtistClick))
+                                Text(" • ", color = TextMuted, fontSize = 15.sp)
+                                Text(current.album, color = TextMuted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onAlbumClick))
                             }
                         }
                     }
@@ -4528,14 +4547,14 @@ private fun NowPlayingFullScreen(
                         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
                         label = "FavPop"
                     )
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
                         Box(modifier = Modifier.graphicsLayer { scaleX = favPop; scaleY = favPop }) {
-                            HeartOutlineIcon(favTint, isFavorite, 18.dp)
+                            HeartOutlineIcon(favTint, isFavorite, 22.dp)
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
-                        PlusIcon(TextPrimary, 17.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
+                        PlusIcon(TextPrimary, 21.dp)
                     }
                 }
             }
@@ -4547,19 +4566,19 @@ private fun NowPlayingFullScreen(
             val shownProgress = if (isDraggingSlider) sliderDragValue else playbackProgress
             val shownPositionMs = if (isDraggingSlider) (sliderDragValue * durationMs).toLong() else positionMs
             val trackHeight by animateDpAsState(
-                targetValue = if (isDraggingSlider) 7.dp else 4.dp,
+                targetValue = if (isDraggingSlider) 8.dp else 5.5.dp,
                 animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
                 label = "SeekTrackHeight"
             )
             val thumbRadius by animateDpAsState(
-                targetValue = if (isDraggingSlider) 8.dp else 5.5.dp,
+                targetValue = if (isDraggingSlider) 9.5.dp else 7.5.dp,
                 animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
                 label = "SeekThumbRadius"
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(34.dp)
+                    .height(48.dp)
                     .pointerInput(song.id, durationMs) {
                         detectTapGestures { offset ->
                             val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -4587,7 +4606,7 @@ private fun NowPlayingFullScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(20.dp)) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(24.dp)) {
                     val hPx = trackHeight.toPx()
                     val rPx = thumbRadius.toPx()
                     val cy = size.height / 2f
@@ -4631,13 +4650,13 @@ private fun NowPlayingFullScreen(
                 Text(
                     formatTime(shownPositionMs),
                     color = timeColor,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (isDraggingSlider) FontWeight.SemiBold else FontWeight.Normal
                 )
                 Text(
                     "-${formatTime((durationMs - shownPositionMs).coerceAtLeast(0L))}",
                     color = timeColor,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = if (isDraggingSlider) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
@@ -4646,33 +4665,33 @@ private fun NowPlayingFullScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
+                horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(64.dp)
                         .clip(CircleShape)
                         .background(GlassFill)
                         .border(1.dp, GlassBorder, CircleShape)
                         .bounceClick(onPrev),
                     contentAlignment = Alignment.Center
-                ) { PrevFillIcon(TextPrimary, 20.dp) }
+                ) { PrevFillIcon(TextPrimary, 28.dp) }
                 MorphingPlayPauseButton(
                     isPlaying = isPlaying,
                     onClick = onPlayPause,
                     containerColor = SurfaceElevated,
                     iconTint = TextPrimary,
-                    size = 72.dp
+                    size = 82.dp
                 )
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(64.dp)
                         .clip(CircleShape)
                         .background(GlassFill)
                         .border(1.dp, GlassBorder, CircleShape)
                         .bounceClick(onNext),
                     contentAlignment = Alignment.Center
-                ) { NextFillIcon(TextPrimary, 20.dp) }
+                ) { NextFillIcon(TextPrimary, 28.dp) }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -4682,26 +4701,26 @@ private fun NowPlayingFullScreen(
                 val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(180), label = "LyricsTint")
                 val queueTint by animateColorAsState(if (showUpNext) AccentMint else TextMuted, tween(180), label = "QueueTint")
                 Row(
-                    modifier = Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(22.dp)).padding(horizontal = 6.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(24.dp)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) { ShuffleIcon(shuffleTint, 18.dp) }
-                    Box(Modifier.width(1.dp).height(18.dp).background(GlassBorder))
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) { ShuffleIcon(shuffleTint, 21.dp) }
+                    Box(Modifier.width(1.dp).height(20.dp).background(GlassBorder))
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
                         RepeatIcon(
                             tint = repeatTint,
-                            size = 18.dp,
+                            size = 21.dp,
                             isRepeatOne = repeatMode == Player.REPEAT_MODE_ONE
                         )
                     }
                 }
                 Row(
-                    modifier = Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(22.dp)).padding(horizontal = 6.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(24.dp)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) { LyricsMinimalIcon(lyricsTint, 18.dp) }
-                    Box(Modifier.width(1.dp).height(18.dp).background(GlassBorder))
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) { QueueMinimalIcon(queueTint, 18.dp) }
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) { LyricsMinimalIcon(lyricsTint, 21.dp) }
+                    Box(Modifier.width(1.dp).height(20.dp).background(GlassBorder))
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) { QueueMinimalIcon(queueTint, 21.dp) }
                 }
             }
         }
@@ -5816,7 +5835,7 @@ private fun MorphingPlayPauseButton(
             label = "playPauseMorph"
         ) { playing ->
             Box(modifier = Modifier.graphicsLayer { rotationZ = if (playing) 0f else -2f }) {
-                if (playing) PauseFillIcon(iconTint, 26.dp) else PlayFillIcon(iconTint, 24.dp)
+                if (playing) PauseFillIcon(iconTint, 34.dp) else PlayFillIcon(iconTint, 32.dp)
             }
         }
     }
