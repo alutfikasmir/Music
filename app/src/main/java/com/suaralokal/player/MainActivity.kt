@@ -2827,7 +2827,6 @@ private fun PlaylistDetailFullScreen(
 
             Row(
                 modifier = Modifier
-                    .animateItem()
                     .scale(if (isDragging) 1.03f else 1f)
                     .zIndex(if (isDragging) 1f else 0f)
                     .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
@@ -4202,8 +4201,7 @@ private fun NowPlayingFullScreen(
 
                         Box(
                             modifier = Modifier
-                                .animateItem()
-                                .scale(if (isDragging) 1.03f else 1f)
+                                            .scale(if (isDragging) 1.03f else 1f)
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
