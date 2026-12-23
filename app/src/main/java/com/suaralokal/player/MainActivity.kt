@@ -1,5 +1,5 @@
 package com.suaralokal.player
-
+import androidx.compose.animation.animateColorAsState
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
@@ -3970,7 +3970,7 @@ private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
 @Composable private fun HeartOutlineIcon(tint: Color, filled: Boolean, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round
+        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
 
         // Bagian pergelangan tangan (kiri)
         val cuff = Path().apply {
