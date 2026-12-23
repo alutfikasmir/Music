@@ -1260,8 +1260,8 @@ private fun MusicAppRoot(
 
         AnimatedVisibility(
             visible = showNowPlaying && currentSong != null,
-            enter = slideInVertically(MotionTween) { it } + FadeInTween,
-            exit = slideOutVertically(MotionTween) { it } + FadeOutTween
+            enter = slideInVertically(MotionTween) { it },
+            exit = slideOutVertically(MotionTween) { it }
         ) {
             currentSong?.let { song ->
                 val isFav = favoriteIds.contains(song.id)
@@ -1626,6 +1626,10 @@ private fun LibraryScreen(
     var showSortSheet by remember { mutableStateOf(false) }
     var showMultiSelectSheet by remember { mutableStateOf(false) }
     var draggingLetter by remember { mutableStateOf<String?>(null) }
+    var lastDraggedLetter by remember { mutableStateOf("") }
+    LaunchedEffect(draggingLetter) {
+        if (draggingLetter != null) lastDraggedLetter = draggingLetter!!
+    }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     LaunchedEffect(songs) {
         val validIds = songs.mapTo(mutableSetOf()) { it.id }
@@ -1989,13 +1993,27 @@ private fun LibraryScreen(
                                         .border(1.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(22.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(draggingLetter.orEmpty(), color = TextPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                                    Text(lastDraggedLetter, color = TextPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
                             JumpToActiveSongChip(
                                 visible = showJumpToActive && !isSelecting,
-                                onClick = { scope.launch { listState.animateScrollToItem(activeSongIndex) } },
+                                onClick = {
+                                    scope.launch {
+                                        val firstVisible = listState.firstVisibleItemIndex
+                                        val distance = abs(activeSongIndex - firstVisible)
+                                        if (distance > 25) {
+                                            val preTarget = if (activeSongIndex > firstVisible) {
+                                                (activeSongIndex - 15).coerceAtLeast(0)
+                                            } else {
+                                                (activeSongIndex + 15).coerceAtMost(sortedSongs.lastIndex)
+                                            }
+                                            listState.scrollToItem(preTarget)
+                                        }
+                                        listState.animateScrollToItem(activeSongIndex)
+                                    }
+                                },
                                 accentColor = AccentMint,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
@@ -2816,11 +2834,15 @@ private fun PlaylistDetailFullScreen(
             }
         }
 
-        items(displayedSongs.size, key = { idx ->
-            val id = displayedSongs[idx].id
-            val occ = displayedSongs.subList(0, idx).count { it.id == id }
-            "pld_${id}_$occ"
-        }) { idx ->
+        val plKeys = run {
+            val seen = HashMap<Long, Int>(displayedSongs.size)
+            displayedSongs.map { item ->
+                val occ = seen.getOrDefault(item.id, 0)
+                seen[item.id] = occ + 1
+                "pld_${item.id}_$occ"
+            }
+        }
+        items(displayedSongs.size, key = { idx -> plKeys[idx] }) { idx ->
             val s = displayedSongs[idx]
             val isActive = s.id == currentSongId
             val isDragging = draggingIdx == idx
@@ -3881,6 +3903,22 @@ private fun NowPlayingFullScreen(
 
     // Continuous drag-to-reorder state for Up Next queue
     val qRowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
+    val upNextListState = rememberLazyListState()
+    val upNextScope = rememberCoroutineScope()
+    val activeQueueIdx = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id } }
+    val queueKeys = remember(queue) {
+        val seen = HashMap<Long, Int>(queue.size)
+        queue.map { item ->
+            val occ = seen.getOrDefault(item.id, 0)
+            seen[item.id] = occ + 1
+            "q_${item.id}_$occ"
+        }
+    }
+    LaunchedEffect(showUpNext) {
+        if (showUpNext && activeQueueIdx >= 0) {
+            upNextListState.scrollToItem((activeQueueIdx - 2).coerceAtLeast(0))
+        }
+    }
     var draggingQueueIdx by remember { mutableStateOf<Int?>(null) }
     var queueDragOffsetY by remember { mutableFloatStateOf(0f) }
     val currentQueueState = rememberUpdatedState(queue)
@@ -3914,7 +3952,7 @@ private fun NowPlayingFullScreen(
                     .pointerInput(showLyrics) {
                         if (!showLyrics) {
                             detectVerticalDragGestures(
-                                onDragEnd = { if (npDragY > 140f) onDismiss(); npDragY = 0f },
+                                onDragEnd = { if (npDragY > 140f) onDismiss() else npDragY = 0f },
                                 onDragCancel = { npDragY = 0f },
                                 onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
                             )
@@ -4179,6 +4217,19 @@ private fun NowPlayingFullScreen(
                             Text("${queue.size} songs • Drag handle to reorder", color = TextMuted, fontSize = 13.sp)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            if (activeQueueIdx >= 0) {
+                                Text("Current", color = AccentMint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRippleClickable {
+                                    upNextScope.launch {
+                                        val target = (activeQueueIdx - 2).coerceAtLeast(0)
+                                        val firstVisible = upNextListState.firstVisibleItemIndex
+                                        if (abs(target - firstVisible) > 25) {
+                                            val pre = if (target > firstVisible) (target - 12).coerceAtLeast(0) else (target + 12).coerceAtMost(queue.lastIndex)
+                                            upNextListState.scrollToItem(pre)
+                                        }
+                                        upNextListState.animateScrollToItem(target)
+                                    }
+                                })
+                            }
                             Text("Clear", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRippleClickable { confirmClearQueue = true })
                             Text("Close", color = TextMuted, fontSize = 14.sp, modifier = Modifier.noRippleClickable { showUpNext = false })
                         }
@@ -4186,14 +4237,11 @@ private fun NowPlayingFullScreen(
                     Spacer(Modifier.height(12.dp))
                 }
                 LazyColumn(
+                    state = upNextListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 18.dp)
                 ) {
-                    items(queue.size, key = { idx ->
-                        val id = queue[idx].id
-                        val occ = queue.subList(0, idx).count { it.id == id }
-                        "q_${id}_$occ"
-                    }) { idx ->
+                    items(queue.size, key = { idx -> queueKeys[idx] }) { idx ->
                         val qSong = queue[idx]
                         val current = qSong.id == song.id
                         val isDragging = draggingQueueIdx == idx
@@ -5054,15 +5102,20 @@ private fun JumpToActiveSongChip(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(GlassFill.copy(alpha = 0.94f))
-                .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(50))
+                .background(SurfaceElevated.copy(alpha = 0.97f))
+                .border(1.dp, accentColor.copy(alpha = 0.50f), RoundedCornerShape(50))
                 .bounceClick(onClick)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            MiniEqualizerBars(isPlaying = true, color = accentColor, modifier = Modifier.size(14.dp))
-            Text(text = "Ke lagu aktif", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(accentColor)
+            )
+            Text(text = "Jump to playing", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
