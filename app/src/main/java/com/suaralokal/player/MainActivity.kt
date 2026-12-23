@@ -956,8 +956,8 @@ private fun MusicAppRoot(
     }
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomInset = (if (currentSong != null) 158.dp else 88.dp) + navBottomInset
-    val detailBottomInset = (if (currentSong != null) 92.dp else 24.dp) + navBottomInset
+    val bottomInset = (if (currentSong != null) 168.dp else 94.dp) + navBottomInset
+    val detailBottomInset = (if (currentSong != null) 98.dp else 24.dp) + navBottomInset
 
     Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
         AnimatedContent(
@@ -1276,41 +1276,58 @@ private fun MusicAppRoot(
         if (!isDetailOpen) {
             StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
         }
-        // Floating MiniPlayer (always visible including detail pages) & BottomNavBar (main tabs only)
-        Column(
+        // Unified Floating Dock: MiniPlayer (always visible including detail pages) & BottomNavBar (main tabs only)
+        val showMiniPlayer = currentSong != null
+        val showBottomNav = !isDetailOpen
+        var lastShownSong by remember { mutableStateOf<Song?>(null) }
+        if (currentSong != null) lastShownSong = currentSong
+        AnimatedVisibility(
+            visible = showMiniPlayer || showBottomNav,
+            enter = slideInVertically(MotionTween) { it / 2 } + FadeInTween,
+            exit = slideOutVertically(MotionTween) { it / 2 } + FadeOutTween,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            var lastShownSong by remember { mutableStateOf<Song?>(null) }
-            if (currentSong != null) lastShownSong = currentSong
-            AnimatedVisibility(
-                visible = currentSong != null,
-                enter = slideInVertically(MotionTween) { it / 2 } + FadeInTween,
-                exit = slideOutVertically(MotionTween) { it / 2 } + FadeOutTween
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(GlassFill)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(30.dp))
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = 0.85f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                lastShownSong?.let { song ->
-                    MiniPlayerBar(
-                        song = song,
-                        controller = controller,
-                        isPlaying = isPlaying,
-                        onClick = { showNowPlaying = true },
-                        onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                        onPrev = { controller?.seekToPrevious() },
-                        onNext = { controller?.seekToNext() }
+                if (showMiniPlayer) {
+                    lastShownSong?.let { song ->
+                        MiniPlayerBar(
+                            song = song,
+                            controller = controller,
+                            isPlaying = isPlaying,
+                            onClick = { showNowPlaying = true },
+                            onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                            onPrev = { controller?.seekToPrevious() },
+                            onNext = { controller?.seekToNext() }
+                        )
+                    }
+                }
+                if (showMiniPlayer && showBottomNav) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                        thickness = 0.8.dp,
+                        color = GlassBorder
                     )
                 }
-            }
-            AnimatedVisibility(
-                visible = !isDetailOpen,
-                enter = FadeInTween + slideInVertically { it / 2 },
-                exit = FadeOutTween + slideOutVertically { it / 2 }
-            ) {
-                BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
+                if (showBottomNav) {
+                    BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
+                }
             }
         }
 
@@ -4015,7 +4032,7 @@ private fun MiniPlayerBar(
                 scaleX = miniSwipeScale
                 scaleY = miniSwipeScale
             }
-            .height(62.dp)
+            .height(68.dp)
             .pointerInput(song.id) {
                 val hThreshold = 34.dp.toPx()
                 val hMax = 46.dp.toPx()
@@ -4041,21 +4058,18 @@ private fun MiniPlayerBar(
                     onVerticalDrag = { _, delta -> miniDragY += delta }
                 )
             }
-            .clip(RoundedCornerShape(31.dp))
-            .background(GlassFill)
-            .border(1.dp, GlassBorder, RoundedCornerShape(31.dp))
             .bounceClick(onClick)
-            .padding(start = 10.dp, end = 12.dp),
+            .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val stroke = 2.dp.toPx()
                 drawArc(TextMuted.copy(alpha = 0.28f), 0f, 360f, false, style = Stroke(width = stroke))
                 drawArc(AccentMint, -90f, smoothProgress * 360f, false, style = Stroke(width = stroke, cap = StrokeCap.Round))
             }
-            Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(SurfaceElevated), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceElevated), contentAlignment = Alignment.Center) {
                 AnimatedContent(
                     targetState = song.albumArtUri,
                     transitionSpec = {
@@ -4064,7 +4078,7 @@ private fun MiniPlayerBar(
                     },
                     label = "MiniArtCrossfade"
                 ) { artUri ->
-                    if (artUri != null) AsyncImage(model = rememberArtworkRequest(artUri, targetSize = 36.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    if (artUri != null) AsyncImage(model = rememberArtworkRequest(artUri, targetSize = 40.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         DiscIcon(tint = TextMuted.copy(alpha = 0.55f), size = 16.dp)
                     }
@@ -4083,7 +4097,7 @@ private fun MiniPlayerBar(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = {
@@ -4092,11 +4106,11 @@ private fun MiniPlayerBar(
                     },
                     label = "MiniPlayPauseMorph"
                 ) { playing ->
-                    if (playing) PauseFillIcon(TextPrimary, 15.dp) else PlayFillIcon(TextPrimary, 14.dp)
+                    if (playing) PauseFillIcon(TextPrimary, 16.dp) else PlayFillIcon(TextPrimary, 15.dp)
                 }
             }
-            Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onNext), contentAlignment = Alignment.Center) {
-                NextFillIcon(TextPrimary, 15.dp)
+            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onNext), contentAlignment = Alignment.Center) {
+                NextFillIcon(TextPrimary, 16.dp)
             }
         }
     }
@@ -4107,11 +4121,8 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
-            .clip(RoundedCornerShape(29.dp))
-            .background(GlassFill)
-            .border(1.dp, GlassBorder, RoundedCornerShape(29.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .height(64.dp)
+            .padding(horizontal = 8.dp, vertical = 7.dp)
     ) {
         val itemWidth = maxWidth / 4
         val indicatorOffset by animateDpAsState(
@@ -4124,9 +4135,9 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                 .graphicsLayer { translationX = indicatorOffset.toPx() }
                 .width(itemWidth)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(23.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(TextPrimary.copy(alpha = 0.08f))
-                .border(0.8.dp, AccentMint.copy(alpha = 0.25f), RoundedCornerShape(23.dp))
+                .border(0.8.dp, AccentMint.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
         )
         Row(
             modifier = Modifier.fillMaxSize(),
