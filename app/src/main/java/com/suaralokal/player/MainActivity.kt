@@ -78,8 +78,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -256,8 +254,14 @@ private suspend fun readRealSampleRateHz(filePath: String?): Int? = withContext(
     }
 }
 
+private val dominantColorCache = object : java.util.LinkedHashMap<String, Color>(48, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Color>?): Boolean = size > 48
+}
+
 private suspend fun extractDominantColor(context: Context, uri: Uri?): Color? = withContext(Dispatchers.IO) {
     if (uri == null) return@withContext null
+    val cacheKey = uri.toString()
+    synchronized(dominantColorCache) { dominantColorCache[cacheKey] }?.let { return@withContext it }
     runCatching {
         val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
         val bmp: Bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -294,7 +298,7 @@ private suspend fun extractDominantColor(context: Context, uri: Uri?): Color? = 
             (rSum / count).toInt().coerceIn(70, 235),
             (gSum / count).toInt().coerceIn(70, 235),
             (bSum / count).toInt().coerceIn(70, 235)
-        )
+        ).also { result -> synchronized(dominantColorCache) { dominantColorCache[cacheKey] = result } }
     }.getOrNull()
 }
 
@@ -307,7 +311,10 @@ private fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
         label = "BounceScale"
     )
     this
-        .scale(scale)
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
         .clickable(
             interactionSource = interactionSource,
             indication = null,
@@ -1244,16 +1251,24 @@ private fun MusicAppRoot(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            currentSong?.let { song ->
-                MiniPlayerBar(
-                    song = song,
-                    controller = controller,
-                    isPlaying = isPlaying,
-                    onClick = { showNowPlaying = true },
-                    onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    onPrev = { controller?.seekToPrevious() },
-                    onNext = { controller?.seekToNext() }
-                )
+            var lastShownSong by remember { mutableStateOf<Song?>(null) }
+            if (currentSong != null) lastShownSong = currentSong
+            AnimatedVisibility(
+                visible = currentSong != null,
+                enter = slideInVertically(MotionTween) { it / 2 } + FadeInTween,
+                exit = slideOutVertically(MotionTween) { it / 2 } + FadeOutTween
+            ) {
+                lastShownSong?.let { song ->
+                    MiniPlayerBar(
+                        song = song,
+                        controller = controller,
+                        isPlaying = isPlaying,
+                        onClick = { showNowPlaying = true },
+                        onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                        onPrev = { controller?.seekToPrevious() },
+                        onNext = { controller?.seekToNext() }
+                    )
+                }
             }
             AnimatedVisibility(
                 visible = !isDetailOpen,
@@ -1283,6 +1298,7 @@ private fun MusicAppRoot(
                     isFavorite = isFav,
                     isShuffle = isShuffle,
                     repeatMode = repeatMode,
+                    useDynamicColor = useDynamicColor,
                     lyrics = lyrics,
                     sleepTimerActive = sleepTimerEndMs != null || sleepAtEndOfTrack,
                     onDismiss = { showNowPlaying = false },
@@ -1723,7 +1739,7 @@ private fun LibraryScreen(
                 // Thin border active indicator
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                        .graphicsLayer { translationX = indicatorOffset.toPx() }
                         .width(segmentWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(50))
@@ -2321,7 +2337,7 @@ private fun SwipeableSongRow(
 
         Row(
             modifier = Modifier
-                .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                .graphicsLayer { translationX = animatedOffset }
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
@@ -2433,15 +2449,28 @@ private fun PlaylistsScreen(
         ) {
             item(key = "pl_favs") {
                 val favArt = favorites.firstOrNull()?.albumArtUri
+                val favInteraction = remember { MutableInteractionSource() }
+                val favPressed by favInteraction.collectIsPressedAsState()
+                val favScale by animateFloatAsState(
+                    targetValue = if (favPressed) 0.95f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "FavCardScale"
+                )
                 Column(
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(
-                        onClick = onOpenFavorites,
-                        onLongClick = { showFavActions = true }
-                    ),
+                    modifier = Modifier
+                        .graphicsLayer { scaleX = favScale; scaleY = favScale }
+                        .clip(RoundedCornerShape(18.dp))
+                        .combinedClickable(
+                            interactionSource = favInteraction,
+                            indication = null,
+                            onClick = onOpenFavorites,
+                            onLongClick = { showFavActions = true }
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(SurfaceSolid),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
+                            .background(SurfaceSolid).border(1.dp, GlassBorder, RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (favArt != null) AsyncImage(model = rememberArtworkRequest(favArt), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -2456,15 +2485,28 @@ private fun PlaylistsScreen(
             items(playlists, key = { it.id }) { pl ->
                 val plSongs = pl.songIds.mapNotNull { id -> allSongs.find { it.id == id } }
                 val firstArt = plSongs.firstOrNull()?.albumArtUri
+                val plInteraction = remember { MutableInteractionSource() }
+                val plPressed by plInteraction.collectIsPressedAsState()
+                val plScale by animateFloatAsState(
+                    targetValue = if (plPressed) 0.95f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "PlCardScale"
+                )
                 Column(
-                    modifier = Modifier.clip(RoundedCornerShape(18.dp)).combinedClickable(
-                        onClick = { onOpenPlaylist(pl) },
-                        onLongClick = { actionPlaylist = pl }
-                    ),
+                    modifier = Modifier
+                        .graphicsLayer { scaleX = plScale; scaleY = plScale }
+                        .clip(RoundedCornerShape(18.dp))
+                        .combinedClickable(
+                            interactionSource = plInteraction,
+                            indication = null,
+                            onClick = { onOpenPlaylist(pl) },
+                            onLongClick = { actionPlaylist = pl }
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(SurfaceSolid),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
+                            .background(SurfaceSolid).border(1.dp, GlassBorder, RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (firstArt != null) AsyncImage(model = rememberArtworkRequest(firstArt), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -2749,6 +2791,12 @@ private fun PlaylistDetailFullScreen(
     var renameText by remember(playlist.name) { mutableStateOf(playlist.name) }
     var songToRemove by remember { mutableStateOf<Song?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
+    var isPlDragging by remember { mutableStateOf(false) }
+    val animatedPlDragY by animateFloatAsState(
+        targetValue = dragY,
+        animationSpec = if (isPlDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "PlScreenDragY"
+    )
 
     // Continuous reorder state so dragging works repeatedly to any position
     val rowHeightPx = with(LocalDensity.current) { 68.dp.toPx() }
@@ -2775,7 +2823,15 @@ private fun PlaylistDetailFullScreen(
     val totalMins = (totalDurationMs % 3600000L) / 60000L
     val durationLabel = if (totalHrs > 0) "$totalHrs h $totalMins min" else "$totalMins min"
 
-    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = animatedPlDragY
+                alpha = 1f - (animatedPlDragY / 1400f).coerceIn(0f, 0.25f)
+            }
+            .background(BgMatte)
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
@@ -2785,8 +2841,9 @@ private fun PlaylistDetailFullScreen(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding()
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragEnd = { if (dragY > 56.dp.toPx()) onBack(); dragY = 0f },
-                            onDragCancel = { dragY = 0f },
+                            onDragStart = { isPlDragging = true },
+                            onDragEnd = { isPlDragging = false; if (dragY > 56.dp.toPx()) onBack() else dragY = 0f },
+                            onDragCancel = { isPlDragging = false; dragY = 0f },
                             onVerticalDrag = { _, delta -> dragY = (dragY + delta).coerceAtLeast(0f) }
                         )
                     }
@@ -2858,12 +2915,20 @@ private fun PlaylistDetailFullScreen(
             val s = displayedSongs[idx]
             val isActive = s.id == currentSongId
             val isDragging = draggingIdx == idx
+            val dragScale by animateFloatAsState(
+                targetValue = if (isDragging) 1.03f else 1f,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                label = "PlDragScale"
+            )
 
             Row(
                 modifier = Modifier
-                    .scale(if (isDragging) 1.03f else 1f)
                     .zIndex(if (isDragging) 1f else 0f)
-                    .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
+                    .graphicsLayer {
+                        scaleX = dragScale
+                        scaleY = dragScale
+                        translationY = if (isDragging) dragOffsetY else 0f
+                    }
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .clip(RoundedCornerShape(14.dp))
@@ -3149,6 +3214,12 @@ private fun ArtistDetailFullScreen(
     onSongMoreClick: (Song) -> Unit
 ) {
     var dragY by remember { mutableFloatStateOf(0f) }
+    var isArtDragging by remember { mutableStateOf(false) }
+    val animatedArtDragY by animateFloatAsState(
+        targetValue = dragY,
+        animationSpec = if (isArtDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "ArtScreenDragY"
+    )
     var sortOption by remember { mutableStateOf(PlaylistSortOption.NAME) }
     var sortAsc by remember { mutableStateOf(true) }
     var showSortSheet by remember { mutableStateOf(false) }
@@ -3162,7 +3233,15 @@ private fun ArtistDetailFullScreen(
         if (sortAsc) base else base.reversed()
     }
 
-    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = animatedArtDragY
+                alpha = 1f - (animatedArtDragY / 1400f).coerceIn(0f, 0.25f)
+            }
+            .background(BgMatte)
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
@@ -3172,8 +3251,9 @@ private fun ArtistDetailFullScreen(
                 modifier = Modifier.fillMaxWidth().height(300.dp)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragEnd = { if (dragY > 56.dp.toPx()) onBack(); dragY = 0f },
-                            onDragCancel = { dragY = 0f },
+                            onDragStart = { isArtDragging = true },
+                            onDragEnd = { isArtDragging = false; if (dragY > 56.dp.toPx()) onBack() else dragY = 0f },
+                            onDragCancel = { isArtDragging = false; dragY = 0f },
                             onVerticalDrag = { _, delta -> dragY = (dragY + delta).coerceAtLeast(0f) }
                         )
                     }
@@ -3304,6 +3384,12 @@ private fun AlbumDetailFullScreen(
     onSongMoreClick: (Song) -> Unit
 ) {
     var dragY by remember { mutableFloatStateOf(0f) }
+    var isAlbDragging by remember { mutableStateOf(false) }
+    val animatedAlbDragY by animateFloatAsState(
+        targetValue = dragY,
+        animationSpec = if (isAlbDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "AlbScreenDragY"
+    )
     var sortOption by remember { mutableStateOf(PlaylistSortOption.NAME) }
     var sortAsc by remember { mutableStateOf(true) }
     var customOrder by remember { mutableStateOf(true) }
@@ -3319,7 +3405,15 @@ private fun AlbumDetailFullScreen(
             if (sortAsc) base else base.reversed()
         }
     }
-    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = animatedAlbDragY
+                alpha = 1f - (animatedAlbDragY / 1400f).coerceIn(0f, 0.25f)
+            }
+            .background(BgMatte)
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
@@ -3329,8 +3423,9 @@ private fun AlbumDetailFullScreen(
                 modifier = Modifier.fillMaxWidth().statusBarsPadding()
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragEnd = { if (dragY > 56.dp.toPx()) onBack(); dragY = 0f },
-                            onDragCancel = { dragY = 0f },
+                            onDragStart = { isAlbDragging = true },
+                            onDragEnd = { isAlbDragging = false; if (dragY > 56.dp.toPx()) onBack() else dragY = 0f },
+                            onDragCancel = { isAlbDragging = false; dragY = 0f },
                             onVerticalDrag = { _, delta -> dragY = (dragY + delta).coerceAtLeast(0f) }
                         )
                     }
@@ -3451,17 +3546,38 @@ private fun SongShelfLimited(
             items(songs.size, key = { "${title}_${songs[it].id}" }) { idx ->
                 val song = songs[idx]
                 val isActive = song.id == currentSongId
+                val cardInteraction = remember { MutableInteractionSource() }
+                val cardPressed by cardInteraction.collectIsPressedAsState()
+                val cardScale by animateFloatAsState(
+                    targetValue = if (cardPressed) 0.95f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    label = "ShelfCardScale"
+                )
                 Column(modifier = Modifier.width(132.dp)) {
                     Box(
                         modifier = Modifier
+                            .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
                             .clip(RoundedCornerShape(14.dp))
                             .border(if (isActive) 1.5.dp else 0.dp, if (isActive) AccentMint else Color.Transparent, RoundedCornerShape(14.dp))
                             .combinedClickable(
+                                interactionSource = cardInteraction,
+                                indication = null,
                                 onClick = { onSongClick(idx) },
                                 onLongClick = { onSongLongClick(song) }
                             )
                     ) {
-                        AlbumArtBox(uri = song.albumArtUri, size = 132.dp, radius = 14.dp)
+                        AlbumArtBox(uri = song.albumArtUri, size = 132.dp, radius = 14.dp, seedText = song.title)
+                        if (isActive) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(AccentMint)
+                                    .border(1.5.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(song.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable { onSongClick(idx) })
@@ -3748,7 +3864,7 @@ private fun MiniPlayerBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .offset { IntOffset(miniAnimX.roundToInt(), 0) }
+            .graphicsLayer { translationX = miniAnimX }
             .height(62.dp)
             .pointerInput(song.id) {
                 val hThreshold = 34.dp.toPx()
@@ -3790,7 +3906,7 @@ private fun MiniPlayerBar(
                 drawArc(AccentMint, -90f, progress.coerceIn(0f, 1f) * 360f, false, style = Stroke(width = stroke, cap = StrokeCap.Round))
             }
             Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(SurfaceElevated), contentAlignment = Alignment.Center) {
-                if (song.albumArtUri != null) AsyncImage(model = rememberArtworkRequest(song.albumArtUri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (song.albumArtUri != null) AsyncImage(model = rememberArtworkRequest(song.albumArtUri, targetSize = 36.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 else DiscIcon(tint = TextMuted.copy(alpha = 0.55f), size = 16.dp)
             }
         }
@@ -3800,7 +3916,16 @@ private fun MiniPlayerBar(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
-                if (isPlaying) PauseFillIcon(TextPrimary, 15.dp) else PlayFillIcon(TextPrimary, 14.dp)
+                AnimatedContent(
+                    targetState = isPlaying,
+                    transitionSpec = {
+                        (scaleIn(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(140))) togetherWith
+                            (scaleOut(tween(110)) + fadeOut(tween(110)))
+                    },
+                    label = "MiniPlayPauseMorph"
+                ) { playing ->
+                    if (playing) PauseFillIcon(TextPrimary, 15.dp) else PlayFillIcon(TextPrimary, 14.dp)
+                }
             }
             Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onNext), contentAlignment = Alignment.Center) {
                 NextFillIcon(TextPrimary, 15.dp)
@@ -3811,38 +3936,68 @@ private fun MiniPlayerBar(
 
 @Composable
 private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
             .clip(RoundedCornerShape(29.dp))
             .background(GlassFill)
             .border(1.dp, GlassBorder, RoundedCornerShape(29.dp))
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
-        NavIconItem(activeTab == AppTab.HOME, { onSelect(AppTab.HOME) }) { HomeFillIcon(it, 21.dp) }
-        NavIconItem(activeTab == AppTab.LIBRARY, { onSelect(AppTab.LIBRARY) }) { LibraryFillIcon(it, 21.dp) }
-        NavIconItem(activeTab == AppTab.PLAYLISTS, { onSelect(AppTab.PLAYLISTS) }) { PlaylistFillIcon(it, 21.dp) }
-        NavIconItem(activeTab == AppTab.SEARCH, { onSelect(AppTab.SEARCH) }) { SearchFillIcon(it, 21.dp) }
+        val itemWidth = maxWidth / 4
+        val indicatorOffset by animateDpAsState(
+            targetValue = itemWidth * activeTab.index,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+            label = "BottomNavPill"
+        )
+        Box(
+            modifier = Modifier
+                .graphicsLayer { translationX = indicatorOffset.toPx() }
+                .width(itemWidth)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(23.dp))
+                .background(TextPrimary.copy(alpha = 0.08f))
+                .border(0.8.dp, AccentMint.copy(alpha = 0.25f), RoundedCornerShape(23.dp))
+        )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavIconItem(activeTab == AppTab.HOME, { onSelect(AppTab.HOME) }, Modifier.weight(1f)) { HomeFillIcon(it, 21.dp) }
+            NavIconItem(activeTab == AppTab.LIBRARY, { onSelect(AppTab.LIBRARY) }, Modifier.weight(1f)) { LibraryFillIcon(it, 21.dp) }
+            NavIconItem(activeTab == AppTab.PLAYLISTS, { onSelect(AppTab.PLAYLISTS) }, Modifier.weight(1f)) { PlaylistFillIcon(it, 21.dp) }
+            NavIconItem(activeTab == AppTab.SEARCH, { onSelect(AppTab.SEARCH) }, Modifier.weight(1f)) { SearchFillIcon(it, 21.dp) }
+        }
     }
 }
 
 @Composable
-private fun NavIconItem(active: Boolean, onClick: () -> Unit, icon: @Composable (Color) -> Unit) {
+private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: @Composable (Color) -> Unit) {
     val dotScale by animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
         label = "NavDot"
     )
+    val iconScale by animateFloatAsState(
+        targetValue = if (active) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        label = "NavIconScale"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (active) AccentMint else TextMuted,
+        animationSpec = tween(180),
+        label = "NavIconTint"
+    )
     Column(
-        modifier = Modifier.width(64.dp).fillMaxHeight().bounceClick(onClick),
+        modifier = modifier.fillMaxHeight().bounceClick(onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
-        icon(if (active) AccentMint else TextMuted)
+        Box(modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
+            icon(iconTint)
+        }
         Spacer(Modifier.height(4.dp))
-        Box(modifier = Modifier.size(4.dp).scale(dotScale).clip(CircleShape).background(AccentMint))
+        Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(AccentMint))
     }
 }
 
@@ -3857,6 +4012,7 @@ private fun NowPlayingFullScreen(
     isFavorite: Boolean,
     isShuffle: Boolean,
     repeatMode: Int,
+    useDynamicColor: Boolean,
     lyrics: List<LyricLine>,
     sleepTimerActive: Boolean,
     onDismiss: () -> Unit,
@@ -3907,7 +4063,19 @@ private fun NowPlayingFullScreen(
     var confirmClearQueue by remember { mutableStateOf(false) }
     BackHandler(enabled = showUpNext) { showUpNext = false }
     var npDragY by remember { mutableFloatStateOf(0f) }
+    var isNpDragging by remember { mutableStateOf(false) }
+    val animatedNpDragY by animateFloatAsState(
+        targetValue = npDragY,
+        animationSpec = if (isNpDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "NpDragY"
+    )
     var upNextDragY by remember { mutableFloatStateOf(0f) }
+    var isUpNextDragging by remember { mutableStateOf(false) }
+    val animatedUpNextDragY by animateFloatAsState(
+        targetValue = upNextDragY,
+        animationSpec = if (isUpNextDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "UpNextDragY"
+    )
 
     LaunchedEffect(showUpNext) {
         if (!showUpNext) {
@@ -3948,12 +4116,24 @@ private fun NowPlayingFullScreen(
         if (!synced) 0 else lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
     }
     val npContext = LocalContext.current
-    var ambientColor by remember(song.albumArtUri) { mutableStateOf(AccentMint) }
-    LaunchedEffect(song.albumArtUri) {
-        ambientColor = extractDominantColor(npContext, song.albumArtUri) ?: AccentMint
+    var ambientColor by remember(song.albumArtUri, useDynamicColor) { mutableStateOf(if (useDynamicColor) AccentMint else TextPrimary.copy(alpha = 0.28f)) }
+    LaunchedEffect(song.albumArtUri, useDynamicColor) {
+        ambientColor = if (useDynamicColor) {
+            extractDominantColor(npContext, song.albumArtUri) ?: AccentMint
+        } else {
+            TextPrimary.copy(alpha = 0.28f)
+        }
     }
 
-    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, npDragY.roundToInt()) }.background(BgMatte)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = animatedNpDragY
+                alpha = 1f - (animatedNpDragY / 1400f).coerceIn(0f, 0.25f)
+            }
+            .background(BgMatte)
+    ) {
         AmbientGradientBackground(
             dominantColor = ambientColor,
             baseBackground = BgMatte,
@@ -3970,8 +4150,9 @@ private fun NowPlayingFullScreen(
                     .pointerInput(showLyrics) {
                         if (!showLyrics) {
                             detectVerticalDragGestures(
-                                onDragEnd = { if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
-                                onDragCancel = { npDragY = 0f },
+                                onDragStart = { isNpDragging = true },
+                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                                onDragCancel = { isNpDragging = false; npDragY = 0f },
                                 onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
                             )
                         }
@@ -4210,7 +4391,7 @@ private fun NowPlayingFullScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.76f)
-                    .offset { IntOffset(0, upNextDragY.roundToInt()) }
+                    .graphicsLayer { translationY = animatedUpNextDragY }
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .clip(FloatingSheetShape)
@@ -4221,8 +4402,9 @@ private fun NowPlayingFullScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragEnd = { if (upNextDragY > 48.dp.toPx()) showUpNext = false else upNextDragY = 0f },
-                            onDragCancel = { upNextDragY = 0f },
+                            onDragStart = { isUpNextDragging = true },
+                            onDragEnd = { isUpNextDragging = false; if (upNextDragY > 48.dp.toPx()) showUpNext = false else upNextDragY = 0f },
+                            onDragCancel = { isUpNextDragging = false; upNextDragY = 0f },
                             onVerticalDrag = { change, delta -> change.consume(); upNextDragY = (upNextDragY + delta).coerceAtLeast(0f) }
                         )
                     }
@@ -4300,31 +4482,44 @@ private fun NowPlayingFullScreen(
                         val current = qSong.id == song.id
                         val isDragging = draggingQueueIdx == idx
                         var hDrag by remember { mutableFloatStateOf(0f) }
+                        val animatedHDrag by animateFloatAsState(
+                            targetValue = hDrag,
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            label = "QSwipeRow"
+                        )
 
+                        val qDragScale by animateFloatAsState(
+                            targetValue = if (isDragging) 1.03f else 1f,
+                            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+                            label = "QDragScale"
+                        )
                         Box(
                             modifier = Modifier
-                                .offset { IntOffset(0, if (isDragging) queueDragOffsetY.roundToInt() else 0) }
-                                .scale(if (isDragging) 1.03f else 1f)
                                 .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    scaleX = qDragScale
+                                    scaleY = qDragScale
+                                    translationY = if (isDragging) queueDragOffsetY else 0f
+                                }
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
                                     when {
-                                        hDrag > qRevealBgPx -> TextPrimary.copy(alpha = 0.14f)
-                                        hDrag < -qRevealBgPx -> SurfaceElevated.copy(alpha = 0.7f)
+                                        animatedHDrag > qRevealBgPx -> TextPrimary.copy(alpha = 0.14f)
+                                        animatedHDrag < -qRevealBgPx -> SurfaceElevated.copy(alpha = 0.7f)
                                         else -> Color.Transparent
                                     }
                                 )
                         ) {
-                            if (hDrag > qRevealLabelPx) {
+                            if (animatedHDrag > qRevealLabelPx) {
                                 Text("Play next", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
-                            } else if (hDrag < -qRevealLabelPx) {
+                            } else if (animatedHDrag < -qRevealLabelPx) {
                                 Text("Queue +", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
                             }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .offset { IntOffset(hDrag.roundToInt(), 0) }
+                                    .graphicsLayer { translationX = animatedHDrag }
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         when {
@@ -4903,7 +5098,7 @@ private fun SettingsEqualizerSheet(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val eqChevronRot by animateFloatAsState(if (eqExpanded) 180f else 0f, tween(180), label = "EqChevron")
-                            Box(modifier = Modifier.rotate(eqChevronRot)) {
+                            Box(modifier = Modifier.graphicsLayer { rotationZ = eqChevronRot }) {
                                 ChevronDownIcon(tint = TextMuted, size = 14.dp)
                             }
                             Switch(checked = eqEnabled, onCheckedChange = onEqToggle, colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint))
@@ -4976,12 +5171,17 @@ private fun SettingsEqualizerSheet(
 }
 
 @Composable
-private fun rememberArtworkRequest(uri: Uri?): ImageRequest? {
+private fun rememberArtworkRequest(uri: Uri?, targetSize: Dp? = null): ImageRequest? {
     val context = LocalContext.current
-    return remember(context, uri) {
+    val density = LocalDensity.current
+    val sizePx = remember(density, targetSize) {
+        targetSize?.let { with(density) { (it.toPx() * 2f).roundToInt().coerceAtLeast(64) } }
+    }
+    return remember(context, uri, sizePx) {
         uri?.let {
             ImageRequest.Builder(context)
                 .data(it)
+                .apply { if (sizePx != null) size(sizePx) }
                 .crossfade(true)
                 .build()
         }
@@ -4990,7 +5190,7 @@ private fun rememberArtworkRequest(uri: Uri?): ImageRequest? {
 
 @Composable
 private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp, seedText: String = "default") {
-    val request = rememberArtworkRequest(uri)
+    val request = rememberArtworkRequest(uri, targetSize = size)
     Box(
         modifier = Modifier.size(size).clip(RoundedCornerShape(radius)).background(SurfaceElevated),
         contentAlignment = Alignment.Center
@@ -5015,43 +5215,39 @@ private fun MiniEqualizerBars(
     color: Color,
     modifier: Modifier = Modifier
 ) {
-    val h1: Float
-    val h2: Float
-    val h3: Float
-    if (isPlaying) {
+    val bars: List<State<Float>> = if (isPlaying) {
         val transition = rememberInfiniteTransition(label = "eq")
-        val bar1 by transition.animateFloat(
-            initialValue = 0.25f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b1"
+        listOf(
+            transition.animateFloat(
+                initialValue = 0.25f, targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b1"
+            ),
+            transition.animateFloat(
+                initialValue = 0.9f, targetValue = 0.3f,
+                animationSpec = infiniteRepeatable(tween(340, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b2"
+            ),
+            transition.animateFloat(
+                initialValue = 0.4f, targetValue = 0.95f,
+                animationSpec = infiniteRepeatable(tween(500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b3"
+            )
         )
-        val bar2 by transition.animateFloat(
-            initialValue = 0.9f, targetValue = 0.3f,
-            animationSpec = infiniteRepeatable(tween(340, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b2"
-        )
-        val bar3 by transition.animateFloat(
-            initialValue = 0.4f, targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "b3"
-        )
-        h1 = bar1
-        h2 = bar2
-        h3 = bar3
     } else {
-        h1 = 0.3f
-        h2 = 0.5f
-        h3 = 0.25f
+        remember {
+            listOf(mutableFloatStateOf(0.3f), mutableFloatStateOf(0.5f), mutableFloatStateOf(0.25f))
+        }
     }
     Row(
         modifier = modifier.height(16.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        listOf(h1, h2, h3).forEach { fraction ->
+        bars.forEach { state ->
             Box(
                 modifier = Modifier
                     .width(3.dp)
                     .fillMaxHeight()
                     .graphicsLayer {
-                        scaleY = fraction
+                        scaleY = state.value
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                     .clip(RoundedCornerShape(2.dp))
@@ -5067,13 +5263,13 @@ private fun AmbientGradientBackground(
     baseBackground: Color,
     modifier: Modifier = Modifier
 ) {
-    val animatedColor by animateColorAsState(
+    val animatedColorState = animateColorAsState(
         targetValue = dominantColor,
         animationSpec = tween(700),
         label = "ambientColor"
     )
     val transition = rememberInfiniteTransition(label = "ambientDrift")
-    val drift by transition.animateFloat(
+    val driftState = transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse), label = "drift"
     )
@@ -5082,6 +5278,8 @@ private fun AmbientGradientBackground(
             .fillMaxSize()
             .background(baseBackground)
             .drawBehind {
+                val drift = driftState.value
+                val animatedColor = animatedColorState.value
                 val primaryCenter = Offset(
                     x = size.width * (0.22f + drift * 0.42f),
                     y = size.height * (0.14f + drift * 0.18f)
@@ -5126,11 +5324,11 @@ private fun DynamicCoverPlaceholder(
     val hash = abs(seedText.hashCode())
     val palettePairs = remember {
         listOf(
-            Color(0xFF1E3A5F) to Color(0xFF3A7CA5),
-            Color(0xFF3B2F4A) to Color(0xFF7A5195),
-            Color(0xFF1F4E46) to Color(0xFF4ADE80),
-            Color(0xFF4A2E2B) to Color(0xFFB56576),
-            Color(0xFF2B3A42) to Color(0xFF5C6B73)
+            Color(0xFF16171A) to Color(0xFF2C2E33),
+            Color(0xFF1A1A1C) to Color(0xFF34363C),
+            Color(0xFF121316) to Color(0xFF282A2F),
+            Color(0xFF1D1E22) to Color(0xFF3A3D44),
+            Color(0xFF141518) to Color(0xFF2F3136)
         )
     }
     val (c1, c2) = palettePairs[hash % palettePairs.size]
@@ -5160,7 +5358,7 @@ private fun BreathingCoverArt(
             (fadeIn(tween(260)) + slideInHorizontally { it / 10 }) togetherWith
                 (fadeOut(tween(220)) + slideOutHorizontally { -it / 10 })
         },
-        modifier = modifier.scale(scale),
+        modifier = modifier.graphicsLayer { scaleX = scale; scaleY = scale },
         label = "coverTransition"
     ) { key -> content(key) }
 }
