@@ -88,15 +88,15 @@ class PlaybackService : MediaSessionService() {
     private var crossfadeStartMs = 0L
     private var crossfadeDurationMs = 0L
 
-    private fun buildCleanPlayer(): ExoPlayer {
+    private fun buildCleanPlayer(handleAudioFocus: Boolean): ExoPlayer {
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
         return ExoPlayer.Builder(this)
-            .setAudioAttributes(audioAttributes, true)
-            .setHandleAudioBecomingNoisy(true)
+            .setAudioAttributes(audioAttributes, handleAudioFocus)
+            .setHandleAudioBecomingNoisy(handleAudioFocus)
             .build()
     }
 
@@ -106,8 +106,14 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying && isCrossfading) {
+            if (!isPlaying && isCrossfading && activePlayer.playbackState != Player.STATE_ENDED) {
                 cancelCrossfade()
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+            if (!isCrossfading) {
+                activePlayer.volume = 1f
             }
         }
     }
@@ -123,6 +129,11 @@ class PlaybackService : MediaSessionService() {
             }
 
             if (isCrossfading) {
+                if (!activePlayer.isPlaying && activePlayer.playbackState == Player.STATE_ENDED) {
+                    finishCrossfadeSwap()
+                    handler.postDelayed(this, 150)
+                    return
+                }
                 if (!activePlayer.isPlaying) {
                     cancelCrossfade()
                     handler.postDelayed(this, 200)
@@ -218,8 +229,8 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         CrossfadeConfig.seconds = LocalStore.getCrossfadeSeconds(this)
 
-        activePlayer = buildCleanPlayer()
-        standbyPlayer = buildCleanPlayer()
+        activePlayer = buildCleanPlayer(handleAudioFocus = true)
+        standbyPlayer = buildCleanPlayer(handleAudioFocus = false)
 
         activePlayer.addListener(sessionListener)
         EqualizerController.attachToSession(activePlayer.audioSessionId)
