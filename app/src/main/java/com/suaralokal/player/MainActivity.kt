@@ -3486,7 +3486,8 @@ private fun SongActionSheet(
                 ConceptMenuRow("Go to album", TextPrimary, icon = { DiscIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToAlbum() }
                 ConceptMenuRow("Go to artist", TextPrimary, icon = { UserIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToArtist() }
                 ConceptMenuRow("Track info", TextPrimary, icon = { InfoIcon(AccentMint, 18.dp) }) { onDismiss(); onTrackInfo() }
-                ConceptMenuRow("Sleep timer", TextPrimary, icon = { SleepTimerIcon(TextPrimary, 18.dp) }) { onDismiss(); onSleepTimer() }                ConceptMenuRow("Equalizer & Settings", TextPrimary, icon = { SettingsFillIcon(TextMuted, 17.dp) }) { onDismiss(); onSettings() }
+                ConceptMenuRow("Sleep timer", TextPrimary, icon = { SleepTimerIcon(TextPrimary, 18.dp) }) { onDismiss(); onSleepTimer() }
+                ConceptMenuRow("Equalizer & Settings", TextPrimary, icon = { SettingsFillIcon(TextMuted, 17.dp) }) { onDismiss(); onSettings() }
                 ConceptMenuRow("Share file", TextPrimary, icon = { ShareIcon(TextPrimary, 18.dp) }) { onDismiss(); onShare() }
                 ConceptMenuRow("Delete from device", Color(0xFFFF6B6B), FontWeight.Medium, { TrashIcon(Color(0xFFFF6B6B), 18.dp) }) { onDismiss(); onDelete() }
             }
@@ -3969,7 +3970,7 @@ private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
 @Composable private fun HeartOutlineIcon(tint: Color, filled: Boolean, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round
 
         // Bagian pergelangan tangan (kiri)
         val cuff = Path().apply {
