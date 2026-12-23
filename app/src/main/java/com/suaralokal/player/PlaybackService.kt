@@ -11,6 +11,9 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 object EqualizerController {
     private var equalizer: Equalizer? = null
@@ -127,9 +130,10 @@ class PlaybackService : MediaSessionService() {
                 }
                 val elapsed = System.currentTimeMillis() - crossfadeStartMs
                 val t = (elapsed.toFloat() / crossfadeDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-                // Smooth equal-power-like blend
-                activePlayer.volume = (1f - t).coerceIn(0f, 1f)
-                standbyPlayer.volume = t.coerceIn(0f, 1f)
+                // Equal-power curve (sin/cos) so perceived loudness stays even at midpoint
+                val angle = t * (PI / 2.0)
+                activePlayer.volume = cos(angle).toFloat().coerceIn(0f, 1f)
+                standbyPlayer.volume = sin(angle).toFloat().coerceIn(0f, 1f)
 
                 if (t >= 1f) {
                     finishCrossfadeSwap()
