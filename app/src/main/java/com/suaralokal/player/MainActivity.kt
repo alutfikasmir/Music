@@ -1,4 +1,4 @@
-kotlin_code = r'''package com.suaralokal.player
+package com.suaralokal.player
 
 import android.Manifest
 import android.app.Activity
@@ -4308,9 +4308,3 @@ private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
         drawLine(tint, Offset(w * 0.18f, h * 0.82f), Offset(w * 0.34f, h * 0.78f), sw, StrokeCap.Round)
     }
 }
-'''
-
-with open("MainActivity.kt", "w", encoding="utf-8") as f:
-    f.write(kotlin_code)
-
-print(f"Saved MainActivity.kt ({len(kotlin_code.splitlines())} lines, {len(kotlin_code)} bytes)")
