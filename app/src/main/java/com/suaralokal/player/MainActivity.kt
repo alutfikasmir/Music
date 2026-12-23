@@ -3105,7 +3105,7 @@ private fun SettingsEqualizerSheet(
                             Switch(checked = eqEnabled, onCheckedChange = onEqToggle, colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint))
                         }
                     }
-                    AnimatedVisibility(visible = eqExpanded) {
+                    androidx.compose.animation.AnimatedVisibility(visible = eqExpanded) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (bandCount > 0) {
                                 if (presets.isNotEmpty()) {
