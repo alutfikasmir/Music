@@ -431,36 +431,230 @@ fun buildTodayMix(songs: List<Song>): MixPlaylist? {
 
 fun loadLyricsForSong(filePath: String?): List<LyricLine> {
     if (filePath.isNullOrBlank()) return emptyList()
-    val lrcFile = File(filePath.substringBeforeLast('.') + ".lrc")
-    if (!lrcFile.exists() || !lrcFile.canRead()) return emptyList()
 
+    // 1. Cek file .lrc terpisah terlebih dahulu
+    val lrcFile = File(filePath.substringBeforeLast('.') + ".lrc")
+    if (lrcFile.exists() && lrcFile.canRead()) {
+        val fromFile = runCatching { lrcFile.readText(Charsets.UTF_8) }.getOrNull()
+        val parsed = parseLyricsText(fromFile)
+        if (parsed.isNotEmpty()) return parsed
+    }
+
+    // 2. Fallback: baca lirik embedded langsung dari file audio
+    val audioFile = File(filePath)
+    if (!audioFile.exists() || !audioFile.canRead()) return emptyList()
+
+    val embeddedRaw = runCatching {
+        when (audioFile.extension.lowercase()) {
+            "mp3" -> readMp3EmbeddedLyrics(audioFile)
+            "flac" -> readFlacEmbeddedLyrics(audioFile)
+            "m4a", "mp4", "aac" -> readMp4EmbeddedLyrics(audioFile)
+            else -> readMp3EmbeddedLyrics(audioFile)
+        }
+    }.getOrNull()
+
+    return parseLyricsText(embeddedRaw)
+}
+
+private fun parseLyricsText(rawText: String?): List<LyricLine> {
+    if (rawText.isNullOrBlank()) return emptyList()
     val timeRegex = Regex("""\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?]""")
     val lines = mutableListOf<LyricLine>()
 
-    runCatching {
-        lrcFile.readLines().forEach { raw ->
-            val matches = timeRegex.findAll(raw).toList()
-            val text = raw.replace(timeRegex, "").trim()
-            if (text.isEmpty()) return@forEach
-            if (matches.isEmpty()) {
-                lines.add(LyricLine(0L, text))
-            } else {
-                matches.forEach { m ->
-                    val min = m.groupValues[1].toLongOrNull() ?: 0L
-                    val sec = m.groupValues[2].toLongOrNull() ?: 0L
-                    val fracRaw = m.groupValues.getOrNull(3).orEmpty()
-                    val ms = when (fracRaw.length) {
-                        1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
-                        2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
-                        3 -> fracRaw.toLongOrNull() ?: 0L
-                        else -> 0L
-                    }
-                    lines.add(LyricLine((min * 60_000L) + (sec * 1_000L) + ms, text))
+    rawText.lineSequence().forEach { raw ->
+        val matches = timeRegex.findAll(raw).toList()
+        val text = raw.replace(timeRegex, "").trim()
+        if (text.isEmpty()) return@forEach
+        if (matches.isEmpty()) {
+            lines.add(LyricLine(0L, text))
+        } else {
+            matches.forEach { m ->
+                val min = m.groupValues[1].toLongOrNull() ?: 0L
+                val sec = m.groupValues[2].toLongOrNull() ?: 0L
+                val fracRaw = m.groupValues.getOrNull(3).orEmpty()
+                val ms = when (fracRaw.length) {
+                    1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+                    2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+                    3 -> fracRaw.toLongOrNull() ?: 0L
+                    else -> 0L
                 }
+                lines.add(LyricLine((min * 60_000L) + (sec * 1_000L) + ms, text))
             }
         }
     }
     return lines.sortedBy { it.timeMs }
+}
+
+private fun readMp3EmbeddedLyrics(file: File): String? {
+    file.inputStream().buffered().use { input ->
+        val header = ByteArray(10)
+        if (input.read(header) != 10) return null
+        if (header[0] != 'I'.code.toByte() || header[1] != 'D'.code.toByte() || header[2] != '3'.code.toByte()) {
+            return null
+        }
+        val majorVersion = header[3].toInt() and 0xFF
+        val tagSize = ((header[6].toInt() and 0x7F) shl 21) or
+            ((header[7].toInt() and 0x7F) shl 14) or
+            ((header[8].toInt() and 0x7F) shl 7) or
+            (header[9].toInt() and 0x7F)
+
+        val maxRead = tagSize.coerceAtMost(4 * 1024 * 1024)
+        val data = ByteArray(maxRead)
+        var total = 0
+        while (total < maxRead) {
+            val read = input.read(data, total, maxRead - total)
+            if (read <= 0) break
+            total += read
+        }
+
+        var pos = 0
+        while (pos + 10 <= total) {
+            val frameId = String(data, pos, 4, Charsets.ISO_8859_1)
+            if (frameId.all { it == '\u0000' }) break
+
+            val frameSize = if (majorVersion == 4) {
+                ((data[pos + 4].toInt() and 0x7F) shl 21) or
+                    ((data[pos + 5].toInt() and 0x7F) shl 14) or
+                    ((data[pos + 6].toInt() and 0x7F) shl 7) or
+                    (data[pos + 7].toInt() and 0x7F)
+            } else {
+                ((data[pos + 4].toInt() and 0xFF) shl 24) or
+                    ((data[pos + 5].toInt() and 0xFF) shl 16) or
+                    ((data[pos + 6].toInt() and 0xFF) shl 8) or
+                    (data[pos + 7].toInt() and 0xFF)
+            }
+
+            if (frameSize <= 0 || pos + 10 + frameSize > total) break
+            if (frameId == "USLT") {
+                val contentStart = pos + 10
+                val encoding = data[contentStart].toInt() and 0xFF
+                var idx = contentStart + 4 // skip encoding (1) + lang (3)
+                val end = contentStart + frameSize
+                // Lewati descriptor sampai null terminator
+                if (encoding == 1 || encoding == 2) {
+                    while (idx + 1 < end && !(data[idx] == 0.toByte() && data[idx + 1] == 0.toByte())) {
+                        idx += 2
+                    }
+                    idx += 2
+                } else {
+                    while (idx < end && data[idx] != 0.toByte()) idx++
+                    idx += 1
+                }
+                if (idx < end) {
+                    val charset = when (encoding) {
+                        1 -> Charsets.UTF_16
+                        2 -> Charsets.UTF_16BE
+                        3 -> Charsets.UTF_8
+                        else -> Charsets.ISO_8859_1
+                    }
+                    val text = String(data, idx, end - idx, charset).trim('\u0000', ' ', '\r', '\n')
+                    if (text.isNotBlank()) return text
+                }
+            }
+            pos += 10 + frameSize
+        }
+    }
+    return null
+}
+
+private fun readFlacEmbeddedLyrics(file: File): String? {
+    file.inputStream().buffered().use { input ->
+        val magic = ByteArray(4)
+        if (input.read(magic) != 4 || String(magic, Charsets.ISO_8859_1) != "fLaC") return null
+
+        while (true) {
+            val blockHeader = ByteArray(4)
+            if (input.read(blockHeader) != 4) break
+            val isLast = (blockHeader[0].toInt() and 0x80) != 0
+            val blockType = blockHeader[0].toInt() and 0x7F
+            val length = ((blockHeader[1].toInt() and 0xFF) shl 16) or
+                ((blockHeader[2].toInt() and 0xFF) shl 8) or
+                (blockHeader[3].toInt() and 0xFF)
+
+            if (blockType == 4 && length in 8..(4 * 1024 * 1024)) {
+                val data = ByteArray(length)
+                var readTotal = 0
+                while (readTotal < length) {
+                    val r = input.read(data, readTotal, length - readTotal)
+                    if (r <= 0) break
+                    readTotal += r
+                }
+                var pos = 0
+                fun readLEInt(): Int {
+                    val v = (data[pos].toInt() and 0xFF) or
+                        ((data[pos + 1].toInt() and 0xFF) shl 8) or
+                        ((data[pos + 2].toInt() and 0xFF) shl 16) or
+                        ((data[pos + 3].toInt() and 0xFF) shl 24)
+                    pos += 4
+                    return v
+                }
+                val vendorLen = readLEInt()
+                pos += vendorLen
+                if (pos + 4 > readTotal) return null
+                val commentCount = readLEInt()
+                for (i in 0 until commentCount) {
+                    if (pos + 4 > readTotal) break
+                    val len = readLEInt()
+                    if (pos + len > readTotal) break
+                    val comment = String(data, pos, len, Charsets.UTF_8)
+                    pos += len
+                    val eq = comment.indexOf('=')
+                    if (eq > 0) {
+                        val key = comment.substring(0, eq).uppercase()
+                        if (key == "LYRICS" || key == "UNSYNCEDLYRICS" || key == "SYNCEDLYRICS") {
+                            val value = comment.substring(eq + 1).trim()
+                            if (value.isNotBlank()) return value
+                        }
+                    }
+                }
+                return null
+            } else {
+                var remaining = length.toLong()
+                while (remaining > 0) {
+                    val skipped = input.skip(remaining)
+                    if (skipped <= 0) break
+                    remaining -= skipped
+                }
+            }
+            if (isLast) break
+        }
+    }
+    return null
+}
+
+private fun readMp4EmbeddedLyrics(file: File): String? {
+    val maxBytes = 4 * 1024 * 1024
+    val bytes = ByteArray(maxBytes)
+    val len = file.inputStream().buffered().use { it.read(bytes) }
+    if (len <= 0) return null
+
+    val marker = byteArrayOf(0xA9.toByte(), 'l'.code.toByte(), 'y'.code.toByte(), 'r'.code.toByte())
+    var idx = 0
+    while (idx + 16 < len) {
+        if (bytes[idx] == marker[0] && bytes[idx + 1] == marker[1] &&
+            bytes[idx + 2] == marker[2] && bytes[idx + 3] == marker[3]
+        ) {
+            val dataPos = idx + 4
+            if (dataPos + 16 <= len &&
+                bytes[dataPos + 4] == 'd'.code.toByte() &&
+                bytes[dataPos + 5] == 'a'.code.toByte() &&
+                bytes[dataPos + 6] == 't'.code.toByte() &&
+                bytes[dataPos + 7] == 'a'.code.toByte()
+            ) {
+                val atomSize = ((bytes[dataPos].toInt() and 0xFF) shl 24) or
+                    ((bytes[dataPos + 1].toInt() and 0xFF) shl 16) or
+                    ((bytes[dataPos + 2].toInt() and 0xFF) shl 8) or
+                    (bytes[dataPos + 3].toInt() and 0xFF)
+                val textStart = dataPos + 16
+                val textLen = atomSize - 16
+                if (textLen > 0 && textStart + textLen <= len) {
+                    return String(bytes, textStart, textLen, Charsets.UTF_8).trim()
+                }
+            }
+        }
+        idx++
+    }
+    return null
 }
 
 fun formatTime(ms: Long): String {
