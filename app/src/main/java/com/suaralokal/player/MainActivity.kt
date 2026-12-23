@@ -437,6 +437,25 @@ private enum class SongSortOption(val label: String) { NAME("Name"), DATE("Date"
 private enum class GroupSortOption(val label: String) { NAME("Name"), COUNT("Song count") }
 private enum class PlaylistSortOption(val label: String) { NAME("Name"), DATE("Date"), DURATION("Duration") }
 
+private const val MAX_PINNED_PLAYLISTS = 7
+private const val PINNED_PREFS_NAME = "suara_lokal_pinned_playlists"
+private const val KEY_PINNED_IDS = "pinned_ids"
+
+private fun loadPinnedPlaylistIds(context: Context): List<String> {
+    val raw = context.getSharedPreferences(PINNED_PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_PINNED_IDS, "")
+        .orEmpty()
+    if (raw.isBlank()) return emptyList()
+    return raw.split(",").filter { it.isNotBlank() }.distinct().take(MAX_PINNED_PLAYLISTS)
+}
+
+private fun savePinnedPlaylistIds(context: Context, ids: List<String>) {
+    context.getSharedPreferences(PINNED_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString(KEY_PINNED_IDS, ids.distinct().take(MAX_PINNED_PLAYLISTS).joinToString(","))
+        .apply()
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MusicAppRoot(
@@ -471,6 +490,7 @@ private fun MusicAppRoot(
     var recentIds by remember { mutableStateOf(LocalStore.getRecentlyPlayed(context)) }
     var playCounts by remember { mutableStateOf(LocalStore.getPlayCounts(context)) }
     var playlists by remember { mutableStateOf(LocalStore.getPlaylists(context)) }
+    var pinnedPlaylistIds by remember { mutableStateOf(loadPinnedPlaylistIds(context)) }
     var crossfadeSec by remember {
         mutableIntStateOf(LocalStore.getCrossfadeSeconds(context).also { CrossfadeConfig.seconds = it })
     }
@@ -1003,6 +1023,7 @@ private fun MusicAppRoot(
 
                 AppTab.PLAYLISTS -> PlaylistsScreen(
                     playlists = playlists,
+                    pinnedPlaylistIds = pinnedPlaylistIds,
                     allSongs = songs,
                     favorites = favoriteSongs,
                     bottomPadding = bottomInset,
@@ -1012,6 +1033,21 @@ private fun MusicAppRoot(
                     },
                     onOpenPlaylist = { selectedPlaylist = it },
                     onPlayPlaylist = { list, name, shuffle -> if (list.isNotEmpty()) playQueue(list, 0, name, shuffle = shuffle) },
+                    onTogglePinPlaylist = { plId ->
+                        if (pinnedPlaylistIds.contains(plId)) {
+                            val updated = pinnedPlaylistIds.filterNot { it == plId }
+                            pinnedPlaylistIds = updated
+                            savePinnedPlaylistIds(context, updated)
+                            statusMessage = "Playlist unpinned"
+                        } else if (pinnedPlaylistIds.size >= MAX_PINNED_PLAYLISTS) {
+                            statusMessage = "Maximum $MAX_PINNED_PLAYLISTS playlists can be pinned"
+                        } else {
+                            val updated = pinnedPlaylistIds + plId
+                            pinnedPlaylistIds = updated
+                            savePinnedPlaylistIds(context, updated)
+                            statusMessage = "Playlist pinned (${updated.size}/$MAX_PINNED_PLAYLISTS)"
+                        }
+                    },
                     onRenamePlaylist = { plId, newName ->
                         val trimmed = newName.trim()
                         if (trimmed.isNotEmpty()) {
@@ -1024,6 +1060,11 @@ private fun MusicAppRoot(
                         val updated = playlists.filterNot { it.id == plId }
                         playlists = updated
                         LocalStore.savePlaylists(context, updated)
+                        if (pinnedPlaylistIds.contains(plId)) {
+                            val updatedPins = pinnedPlaylistIds.filterNot { it == plId }
+                            pinnedPlaylistIds = updatedPins
+                            savePinnedPlaylistIds(context, updatedPins)
+                        }
                         statusMessage = "Playlist deleted"
                     },
                     onImportClick = { importLauncher.launch(arrayOf("*/*")) },
@@ -1180,6 +1221,11 @@ private fun MusicAppRoot(
                             val updated = playlists.filterNot { it.id == livePl.id }
                             playlists = updated
                             LocalStore.savePlaylists(context, updated)
+                            if (pinnedPlaylistIds.contains(livePl.id)) {
+                                val updatedPins = pinnedPlaylistIds.filterNot { it == livePl.id }
+                                pinnedPlaylistIds = updatedPins
+                                savePinnedPlaylistIds(context, updatedPins)
+                            }
                             selectedPlaylist = null
                         }
                     }
@@ -2376,6 +2422,7 @@ private fun SwipeableSongRow(
 @Composable
 private fun PlaylistsScreen(
     playlists: List<CustomPlaylist>,
+    pinnedPlaylistIds: List<String>,
     allSongs: List<Song>,
     favorites: List<Song>,
     bottomPadding: Dp,
@@ -2383,6 +2430,7 @@ private fun PlaylistsScreen(
     onOpenFavorites: () -> Unit,
     onOpenPlaylist: (CustomPlaylist) -> Unit,
     onPlayPlaylist: (List<Song>, String, Boolean) -> Unit,
+    onTogglePinPlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onImportClick: () -> Unit,
@@ -2400,6 +2448,27 @@ private fun PlaylistsScreen(
     var showFavActions by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<CustomPlaylist?>(null) }
     var renameText by remember { mutableStateOf("") }
+
+    val songById = remember(allSongs) { allSongs.associateBy { it.id } }
+    val pinnedSet = remember(pinnedPlaylistIds) { pinnedPlaylistIds.toSet() }
+    val orderedPlaylists = remember(playlists, pinnedPlaylistIds) {
+        val byId = playlists.associateBy { it.id }
+        val pinnedList = pinnedPlaylistIds.mapNotNull { byId[it] }
+        val unpinnedList = playlists.filterNot { pinnedSet.contains(it.id) }
+        pinnedList + unpinnedList
+    }
+    val playlistMeta = remember(orderedPlaylists, songById) {
+        orderedPlaylists.associate { pl ->
+            var count = 0
+            var firstArt: Uri? = null
+            for (id in pl.songIds) {
+                val song = songById[id] ?: continue
+                if (firstArt == null) firstArt = song.albumArtUri
+                count++
+            }
+            pl.id to (count to firstArt)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         Text(
@@ -2473,7 +2542,7 @@ private fun PlaylistsScreen(
                             .background(SurfaceSolid).border(1.dp, GlassBorder, RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (favArt != null) AsyncImage(model = rememberArtworkRequest(favArt), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (favArt != null) AsyncImage(model = rememberArtworkRequest(favArt, targetSize = 180.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         else HeartOutlineIcon(tint = TextPrimary, filled = true, size = 40.dp)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -2482,9 +2551,11 @@ private fun PlaylistsScreen(
                 }
             }
 
-            items(playlists, key = { it.id }) { pl ->
-                val plSongs = pl.songIds.mapNotNull { id -> allSongs.find { it.id == id } }
-                val firstArt = plSongs.firstOrNull()?.albumArtUri
+            items(orderedPlaylists, key = { it.id }, contentType = { "playlist_card" }) { pl ->
+                val meta = playlistMeta[pl.id]
+                val songCount = meta?.first ?: 0
+                val firstArt = meta?.second
+                val isPinned = pinnedSet.contains(pl.id)
                 val plInteraction = remember { MutableInteractionSource() }
                 val plPressed by plInteraction.collectIsPressedAsState()
                 val plScale by animateFloatAsState(
@@ -2506,15 +2577,35 @@ private fun PlaylistsScreen(
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp))
-                            .background(SurfaceSolid).border(1.dp, GlassBorder, RoundedCornerShape(18.dp)),
+                            .background(SurfaceSolid)
+                            .border(
+                                width = if (isPinned) 1.2.dp else 1.dp,
+                                color = if (isPinned) AccentMint.copy(alpha = 0.45f) else GlassBorder,
+                                shape = RoundedCornerShape(18.dp)
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (firstArt != null) AsyncImage(model = rememberArtworkRequest(firstArt), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (firstArt != null) AsyncImage(model = rememberArtworkRequest(firstArt, targetSize = 180.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         else DiscIcon(tint = TextMuted.copy(alpha = 0.55f), size = 40.dp)
+
+                        if (isPinned) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.62f))
+                                    .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                PinIcon(tint = Color.White, filled = true, size = 13.dp)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(pl.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${plSongs.size} songs", color = TextMuted, fontSize = 13.sp)
+                    Text("$songCount songs", color = TextMuted, fontSize = 13.sp)
                 }
             }
 
@@ -2563,7 +2654,8 @@ private fun PlaylistsScreen(
     }
 
     actionPlaylist?.let { pl ->
-        val plSongs = pl.songIds.mapNotNull { id -> allSongs.find { it.id == id } }
+        val plSongs = remember(pl, songById) { pl.songIds.mapNotNull { id -> songById[id] } }
+        val isPinned = pinnedSet.contains(pl.id)
         ModalBottomSheet(
             onDismissRequest = { actionPlaylist = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -2580,6 +2672,11 @@ private fun PlaylistsScreen(
                         ConceptMenuRow("Play", TextPrimary, icon = { PlayOutlineIcon(TextPrimary, 17.dp) }) { actionPlaylist = null; onPlayPlaylist(plSongs, pl.name, false) }
                         ConceptMenuRow("Shuffle", TextPrimary, icon = { ShuffleIcon(TextPrimary, 17.dp) }) { actionPlaylist = null; onPlayPlaylist(plSongs, pl.name, true) }
                     }
+                    ConceptMenuRow(
+                        label = if (isPinned) "Unpin playlist" else "Pin playlist (${pinnedPlaylistIds.size}/$MAX_PINNED_PLAYLISTS)",
+                        color = if (isPinned) AccentMint else TextPrimary,
+                        icon = { PinIcon(if (isPinned) AccentMint else TextPrimary, filled = isPinned, size = 17.dp) }
+                    ) { actionPlaylist = null; onTogglePinPlaylist(pl.id) }
                     ConceptMenuRow("Export playlist", TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }) { actionPlaylist = null; exportSingleChoice = pl }
                     ConceptMenuRow("Rename playlist", TextPrimary, icon = { EditIcon(TextPrimary, 17.dp) }) { actionPlaylist = null; renameText = pl.name; renameTarget = pl }
                     ConceptMenuRow("Delete playlist", DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) { actionPlaylist = null; deleteTarget = pl }
@@ -3891,10 +3988,10 @@ private fun MiniPlayerBar(
                     onVerticalDrag = { _, delta -> miniDragY += delta }
                 )
             }
-            .bounceClick(onClick)
             .clip(RoundedCornerShape(31.dp))
             .background(GlassFill)
             .border(1.dp, GlassBorder, RoundedCornerShape(31.dp))
+            .bounceClick(onClick)
             .padding(start = 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -3910,9 +4007,16 @@ private fun MiniPlayerBar(
                 else DiscIcon(tint = TextMuted.copy(alpha = 0.55f), size = 16.dp)
             }
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(song.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.basicMarquee())
-            Text(song.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AnimatedContent(
+            targetState = song,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            modifier = Modifier.weight(1f),
+            label = "MiniTrackText"
+        ) { current ->
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(current.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.basicMarquee())
+                Text(current.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
@@ -4163,7 +4267,7 @@ private fun NowPlayingFullScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(modifier = Modifier.size(42.dp).bounceClick(onDismiss).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
                         ChevronDownIcon(TextPrimary, 18.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4174,7 +4278,7 @@ private fun NowPlayingFullScreen(
                             }
                         }
                     }
-                    Box(modifier = Modifier.size(42.dp).bounceClick(onOpenMoreSheet).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(TextPrimary, 16.dp)
                     }
                 }
@@ -4281,20 +4385,30 @@ private fun NowPlayingFullScreen(
                 Spacer(Modifier.weight(1f))
 
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(song.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee())
-                        Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(song.artist, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onArtistClick))
-                            Text(" • ", color = TextMuted, fontSize = 14.sp)
-                            Text(song.album, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onAlbumClick))
+                    AnimatedContent(
+                        targetState = song,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 }) togetherWith
+                                (fadeOut(tween(170)) + slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { -it / 4 })
+                        },
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        label = "NpTrackInfo"
+                    ) { current ->
+                        Column {
+                            Text(current.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee())
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(current.artist, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onArtistClick))
+                                Text(" • ", color = TextMuted, fontSize = 14.sp)
+                                Text(current.album, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onAlbumClick))
+                            }
                         }
                     }
-                    Box(modifier = Modifier.size(40.dp).bounceClick(onToggleFavorite).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
                         HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Box(modifier = Modifier.size(40.dp).bounceClick(onAddToPlaylistClick).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
                         PlusIcon(TextPrimary, 17.dp)
                     }
                 }
@@ -4325,9 +4439,20 @@ private fun NowPlayingFullScreen(
             }
 
             Spacer(Modifier.height(20.dp))
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Box(modifier = Modifier.size(54.dp).bounceClick(onPrev).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) { PrevFillIcon(TextPrimary, 20.dp) }
-                Spacer(Modifier.width(24.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(GlassFill)
+                        .border(1.dp, GlassBorder, CircleShape)
+                        .bounceClick(onPrev),
+                    contentAlignment = Alignment.Center
+                ) { PrevFillIcon(TextPrimary, 20.dp) }
                 MorphingPlayPauseButton(
                     isPlaying = isPlaying,
                     onClick = onPlayPause,
@@ -4335,8 +4460,15 @@ private fun NowPlayingFullScreen(
                     iconTint = TextPrimary,
                     size = 72.dp
                 )
-                Spacer(Modifier.width(24.dp))
-                Box(modifier = Modifier.size(54.dp).bounceClick(onNext).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) { NextFillIcon(TextPrimary, 20.dp) }
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(GlassFill)
+                        .border(1.dp, GlassBorder, CircleShape)
+                        .bounceClick(onNext),
+                    contentAlignment = Alignment.Center
+                ) { NextFillIcon(TextPrimary, 20.dp) }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -5374,10 +5506,10 @@ private fun MorphingPlayPauseButton(
     Box(
         modifier = Modifier
             .size(size)
-            .bounceClick(onClick)
             .clip(CircleShape)
             .background(containerColor)
-            .border(1.dp, GlassBorder, CircleShape),
+            .border(1.dp, GlassBorder, CircleShape)
+            .bounceClick(onClick),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
@@ -5789,5 +5921,26 @@ private fun JumpToActiveSongChip(
             close()
         }
         drawPath(pencil, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable private fun PinIcon(tint: Color, filled: Boolean = false, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        val head = Path().apply {
+            moveTo(w * 0.32f, h * 0.16f)
+            lineTo(w * 0.68f, h * 0.16f)
+            lineTo(w * 0.62f, h * 0.44f)
+            lineTo(w * 0.78f, h * 0.56f)
+            lineTo(w * 0.22f, h * 0.56f)
+            lineTo(w * 0.38f, h * 0.44f)
+            close()
+        }
+        if (filled) {
+            drawPath(head, tint)
+        } else {
+            drawPath(head, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        drawLine(tint, Offset(w * 0.50f, h * 0.56f), Offset(w * 0.50f, h * 0.88f), sw, StrokeCap.Round)
     }
 }
