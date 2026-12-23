@@ -1,7 +1,5 @@
 package com.suaralokal.player
-import android.media.MediaMetadataRetriever
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.draw.alpha
+
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
@@ -11,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -39,9 +38,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -63,6 +64,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
@@ -77,7 +79,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,7 +101,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Calendar
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private var BgMatte by mutableStateOf(Color(0xFF0E1012))
@@ -366,22 +366,24 @@ private fun MusicAppRoot(
     var isShuffle by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var eqEnabled by remember { mutableStateOf(EqualizerController.isEnabled) }
-    var pendingDeleteSong by remember { mutableStateOf<Song?>(null) }
+    var pendingDeleteSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var infoSong by remember { mutableStateOf<Song?>(null) }
-    var addPlaylistSong by remember { mutableStateOf<Song?>(null) }
+    var addPlaylistSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var confirmDeleteSong by remember { mutableStateOf<Song?>(null) }
+    var homeActionSong by remember { mutableStateOf<Song?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
     // Smart Back navigation (never closes app prematurely)
     BackHandler(
         enabled = showNowPlaying || showSettings || selectedPlaylist != null ||
             selectedArtist != null || selectedAlbum != null || expandedShelf != null ||
-            infoSong != null || addPlaylistSong != null || confirmDeleteSong != null ||
-            activeTab != AppTab.HOME
+            infoSong != null || addPlaylistSongs.isNotEmpty() || confirmDeleteSong != null ||
+            homeActionSong != null || activeTab != AppTab.HOME
     ) {
         when {
+            homeActionSong != null -> homeActionSong = null
             confirmDeleteSong != null -> confirmDeleteSong = null
-            addPlaylistSong != null -> addPlaylistSong = null
+            addPlaylistSongs.isNotEmpty() -> addPlaylistSongs = emptyList()
             infoSong != null -> infoSong = null
             showSettings -> showSettings = false
             showNowPlaying -> showNowPlaying = false
@@ -410,11 +412,12 @@ private fun MusicAppRoot(
         if (hasPermission) songs = loadDeviceSongs(context)
     }
 
-    fun removeSongFromState(target: Song) {
-        songs = songs.filterNot { it.id == target.id }
-        val newQueue = activeQueue.filterNot { it.id == target.id }
+    fun removeSongsFromState(targets: List<Song>) {
+        val targetIds = targets.map { it.id }.toSet()
+        songs = songs.filterNot { targetIds.contains(it.id) }
+        val newQueue = activeQueue.filterNot { targetIds.contains(it.id) }
         activeQueue = newQueue
-        if (currentSong?.id == target.id) {
+        if (currentSong != null && targetIds.contains(currentSong!!.id)) {
             controller?.seekToNext()
             if (newQueue.isEmpty()) {
                 controller?.clearMediaItems()
@@ -422,29 +425,37 @@ private fun MusicAppRoot(
                 showNowPlaying = false
             }
         }
-        pendingDeleteSong = null
+        pendingDeleteSongs = emptyList()
     }
 
     val deleteSenderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) pendingDeleteSong?.let { removeSongFromState(it) }
-        else pendingDeleteSong = null
-    }
-
-    fun deleteSongPermanently(song: Song) {
-        pendingDeleteSong = song
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching {
-                val pi = MediaStore.createDeleteRequest(context.contentResolver, listOf(song.uri))
-                deleteSenderLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-            }.onFailure { pendingDeleteSong = null }
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (pendingDeleteSongs.isNotEmpty()) removeSongsFromState(pendingDeleteSongs)
         } else {
-            val deleted = runCatching {
-                context.contentResolver.delete(song.uri, null, null) > 0 ||
-                    (song.filePath != null && File(song.filePath).delete())
-            }.getOrDefault(false)
-            if (deleted) removeSongFromState(song) else pendingDeleteSong = null
+            pendingDeleteSongs = emptyList()
         }
     }
+
+    fun deleteSongsPermanently(targets: List<Song>) {
+        if (targets.isEmpty()) return
+        pendingDeleteSongs = targets
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val pi = MediaStore.createDeleteRequest(context.contentResolver, targets.map { it.uri })
+                deleteSenderLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            }.onFailure { pendingDeleteSongs = emptyList() }
+        } else {
+            val deleted = targets.filter { song ->
+                runCatching {
+                    context.contentResolver.delete(song.uri, null, null) > 0 ||
+                        (song.filePath != null && File(song.filePath).delete())
+                }.getOrDefault(false)
+            }
+            if (deleted.isNotEmpty()) removeSongsFromState(deleted) else pendingDeleteSongs = emptyList()
+        }
+    }
+
+    fun deleteSongPermanently(song: Song) = deleteSongsPermanently(listOf(song))
 
     fun shareSong(song: Song) {
         runCatching {
@@ -456,6 +467,23 @@ private fun MusicAppRoot(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(Intent.createChooser(intent, "Share track"))
+        }
+    }
+
+    fun shareSongs(targets: List<Song>) {
+        if (targets.isEmpty()) return
+        if (targets.size == 1) {
+            shareSong(targets.first())
+            return
+        }
+        runCatching {
+            val uris = ArrayList(targets.map { it.uri })
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "audio/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share ${targets.size} tracks"))
         }
     }
 
@@ -656,6 +684,7 @@ private fun MusicAppRoot(
                     onShuffleAll = { playQueue(songs, 0, "All Songs", shuffle = true) },
                     onPlayNow = { playQueue(songs, 0, "All Songs", shuffle = false) },
                     onSongClick = { list, idx, src -> playQueue(list, idx, src, shuffle = false) },
+                    onCoverClick = { song -> homeActionSong = song },
                     onArtistClick = { openArtistByName(it) },
                     onMixClick = { mix -> playQueue(mix.songs, 0, mix.title, shuffle = false) },
                     onOpenFullList = { title, fullList -> expandedShelf = Pair(title, fullList) }
@@ -673,10 +702,13 @@ private fun MusicAppRoot(
                     onPlayNext = { playNextSong(it) },
                     onAddToQueue = { addToQueueSong(it) },
                     onToggleFavorite = { songId -> favoriteIds = LocalStore.toggleFavorite(context, songId) },
-                    onAddToPlaylist = { addPlaylistSong = it },
+                    onAddToPlaylist = { addPlaylistSongs = listOf(it) },
+                    onAddMultipleToPlaylist = { addPlaylistSongs = it },
                     onShareSong = { shareSong(it) },
+                    onShareMultiple = { shareSongs(it) },
                     onTrackInfo = { infoSong = it },
                     onDeleteRequest = { confirmDeleteSong = it },
+                    onDeleteMultiple = { deleteSongsPermanently(it) },
                     onAlbumClick = { selectedAlbum = it },
                     onArtistClick = { selectedArtist = it },
                     onOpenArtistByName = { openArtistByName(it) },
@@ -777,6 +809,7 @@ private fun MusicAppRoot(
                         if (isFavPl) favoriteIds = LocalStore.toggleFavorite(context, songId)
                         else playlists = LocalStore.addSongToPlaylist(context, livePl.id, songId)
                     },
+                    onAddMultipleToPlaylist = { targets -> addPlaylistSongs = targets },
                     onRename = { newName ->
                         if (!isFavPl && newName.isNotBlank()) {
                             val updated = playlists.map { if (it.id == livePl.id) it.copy(name = newName.trim()) else it }
@@ -793,6 +826,8 @@ private fun MusicAppRoot(
                     onPlayNext = { playNextSong(it) },
                     onAddToQueue = { addToQueueSong(it) },
                     onShareSong = { shareSong(it) },
+                    onShareMultiple = { shareSongs(it) },
+                    onDeleteMultiple = { deleteSongsPermanently(it) },
                     onTrackInfo = { infoSong = it }
                 )
             }
@@ -885,23 +920,45 @@ private fun MusicAppRoot(
         }
     }
 
-    infoSong?.let { song -> TrackInfoDialog(song = song, onDismiss = { infoSong = null }) }
+    homeActionSong?.let { song ->
+        val isFav = favoriteIds.contains(song.id)
+        SongActionSheet(
+            song = song,
+            isFavorite = isFav,
+            onDismiss = { homeActionSong = null },
+            onPlayNext = { playNextSong(song) },
+            onAddToQueue = { addToQueueSong(song) },
+            onAddToPlaylist = { addPlaylistSongs = listOf(song) },
+            onToggleFavorite = { favoriteIds = LocalStore.toggleFavorite(context, song.id) },
+            onGoToAlbum = { openAlbumByName(song.album) },
+            onGoToArtist = { openArtistByName(song.artist) },
+            onTrackInfo = { infoSong = song },
+            onShare = { shareSong(song) },
+            onDelete = { confirmDeleteSong = song }
+        )
+    }
+    infoSong?.let { song -> TrackInfoSheet(song = song, onDismiss = { infoSong = null }) }
     confirmDeleteSong?.let { song ->
         DeleteConfirmDialog(song = song, onDismiss = { confirmDeleteSong = null }, onConfirm = {
             confirmDeleteSong = null; deleteSongPermanently(song)
         })
     }
-    addPlaylistSong?.let { song ->
+    if (addPlaylistSongs.isNotEmpty()) {
+        val targets = addPlaylistSongs
         AddToPlaylistDialog(
             playlists = playlists,
-            onDismiss = { addPlaylistSong = null },
+            onDismiss = { addPlaylistSongs = emptyList() },
             onAddToExisting = { plId ->
-                playlists = LocalStore.addSongToPlaylist(context, plId, song.id)
-                addPlaylistSong = null; statusMessage = "Added to playlist"
+                var updated = playlists
+                targets.forEach { s -> updated = LocalStore.addSongToPlaylist(context, plId, s.id) }
+                playlists = updated
+                addPlaylistSongs = emptyList()
+                statusMessage = if (targets.size == 1) "Added to playlist" else "Added ${targets.size} songs"
             },
             onCreateAndAdd = { name ->
-                playlists = LocalStore.createPlaylist(context, name, listOf(song.id))
-                addPlaylistSong = null; statusMessage = "Created \"$name\""
+                playlists = LocalStore.createPlaylist(context, name, targets.map { it.id })
+                addPlaylistSongs = emptyList()
+                statusMessage = "Created \"$name\""
             }
         )
     }
@@ -949,6 +1006,7 @@ private fun HomeScreen(
     onShuffleAll: () -> Unit,
     onPlayNow: () -> Unit,
     onSongClick: (List<Song>, Int, String) -> Unit,
+    onCoverClick: (Song) -> Unit,
     onArtistClick: (String) -> Unit,
     onMixClick: (MixPlaylist) -> Unit,
     onOpenFullList: (String, List<Song>) -> Unit
@@ -1021,29 +1079,29 @@ private fun HomeScreen(
         }
 
         if (favorites.isNotEmpty()) item(key = "home_fav") {
-            SongShelfLimited("Favorites", favorites.take(5), favorites.size, { onSongClick(favorites, it, "Favorites") }, onArtistClick) {
+            SongShelfLimited("Favorites", favorites.take(5), favorites.size, { onSongClick(favorites, it, "Favorites") }, onCoverClick, onArtistClick) {
                 onOpenFullList("Favorites", favorites)
             }
         }
         if (mostPlayed.isNotEmpty()) item(key = "home_most") {
-            SongShelfLimited("Most played", mostPlayed.take(5), mostPlayed.size, { onSongClick(mostPlayed, it, "Most played") }, onArtistClick) {
+            SongShelfLimited("Most played", mostPlayed.take(5), mostPlayed.size, { onSongClick(mostPlayed, it, "Most played") }, onCoverClick, onArtistClick) {
                 onOpenFullList("Most played", mostPlayed)
             }
         }
         if (recentSongs.isNotEmpty()) item(key = "home_recent") {
-            SongShelfLimited("Recently played", recentSongs.take(5), recentSongs.size, { onSongClick(recentSongs, it, "Recently played") }, onArtistClick) {
+            SongShelfLimited("Recently played", recentSongs.take(5), recentSongs.size, { onSongClick(recentSongs, it, "Recently played") }, onCoverClick, onArtistClick) {
                 onOpenFullList("Recently played", recentSongs)
             }
         }
         if (recentlyAdded.isNotEmpty()) item(key = "home_added") {
-            SongShelfLimited("Recently added", recentlyAdded.take(5), recentlyAdded.size, { onSongClick(recentlyAdded, it, "Recently added") }, onArtistClick) {
+            SongShelfLimited("Recently added", recentlyAdded.take(5), recentlyAdded.size, { onSongClick(recentlyAdded, it, "Recently added") }, onCoverClick, onArtistClick) {
                 onOpenFullList("Recently added", recentlyAdded)
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun LibraryScreen(
     songs: List<Song>,
@@ -1058,9 +1116,12 @@ private fun LibraryScreen(
     onAddToQueue: (Song) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
+    onAddMultipleToPlaylist: (List<Song>) -> Unit,
     onShareSong: (Song) -> Unit,
+    onShareMultiple: (List<Song>) -> Unit,
     onTrackInfo: (Song) -> Unit,
     onDeleteRequest: (Song) -> Unit,
+    onDeleteMultiple: (List<Song>) -> Unit,
     onAlbumClick: (AlbumGroup) -> Unit,
     onArtistClick: (ArtistGroup) -> Unit,
     onOpenArtistByName: (String) -> Unit,
@@ -1075,6 +1136,7 @@ private fun LibraryScreen(
     var albumAsc by remember { mutableStateOf(true) }
     var showSortSheet by remember { mutableStateOf(false) }
     var menuSong by remember { mutableStateOf<Song?>(null) }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
 
     val sortedSongs = remember(songs, songSort, songAsc, playCounts) {
         val base = when (songSort) {
@@ -1101,190 +1163,253 @@ private fun LibraryScreen(
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    // "#" placed ABOVE "A"
     val alphabet = remember { listOf("#") + ('A'..'Z').map { it.toString() } }
+    val inSelection = filter == LibraryFilter.SONGS && selectedIds.isNotEmpty()
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        Text(
-            "Library",
-            color = TextPrimary,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-        )
-
-        // Unified segmented pill matching bottom navigation style
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .height(46.dp)
-                .clip(RoundedCornerShape(23.dp))
-                .background(SurfaceSolid)
-                .border(1.dp, GlassBorder, RoundedCornerShape(23.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            listOf(
-                LibraryFilter.SONGS to "Songs",
-                LibraryFilter.ARTISTS to "Artists",
-                LibraryFilter.ALBUMS to "Albums"
-            ).forEach { (tab, label) ->
-                val active = filter == tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (active) SurfaceElevated else Color.Transparent)
-                        .border(1.dp, if (active) AccentMint.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(20.dp))
-                        .bounceClick { filter = tab },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(label, color = if (active) AccentMint else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            if (inSelection) {
+                MultiSelectTopBar(count = selectedIds.size, onCancel = { selectedIds = emptySet() })
+            } else {
+                Text(
+                    "Library",
+                    color = TextPrimary,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+                )
             }
-        }
 
-        // Count on left + single sort pill on right
-        val countText = when (filter) {
-            LibraryFilter.SONGS -> "${sortedSongs.size} songs"
-            LibraryFilter.ARTISTS -> "${sortedArtists.size} artists"
-            LibraryFilter.ALBUMS -> "${sortedAlbums.size} albums"
-        }
-        val sortText = when (filter) {
-            LibraryFilter.SONGS -> "${if (songAsc) "↑" else "↓"} ${songSort.label}"
-            LibraryFilter.ARTISTS -> "${if (artistAsc) "↑" else "↓"} ${artistSort.label}"
-            LibraryFilter.ALBUMS -> "${if (albumAsc) "↑" else "↓"} ${albumSort.label}"
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(countText, color = TextMuted, fontSize = 13.sp)
+            // Unified segmented pill matching bottom navigation style
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .height(46.dp)
+                    .clip(RoundedCornerShape(23.dp))
                     .background(SurfaceSolid)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(50))
-                    .bounceClick { showSortSheet = true }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(23.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                SortIcon(tint = AccentMint, size = 14.dp)
-                Text(sortText, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                listOf(
+                    LibraryFilter.SONGS to "Songs",
+                    LibraryFilter.ARTISTS to "Artists",
+                    LibraryFilter.ALBUMS to "Albums"
+                ).forEach { (tab, label) ->
+                    val active = filter == tab
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (active) SurfaceElevated else Color.Transparent)
+                            .border(1.dp, if (active) AccentMint.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(20.dp))
+                            .bounceClick {
+                                filter = tab
+                                if (tab != LibraryFilter.SONGS) selectedIds = emptySet()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = if (active) AccentMint else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
-        }
 
-        AnimatedContent(targetState = filter, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) }, label = "LibTab") { activeFilter ->
-            when (activeFilter) {
-                LibraryFilter.SONGS -> {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 20.dp, end = if (songSort == SongSortOption.NAME) 34.dp else 20.dp, bottom = bottomPadding),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(sortedSongs.size, key = { sortedSongs[it].id }) { idx ->
-                                val song = sortedSongs[idx]
-                                SwipeableSongRow(
-                                    song = song,
-                                    isActive = song.id == currentSongId,
-                                    onClick = { onSongClick(sortedSongs, idx, "Library") },
-                                    onSwipeRightPlayNext = { onPlayNext(song) },
-                                    onSwipeLeftAddQueue = { onAddToQueue(song) },
-                                    onMoreClick = { menuSong = song }
-                                )
-                            }
-                        }
+            val countText = when (filter) {
+                LibraryFilter.SONGS -> "${sortedSongs.size} songs"
+                LibraryFilter.ARTISTS -> "${sortedArtists.size} artists"
+                LibraryFilter.ALBUMS -> "${sortedAlbums.size} albums"
+            }
+            val sortText = when (filter) {
+                LibraryFilter.SONGS -> "${if (songAsc) "↑" else "↓"} ${songSort.label}"
+                LibraryFilter.ARTISTS -> "${if (artistAsc) "↑" else "↓"} ${artistSort.label}"
+                LibraryFilter.ALBUMS -> "${if (albumAsc) "↑" else "↓"} ${albumSort.label}"
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(countText, color = TextMuted, fontSize = 13.sp)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(SurfaceSolid)
+                        .border(1.dp, GlassBorder, RoundedCornerShape(50))
+                        .bounceClick { showSortSheet = true }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SortIcon(tint = AccentMint, size = 14.dp)
+                    Text(sortText, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
 
-                        if (songSort == SongSortOption.NAME && sortedSongs.isNotEmpty()) {
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.CenterEnd)
-                                    .padding(end = 4.dp, bottom = bottomPadding / 2)
-                                    .pointerInput(sortedSongs) {
-                                        detectVerticalDragGestures { change, _ ->
-                                            change.consume()
-                                            val frac = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 0.999f)
-                                            val ch = alphabet[(frac * alphabet.size).toInt().coerceIn(0, alphabet.lastIndex)]
-                                            val target = sortedSongs.indexOfFirst { s ->
-                                                val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
-                                                if (ch == "#") !first.isLetter() else first.toString() == ch
-                                            }
-                                            if (target >= 0) scope.launch { listState.scrollToItem(target) }
-                                        }
-                                    },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
+            AnimatedContent(targetState = filter, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) }, label = "LibTab") { activeFilter ->
+                when (activeFilter) {
+                    LibraryFilter.SONGS -> {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 20.dp, end = if (songSort == SongSortOption.NAME) 34.dp else 20.dp, bottom = bottomPadding),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                alphabet.forEach { ch ->
-                                    Text(
-                                        text = ch,
-                                        color = TextMuted.copy(alpha = 0.8f),
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.noRippleClickable {
-                                            val target = sortedSongs.indexOfFirst { s ->
-                                                val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
-                                                if (ch == "#") !first.isLetter() else first.toString() == ch
+                                items(sortedSongs.size, key = { sortedSongs[it].id }) { idx ->
+                                    val song = sortedSongs[idx]
+                                    val isSelected = selectedIds.contains(song.id)
+                                    SwipeableSongRow(
+                                        song = song,
+                                        isActive = song.id == currentSongId,
+                                        isSelected = isSelected,
+                                        inSelectionMode = inSelection,
+                                        onClick = {
+                                            if (inSelection) {
+                                                selectedIds = if (isSelected) selectedIds - song.id else selectedIds + song.id
+                                            } else {
+                                                onSongClick(sortedSongs, idx, "Library")
                                             }
-                                            if (target >= 0) scope.launch { listState.scrollToItem(target) }
-                                        }.padding(horizontal = 3.dp)
+                                        },
+                                        onLongClick = { selectedIds = selectedIds + song.id },
+                                        onSwipeRightPlayNext = { onPlayNext(song) },
+                                        onSwipeLeftAddQueue = { onAddToQueue(song) },
+                                        onMoreClick = { menuSong = song }
                                     )
                                 }
                             }
-                        }
-                    }
-                }
 
-                LibraryFilter.ARTISTS -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(sortedArtists, key = { it.name }) { art ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SurfaceSolid)
-                                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)).bounceClick { onArtistClick(art) }.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                AlbumArtBox(uri = art.artUri, size = 54.dp, radius = 27.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(art.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${art.albums.size} albums • ${art.songs.size} songs", color = TextMuted, fontSize = 12.sp)
+                            if (songSort == SongSortOption.NAME && sortedSongs.isNotEmpty() && !inSelection) {
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterEnd)
+                                        .padding(end = 4.dp, bottom = bottomPadding / 2)
+                                        .pointerInput(sortedSongs) {
+                                            detectVerticalDragGestures { change, _ ->
+                                                change.consume()
+                                                val frac = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 0.999f)
+                                                val ch = alphabet[(frac * alphabet.size).toInt().coerceIn(0, alphabet.lastIndex)]
+                                                val target = sortedSongs.indexOfFirst { s ->
+                                                    val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
+                                                    if (ch == "#") !first.isLetter() else first.toString() == ch
+                                                }
+                                                if (target >= 0) scope.launch { listState.scrollToItem(target) }
+                                            }
+                                        },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    alphabet.forEach { ch ->
+                                        Text(
+                                            text = ch,
+                                            color = TextMuted.copy(alpha = 0.8f),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.noRippleClickable {
+                                                val target = sortedSongs.indexOfFirst { s ->
+                                                    val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
+                                                    if (ch == "#") !first.isLetter() else first.toString() == ch
+                                                }
+                                                if (target >= 0) scope.launch { listState.scrollToItem(target) }
+                                            }.padding(horizontal = 3.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                LibraryFilter.ALBUMS -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(sortedAlbums, key = { "${it.name}_${it.artist}" }) { alb ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SurfaceSolid)
-                                    .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)).bounceClick { onAlbumClick(alb) }.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                AlbumArtBox(uri = alb.artUri, size = 54.dp, radius = 12.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(alb.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${alb.artist} • ${alb.songs.size} songs", color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LibraryFilter.ARTISTS -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(sortedArtists, key = { it.name }) { art ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SurfaceSolid)
+                                        .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)).bounceClick { onArtistClick(art) }.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    AlbumArtBox(uri = art.artUri, size = 54.dp, radius = 27.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(art.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${art.albums.size} albums • ${art.songs.size} songs", color = TextMuted, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    LibraryFilter.ALBUMS -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(sortedAlbums, key = { "${it.name}_${it.artist}" }) { alb ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SurfaceSolid)
+                                        .border(1.dp, GlassBorder, RoundedCornerShape(16.dp)).bounceClick { onAlbumClick(alb) }.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    AlbumArtBox(uri = alb.artUri, size = 54.dp, radius = 12.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(alb.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${alb.artist} • ${alb.songs.size} songs", color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        AnimatedVisibility(
+            visible = inSelection,
+            enter = slideInVertically(tween(220)) { it } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp)
+        ) {
+            val selectedSongs = remember(selectedIds, sortedSongs) {
+                sortedSongs.filter { selectedIds.contains(it.id) }
+            }
+            val allSelected = sortedSongs.isNotEmpty() && selectedIds.size == sortedSongs.size
+            MultiSelectBottomBar(
+                allSelected = allSelected,
+                onPlay = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onSongClick(selectedSongs, 0, "Selected")
+                        selectedIds = emptySet()
+                    }
+                },
+                onAdd = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onAddMultipleToPlaylist(selectedSongs)
+                        selectedIds = emptySet()
+                    }
+                },
+                onSelectAll = {
+                    selectedIds = if (allSelected) emptySet() else sortedSongs.map { it.id }.toSet()
+                },
+                onShare = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onShareMultiple(selectedSongs)
+                        selectedIds = emptySet()
+                    }
+                },
+                onDelete = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onDeleteMultiple(selectedSongs)
+                        selectedIds = emptySet()
+                    }
+                }
+            )
         }
     }
 
@@ -1353,6 +1478,83 @@ private fun LibraryScreen(
 }
 
 @Composable
+private fun MultiSelectTopBar(
+    count: Int,
+    onCancel: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(SurfaceSolid)
+                .border(1.dp, GlassBorder, CircleShape)
+                .bounceClick(onCancel),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("✕", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("$count selected", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun MultiSelectBottomBar(
+    allSelected: Boolean,
+    onPlay: () -> Unit,
+    onAdd: () -> Unit,
+    onSelectAll: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .height(66.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, GlassBorder, RoundedCornerShape(28.dp)),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MultiActionBtn("Play", { PlayFillIcon(TextPrimary, 17.dp) }, onPlay)
+        MultiActionBtn("Add", { PlusIcon(TextPrimary, 17.dp) }, onAdd)
+        MultiActionBtn(
+            if (allSelected) "Clear" else "Select All",
+            { DiscIcon(if (allSelected) AccentMint else TextPrimary, 17.dp) },
+            onSelectAll
+        )
+        MultiActionBtn("Share", { ShareIcon(TextPrimary, 17.dp) }, onShare)
+        MultiActionBtn("Delete", { TrashIcon(Color(0xFFFF6B6B), 17.dp) }, onDelete, Color(0xFFFF6B6B))
+    }
+}
+
+@Composable
+private fun MultiActionBtn(
+    label: String,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+    textColor: Color = TextPrimary
+) {
+    Column(
+        modifier = Modifier.bounceClick(onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        icon()
+        Text(label, color = textColor, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
 private fun SortOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -1391,11 +1593,15 @@ private fun AscDescToggle(isAsc: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeableSongRow(
     song: Song,
     isActive: Boolean,
+    isSelected: Boolean = false,
+    inSelectionMode: Boolean = false,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     onSwipeRightPlayNext: () -> Unit,
     onSwipeLeftAddQueue: () -> Unit,
     onMoreClick: () -> Unit
@@ -1424,31 +1630,55 @@ private fun SwipeableSongRow(
                 .offset { IntOffset(animatedOffset.roundToInt(), 0) }
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (isActive) SurfaceElevated else SurfaceSolid)
-                .border(1.dp, if (isActive) AccentMint.copy(alpha = 0.55f) else GlassBorder, RoundedCornerShape(14.dp))
-                .pointerInput(song.id) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            if (dragOffset >= threshold) onSwipeRightPlayNext()
-                            else if (dragOffset <= -threshold) onSwipeLeftAddQueue()
-                            dragOffset = 0f
-                        },
-                        onDragCancel = { dragOffset = 0f },
-                        onHorizontalDrag = { _, delta -> dragOffset = (dragOffset + delta).coerceIn(-180f, 180f) }
-                    )
-                }
-                .bounceClick(onClick)
+                .background(if (isSelected || isActive) SurfaceElevated else SurfaceSolid)
+                .border(1.dp, if (isSelected || isActive) AccentMint.copy(alpha = 0.55f) else GlassBorder, RoundedCornerShape(14.dp))
+                .then(
+                    if (!inSelectionMode) {
+                        Modifier.pointerInput(song.id) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (dragOffset >= threshold) onSwipeRightPlayNext()
+                                    else if (dragOffset <= -threshold) onSwipeLeftAddQueue()
+                                    dragOffset = 0f
+                                },
+                                onDragCancel = { dragOffset = 0f },
+                                onHorizontalDrag = { _, delta -> dragOffset = (dragOffset + delta).coerceIn(-180f, 180f) }
+                            )
+                        }
+                    } else Modifier
+                )
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick,
+                    onLongClick = onLongClick
+                )
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
+            Box(modifier = Modifier.size(46.dp)) {
+                AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.Black.copy(alpha = 0.5f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("✓", color = AccentMint, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
-                Text(song.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.title, color = if (isSelected || isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(song.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(modifier = Modifier.size(34.dp).bounceClick(onMoreClick), contentAlignment = Alignment.Center) {
-                MoreDotsIcon(tint = TextMuted, size = 14.dp)
+            if (!inSelectionMode) {
+                Box(modifier = Modifier.size(34.dp).bounceClick(onMoreClick), contentAlignment = Alignment.Center) {
+                    MoreDotsIcon(tint = TextMuted, size = 14.dp)
+                }
             }
         }
     }
@@ -1503,7 +1733,6 @@ private fun PlaylistsScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // 3-column grid showing cover of the first song in each playlist
         LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             modifier = Modifier.fillMaxSize(),
@@ -1607,7 +1836,7 @@ private fun PlaylistsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun PlaylistDetailFullScreen(
     playlist: CustomPlaylist,
@@ -1620,11 +1849,14 @@ private fun PlaylistDetailFullScreen(
     onShuffleAll: () -> Unit,
     onSongClick: (List<Song>, Int) -> Unit,
     onAddSong: (Long) -> Unit,
+    onAddMultipleToPlaylist: (List<Song>) -> Unit,
     onRename: (String) -> Unit,
     onDeletePlaylist: () -> Unit,
     onPlayNext: (Song) -> Unit,
     onAddToQueue: (Song) -> Unit,
     onShareSong: (Song) -> Unit,
+    onShareMultiple: (List<Song>) -> Unit,
+    onDeleteMultiple: (List<Song>) -> Unit,
     onTrackInfo: (Song) -> Unit
 ) {
     var sortOption by remember { mutableStateOf(PlaylistSortOption.NAME) }
@@ -1636,6 +1868,7 @@ private fun PlaylistDetailFullScreen(
     var renameText by remember(playlist.name) { mutableStateOf(playlist.name) }
     var songMenuTarget by remember { mutableStateOf<Song?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
 
     val sortedSongs = remember(songs, sortOption, sortAsc) {
         val base = when (sortOption) {
@@ -1649,97 +1882,175 @@ private fun PlaylistDetailFullScreen(
     val totalHrs = totalDurationMs / 3600000L
     val totalMins = (totalDurationMs % 3600000L) / 60000L
     val durationLabel = if (totalHrs > 0) "$totalHrs h $totalMins min" else "$totalMins min"
+    val inSelection = selectedIds.isNotEmpty()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .offset { IntOffset(0, dragY.roundToInt()) }
-            .background(BgMatte),
-        contentPadding = PaddingValues(bottom = bottomPadding)
-    ) {
-        item(key = "pl_header") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragEnd = { if (dragY > 140f) onBack(); dragY = 0f },
-                            onDragCancel = { dragY = 0f },
-                            onVerticalDrag = { _, delta -> dragY = (dragY + delta).coerceAtLeast(0f) }
-                        )
+    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding)
+        ) {
+            item(key = "pl_header") {
+                if (inSelection) {
+                    Column(modifier = Modifier.statusBarsPadding()) {
+                        MultiSelectTopBar(count = selectedIds.size, onCancel = { selectedIds = emptySet() })
                     }
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = { if (dragY > 140f) onBack(); dragY = 0f },
+                                    onDragCancel = { dragY = 0f },
+                                    onVerticalDrag = { _, delta -> dragY = (dragY + delta).coerceAtLeast(0f) }
+                                )
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceSolid)
+                                    .border(1.dp, GlassBorder, CircleShape).bounceClick(onBack),
+                                contentAlignment = Alignment.Center
+                            ) { ChevronLeftIcon(tint = TextPrimary, size = 18.dp) }
+
+                            Box(
+                                modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceSolid)
+                                    .border(1.dp, GlassBorder, CircleShape).bounceClick { showMenu = true },
+                                contentAlignment = Alignment.Center
+                            ) { MoreDotsIcon(tint = TextPrimary, size = 16.dp) }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        AlbumArtBox(uri = songs.firstOrNull()?.albumArtUri, size = 196.dp, radius = 24.dp)
+                        Spacer(Modifier.height(16.dp))
+                        Text(playlist.name, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(4.dp))
+                        Text("${songs.size} songs • $durationLabel", color = TextMuted, fontSize = 13.sp)
+                        Spacer(Modifier.height(18.dp))
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(AccentMint)
+                                    .bounceClick(onPlayAll),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+                            ) {
+                                PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(8.dp))
+                                Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            }
+                            Row(
+                                modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(SurfaceSolid)
+                                    .border(1.dp, GlassBorder, RoundedCornerShape(50)).bounceClick(onShuffleAll),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+                            ) {
+                                ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
+                                Text("Shuffle", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                    }
+                }
+            }
+
+            items(sortedSongs.size, key = { "pld_${sortedSongs[it].id}" }) { idx ->
+                val s = sortedSongs[idx]
+                val isSelected = selectedIds.contains(s.id)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSelected) SurfaceElevated else SurfaceSolid)
+                        .border(1.dp, if (isSelected) AccentMint.copy(alpha = 0.55f) else GlassBorder, RoundedCornerShape(14.dp))
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {
+                                if (inSelection) {
+                                    selectedIds = if (isSelected) selectedIds - s.id else selectedIds + s.id
+                                } else onSongClick(sortedSongs, idx)
+                            },
+                            onLongClick = { selectedIds = selectedIds + s.id }
+                        )
+                        .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceSolid)
-                            .border(1.dp, GlassBorder, CircleShape).bounceClick(onBack),
-                        contentAlignment = Alignment.Center
-                    ) { ChevronLeftIcon(tint = TextPrimary, size = 18.dp) }
-
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceSolid)
-                            .border(1.dp, GlassBorder, CircleShape).bounceClick { showMenu = true },
-                        contentAlignment = Alignment.Center
-                    ) { MoreDotsIcon(tint = TextPrimary, size = 16.dp) }
-                }
-
-                Spacer(Modifier.height(14.dp))
-                AlbumArtBox(uri = songs.firstOrNull()?.albumArtUri, size = 196.dp, radius = 24.dp)
-                Spacer(Modifier.height(16.dp))
-                Text(playlist.name, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(4.dp))
-                Text("${songs.size} songs • $durationLabel", color = TextMuted, fontSize = 13.sp)
-                Spacer(Modifier.height(18.dp))
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(AccentMint)
-                            .bounceClick(onPlayAll),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                    ) {
-                        PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(8.dp))
-                        Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Box(modifier = Modifier.size(46.dp)) {
+                        AlbumArtBox(uri = s.albumArtUri, size = 46.dp, radius = 10.dp)
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.Black.copy(alpha = 0.5f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("✓", color = AccentMint, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
-                    Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(SurfaceSolid)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(50)).bounceClick(onShuffleAll),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                    ) {
-                        ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(s.title, color = if (isSelected) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${s.artist} • ${s.album}", color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
+                    if (!inSelection) {
+                        Box(modifier = Modifier.size(30.dp).bounceClick { songMenuTarget = s }, contentAlignment = Alignment.Center) {
+                            MoreDotsIcon(tint = TextMuted, size = 13.dp)
+                        }
                     }
                 }
-                Spacer(Modifier.height(18.dp))
             }
         }
 
-        items(sortedSongs.size, key = { "pld_${sortedSongs[it].id}" }) { idx ->
-            val s = sortedSongs[idx]
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(SurfaceSolid)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                    .bounceClick { onSongClick(sortedSongs, idx) }.padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AlbumArtBox(uri = s.albumArtUri, size = 46.dp, radius = 10.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(s.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${s.artist} • ${s.album}", color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
-                Box(modifier = Modifier.size(30.dp).bounceClick { songMenuTarget = s }, contentAlignment = Alignment.Center) {
-                    MoreDotsIcon(tint = TextMuted, size = 13.dp)
-                }
+        AnimatedVisibility(
+            visible = inSelection,
+            enter = slideInVertically(tween(220)) { it } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp)
+        ) {
+            val selectedSongs = remember(selectedIds, sortedSongs) {
+                sortedSongs.filter { selectedIds.contains(it.id) }
             }
+            val allSelected = sortedSongs.isNotEmpty() && selectedIds.size == sortedSongs.size
+            MultiSelectBottomBar(
+                allSelected = allSelected,
+                onPlay = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onSongClick(selectedSongs, 0)
+                        selectedIds = emptySet()
+                    }
+                },
+                onAdd = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onAddMultipleToPlaylist(selectedSongs)
+                        selectedIds = emptySet()
+                    }
+                },
+                onSelectAll = {
+                    selectedIds = if (allSelected) emptySet() else sortedSongs.map { it.id }.toSet()
+                },
+                onShare = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onShareMultiple(selectedSongs)
+                        selectedIds = emptySet()
+                    }
+                },
+                onDelete = {
+                    if (selectedSongs.isNotEmpty()) {
+                        onDeleteMultiple(selectedSongs)
+                        selectedIds = emptySet()
+                    }
+                }
+            )
         }
     }
 
@@ -1997,6 +2308,7 @@ private fun SongShelfLimited(
     songs: List<Song>,
     totalCount: Int,
     onSongClick: (Int) -> Unit,
+    onCoverClick: (Song) -> Unit,
     onArtistClick: (String) -> Unit,
     onViewAll: () -> Unit
 ) {
@@ -2006,7 +2318,7 @@ private fun SongShelfLimited(
             items(songs.size, key = { "${title}_${songs[it].id}" }) { idx ->
                 val song = songs[idx]
                 Column(modifier = Modifier.width(126.dp)) {
-                    Box(modifier = Modifier.bounceClick { onSongClick(idx) }) {
+                    Box(modifier = Modifier.bounceClick { onCoverClick(song) }) {
                         AlbumArtBox(uri = song.albumArtUri, size = 126.dp, radius = 14.dp)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -2271,12 +2583,6 @@ private fun NowPlayingFullScreen(
     val activeLyricIndex = remember(positionMs, lyrics) {
         if (!synced) -1 else lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
     }
-    val lyricsState = rememberLazyListState()
-    LaunchedEffect(activeLyricIndex, showLyrics) {
-        if (showLyrics && synced && lyrics.isNotEmpty() && activeLyricIndex >= 0 && !lyricsState.isScrollInProgress) {
-            lyricsState.animateScrollToItem((activeLyricIndex - 1).coerceAtLeast(0))
-        }
-    }
 
     Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, npDragY.roundToInt()) }.background(BgMatte)) {
         Column(
@@ -2321,32 +2627,61 @@ private fun NowPlayingFullScreen(
                         if (lyrics.isEmpty()) {
                             Text("No lyrics found for this song.", color = TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                         } else {
-                            // Manually scrollable lyrics with larger readable typography
-                            LazyColumn(
-                                state = lyricsState,
-                                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 48.dp),
-                                verticalArrangement = Arrangement.spacedBy(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.fillMaxSize()
+                            // 3-line large typography lyrics inside existing card style
+                            val centerIdx = if (synced) activeLyricIndex.coerceIn(0, lyrics.lastIndex) else 0
+                            val prevLine = lyrics.getOrNull(centerIdx - 1)
+                            val currLine = lyrics.getOrNull(centerIdx)
+                            val nextLine = lyrics.getOrNull(centerIdx + 1)
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                                verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
+                                horizontalAlignment = Alignment.Start
                             ) {
-                                items(lyrics.size, key = { "lyr_$it" }) { idx ->
-                                    val active = synced && idx == activeLyricIndex
-                                    val dist = if (synced) abs(idx - activeLyricIndex) else 0
+                                if (prevLine != null) {
                                     Text(
-                                        text = lyrics[idx].text,
-                                        color = when {
-                                            !synced -> TextPrimary
-                                            active -> AccentMint
-                                            dist == 1 -> TextMuted.copy(alpha = 0.78f)
-                                            else -> TextMuted.copy(alpha = 0.42f)
-                                        },
-                                        fontSize = if (active) 22.sp else 18.sp,
-                                        lineHeight = if (active) 29.sp else 24.sp,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.fillMaxWidth().noRippleClickable {
-                                            if (synced && lyrics[idx].timeMs >= 0L) onSeek(lyrics[idx].timeMs)
-                                        }
+                                        text = prevLine.text,
+                                        color = TextMuted.copy(alpha = 0.45f),
+                                        fontSize = 20.sp,
+                                        lineHeight = 26.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .alpha(0.65f)
+                                            .noRippleClickable { if (synced && prevLine.timeMs >= 0L) onSeek(prevLine.timeMs) }
+                                    )
+                                }
+                                if (currLine != null) {
+                                    Text(
+                                        text = currLine.text,
+                                        color = AccentMint,
+                                        fontSize = 26.sp,
+                                        lineHeight = 32.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .noRippleClickable { if (synced && currLine.timeMs >= 0L) onSeek(currLine.timeMs) }
+                                    )
+                                }
+                                if (nextLine != null) {
+                                    Text(
+                                        text = nextLine.text,
+                                        color = TextMuted.copy(alpha = 0.45f),
+                                        fontSize = 20.sp,
+                                        lineHeight = 26.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .alpha(0.65f)
+                                            .noRippleClickable { if (synced && nextLine.timeMs >= 0L) onSeek(nextLine.timeMs) }
                                     )
                                 }
                             }
@@ -2496,7 +2831,7 @@ private fun NowPlayingFullScreen(
         }
     }
 
-    if (showTrackInfo) TrackInfoDialog(song, { showTrackInfo = false })
+    if (showTrackInfo) TrackInfoSheet(song, { showTrackInfo = false })
     if (showDeleteConfirm) DeleteConfirmDialog(song, { showDeleteConfirm = false }, { showDeleteConfirm = false; onDeleteSong() })
     if (showAddDialog) AddToPlaylistDialog(playlists, { showAddDialog = false }, { onAddToPlaylist(it); showAddDialog = false }, { onCreatePlaylistAndAdd(it); showAddDialog = false })
 }
@@ -2519,28 +2854,155 @@ private fun ConceptMenuRow(
     }
 }
 
+private data class AudioTechInfo(
+    val bitrate: String = "Unknown",
+    val format: String = "Unknown",
+    val sampleRate: String = "Unknown",
+    val size: String = "Unknown"
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TrackInfoDialog(song: Song, onDismiss: () -> Unit) {
-    val file = song.filePath?.let { File(it) }
-    val ext = file?.extension?.uppercase()?.ifBlank { "Unknown" } ?: "Unknown"
-    val sizeStr = file?.takeIf { it.exists() }?.length()?.let { formatFileSize(it) } ?: "Unknown"
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = SurfaceSolid, tonalElevation = 0.dp, border = BorderStroke(1.dp, GlassBorder)) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Track info", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val techInfo by produceState(initialValue = AudioTechInfo(), key1 = song.id) {
+        value = withContext(Dispatchers.IO) {
+            val file = song.filePath?.let { File(it) }
+            val ext = file?.extension?.uppercase()?.ifBlank { "AUDIO" } ?: "AUDIO"
+            val sizeStr = file?.takeIf { it.exists() }?.length()?.let { formatFileSize(it) } ?: "Unknown"
+            var bitrateStr = "Unknown"
+            var mimeStr = ""
+            var sampleRateStr = "Unknown"
+
+            val retriever = MediaMetadataRetriever()
+            runCatching {
+                retriever.setDataSource(context, song.uri)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                    ?.toLongOrNull()?.let { bitrateStr = "${it / 1000} kbps" }
+                mimeStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE).orEmpty()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)
+                        ?.toDoubleOrNull()?.let { hz ->
+                            sampleRateStr = if (hz % 1000.0 == 0.0) "${(hz / 1000).toInt()} kHz"
+                            else String.format("%.1f kHz", hz / 1000.0)
+                        }
+                }
+            }
+            runCatching { retriever.release() }
+
+            val formatLabel = if (mimeStr.isNotBlank()) "$ext · $mimeStr" else ext
+            AudioTechInfo(bitrateStr, formatLabel, sampleRateStr, sizeStr)
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceSolid, tonalElevation = 0.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Track info", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(BgMatte)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 InfoRow("Title", song.title)
                 InfoRow("Artist", song.artist)
                 InfoRow("Album", song.album)
                 InfoRow("Duration", formatTime(song.durationMs))
-                InfoRow("Format", ext)
-                InfoRow("File size", sizeStr)
-                InfoRow("Path", song.filePath ?: "Unavailable")
-                Spacer(Modifier.height(6.dp))
-                Box(modifier = Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
-                    Text("Close", color = TextPrimary, fontWeight = FontWeight.Medium)
+                InfoRow("Bitrate", techInfo.bitrate)
+                InfoRow("Format", techInfo.format)
+                InfoRow("Sample rate", techInfo.sampleRate)
+                InfoRow("Size", techInfo.size)
+                InfoRow("File path", song.filePath ?: "Unavailable")
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongActionSheet(
+    song: Song,
+    isFavorite: Boolean,
+    onDismiss: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onGoToAlbum: () -> Unit,
+    onGoToArtist: () -> Unit,
+    onTrackInfo: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SurfaceSolid, tonalElevation = 0.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AlbumArtBox(uri = song.albumArtUri, size = 52.dp, radius = 12.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(song.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${song.artist} · ${song.album}", color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                QuickCircleAction("Play next", { PlayFillIcon(AccentMint, 17.dp) }) { onDismiss(); onPlayNext() }
+                QuickCircleAction("Add to queue", { QueueMinimalIcon(TextPrimary, 17.dp) }) { onDismiss(); onAddToQueue() }
+                QuickCircleAction("Add to playlist", { PlusIcon(TextPrimary, 17.dp) }) { onDismiss(); onAddToPlaylist() }
+                QuickCircleAction(
+                    if (isFavorite) "Favorited" else "Favorite",
+                    { HeartFillIcon(if (isFavorite) AccentMint else TextPrimary, 17.dp) }
+                ) { onToggleFavorite() }
+            }
+
+            HorizontalDivider(color = GlassBorder)
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ConceptMenuRow("Go to album", TextPrimary, icon = { DiscIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToAlbum() }
+                ConceptMenuRow("Go to artist", TextPrimary, icon = { UserIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToArtist() }
+                ConceptMenuRow("Track info", TextPrimary, icon = { InfoIcon(AccentMint, 18.dp) }) { onDismiss(); onTrackInfo() }
+                ConceptMenuRow("Share file", TextPrimary, icon = { ShareIcon(AccentMint, 18.dp) }) { onDismiss(); onShare() }
+                ConceptMenuRow("Delete from device", Color(0xFFFF6B6B), FontWeight.Medium, { TrashIcon(Color(0xFFFF6B6B), 18.dp) }) { onDismiss(); onDelete() }
+            }
+            Spacer(Modifier.height(6.dp))
         }
+    }
+}
+
+@Composable
+private fun QuickCircleAction(label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.width(74.dp).bounceClick(onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(SurfaceElevated).border(1.dp, GlassBorder, CircleShape),
+            contentAlignment = Alignment.Center
+        ) { icon() }
+        Text(label, color = TextPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -2893,7 +3355,6 @@ private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
         drawCircle(tint, r, Offset(cx, this.size.height * 0.78f))
     }
 }
-// Simpler minimalist lyrics icon (two clean horizontal bars + quote dot)
 @Composable private fun LyricsMinimalIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height; val sw = w * 0.11f
