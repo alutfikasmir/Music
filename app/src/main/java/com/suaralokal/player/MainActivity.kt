@@ -136,7 +136,7 @@ private var GlassFill by mutableStateOf(Color(0xFF141518))
 private var SheetGlassBg by mutableStateOf(Color(0xFF111214))
 private var AccentMint by mutableStateOf(Color(0xFFF2F2F2))
 private var OnAccent by mutableStateOf(Color(0xFF0A0A0B))
-private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.14f))
+private var GlassBorder by mutableStateOf(Color(0xFF2A2C30))
 private var TextPrimary by mutableStateOf(Color(0xFFF5F5F5))
 private var TextMuted by mutableStateOf(Color(0xFF9499A0))
 private val DangerRed = Color(0xFFFF6B6B)
@@ -154,7 +154,7 @@ private fun GlassFloatingSheet(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .clip(FloatingSheetShape)
-            .background(SheetGlassBg.copy(alpha = 0.96f))
+            .background(SheetGlassBg)
             .border(1.dp, GlassBorder, FloatingSheetShape)
     ) {
         Box(
@@ -164,7 +164,7 @@ private fun GlassFloatingSheet(
                 .width(42.dp)
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(TextMuted.copy(alpha = 0.45f))
+                .background(GlassBorder)
         )
         content()
     }
@@ -205,18 +205,18 @@ private fun applyThemePalette(
             SurfaceElevated = Color(0xFF1E2024)
             GlassFill = Color(0xFF141518)
             SheetGlassBg = Color(0xFF111214)
-            GlassBorder = Color.White.copy(alpha = 0.14f)
+            GlassBorder = Color(0xFF2A2C30)
             TextPrimary = Color(0xFFF5F5F5)
             TextMuted = Color(0xFF9499A0)
         }
         ThemeMode.AMOLED -> {
             BgMatte = Color(0xFF000000)
-            SurfaceSolid = Color(0xFF0B0C0E)
-            SurfaceElevated = Color(0xFF16171B)
-            GlassFill = Color(0xFF0C0D10)
-            SheetGlassBg = Color(0xFF0A0B0D)
-            GlassBorder = Color.White.copy(alpha = 0.13f)
-            TextPrimary = Color(0xFFF7F7F7)
+            SurfaceSolid = Color(0xFF000000)
+            SurfaceElevated = Color(0xFF0A0A0A)
+            GlassFill = Color(0xFF000000)
+            SheetGlassBg = Color(0xFF000000)
+            GlassBorder = Color(0xFF262626)
+            TextPrimary = Color(0xFFFFFFFF)
             TextMuted = Color(0xFF8C9197)
         }
         ThemeMode.LIGHT -> {
@@ -225,7 +225,7 @@ private fun applyThemePalette(
             SurfaceElevated = Color(0xFFECEEF2)
             GlassFill = Color(0xFFFFFFFF)
             SheetGlassBg = Color(0xFFF8F9FB)
-            GlassBorder = Color.Black.copy(alpha = 0.10f)
+            GlassBorder = Color(0xFFDADDE2)
             TextPrimary = Color(0xFF121316)
             TextMuted = Color(0xFF636A72)
         }
@@ -1281,11 +1281,7 @@ private fun MusicAppRoot(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .height((if (currentSong != null) 168.dp else 96.dp) + navBottomInset)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, BgMatte.copy(alpha = 0.72f), BgMatte.copy(alpha = 0.94f))
-                    )
-                )
+                .background(BgMatte)
         )
         // Floating MiniPlayer (always visible including detail pages) & BottomNavBar (main tabs only)
         Column(
@@ -1571,23 +1567,23 @@ private fun HomeScreen(
                     Row(
                         modifier = Modifier.weight(1f).height(48.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (hasSongs) AccentMint else AccentMint.copy(alpha = 0.35f))
+                            .background(if (hasSongs) AccentMint else SurfaceElevated)
                             .let { if (hasSongs) it.bounceClick(onShuffleAll) else it },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
-                        ShuffleIcon(tint = OnAccent.copy(alpha = if (hasSongs) 1f else 0.55f), size = 18.dp); Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", color = OnAccent.copy(alpha = if (hasSongs) 1f else 0.55f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        ShuffleIcon(tint = if (hasSongs) OnAccent else TextMuted, size = 18.dp); Spacer(Modifier.width(8.dp))
+                        Text("Shuffle", color = if (hasSongs) OnAccent else TextMuted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                     Row(
                         modifier = Modifier.weight(1f).height(48.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(GlassFill.copy(alpha = if (hasSongs) 1f else 0.5f))
+                            .background(if (hasSongs) GlassFill else SurfaceElevated)
                             .border(1.dp, GlassBorder, RoundedCornerShape(50))
                             .let { if (hasSongs) it.bounceClick(onPlayNow) else it },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
-                        PlayOutlineIcon(tint = TextPrimary.copy(alpha = if (hasSongs) 1f else 0.45f), size = 17.dp); Spacer(Modifier.width(8.dp))
-                        Text("Play now", color = TextPrimary.copy(alpha = if (hasSongs) 1f else 0.45f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        PlayOutlineIcon(tint = if (hasSongs) TextPrimary else TextMuted, size = 17.dp); Spacer(Modifier.width(8.dp))
+                        Text("Play now", color = if (hasSongs) TextPrimary else TextMuted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
             }
@@ -1789,8 +1785,8 @@ private fun LibraryScreen(
                         .width(segmentWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(50))
-                        .background(TextPrimary.copy(alpha = 0.06f))
-                        .border(1.dp, TextPrimary.copy(alpha = 0.65f), RoundedCornerShape(50))
+                        .background(SurfaceElevated)
+                        .border(1.dp, TextPrimary, RoundedCornerShape(50))
                 )
 
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -2290,8 +2286,8 @@ private fun LibraryScreen(
 
 @Composable
 private fun SortOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bgColor by animateColorAsState(if (selected) TextPrimary.copy(alpha = 0.08f) else Color.Transparent, tween(180), label = "SortRowBg")
-    val borderColor by animateColorAsState(if (selected) TextPrimary.copy(alpha = 0.25f) else Color.Transparent, tween(180), label = "SortRowBorder")
+    val bgColor by animateColorAsState(if (selected) SurfaceElevated else Color.Transparent, tween(180), label = "SortRowBg")
+    val borderColor by animateColorAsState(if (selected) GlassBorder else Color.Transparent, tween(180), label = "SortRowBorder")
     val textColor by animateColorAsState(if (selected) TextPrimary else TextMuted, tween(180), label = "SortRowText")
     val dotScale by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium), label = "SortRowDot")
     Row(
@@ -2335,8 +2331,8 @@ private fun AscDescToggle(isAsc: Boolean, onChange: (Boolean) -> Unit) {
                 .width(segW)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(50))
-                .background(TextPrimary.copy(alpha = 0.08f))
-                .border(1.dp, TextPrimary.copy(alpha = 0.65f), RoundedCornerShape(50))
+                .background(GlassFill)
+                .border(1.dp, TextPrimary, RoundedCornerShape(50))
         )
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -2426,7 +2422,7 @@ private fun SwipeableSongRow(
                 .graphicsLayer { translationX = animatedOffset }
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                .background(if (isActive) SurfaceElevated else Color.Transparent)
                 .pointerInput(song.id) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -2886,11 +2882,7 @@ private fun StatusBarTopScrim(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsTopHeight(WindowInsets.statusBars)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(BgMatte.copy(alpha = 0.92f), BgMatte.copy(alpha = 0.55f), Color.Transparent)
-                )
-            )
+            .background(BgMatte)
     )
 }
 
@@ -3076,7 +3068,7 @@ private fun PlaylistDetailFullScreen(
                     .background(
                         when {
                             isDragging -> SurfaceElevated
-                            isActive -> TextPrimary.copy(alpha = 0.08f)
+                            isActive -> SurfaceElevated
                             else -> Color.Transparent
                         }
                     )
@@ -3408,9 +3400,9 @@ private fun ArtistDetailFullScreen(
                 Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), BgMatte))))
                 Box(
                     modifier = Modifier.statusBarsPadding().padding(start = 18.dp, top = 10.dp).size(42.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f)).bounceClick(onBack),
+                        .background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onBack),
                     contentAlignment = Alignment.Center
-                ) { ChevronLeftIcon(tint = Color.White, size = 18.dp) }
+                ) { ChevronLeftIcon(tint = TextPrimary, size = 18.dp) }
                 Column(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
                     Text(artist.name, color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${artist.albums.size} albums • ${artist.songs.size} songs", color = TextMuted, fontSize = 14.sp)
@@ -3476,7 +3468,7 @@ private fun ArtistDetailFullScreen(
             val isActive = s.id == currentSongId
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                    .background(if (isActive) SurfaceElevated else Color.Transparent)
                     .bounceClick { onSongClick(sortedSongs, idx) }.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -3634,7 +3626,7 @@ private fun AlbumDetailFullScreen(
             val isActive = s.id == currentSongId
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                    .background(if (isActive) SurfaceElevated else Color.Transparent)
                     .bounceClick { onSongClick(sortedSongs, idx) }.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -3707,7 +3699,7 @@ private fun SongShelfLimited(
                         modifier = Modifier
                             .graphicsLayer { scaleX = cardScale; scaleY = cardScale }
                             .clip(RoundedCornerShape(14.dp))
-                            .border(if (isActive) 1.5.dp else 0.dp, if (isActive) AccentMint else Color.Transparent, RoundedCornerShape(14.dp))
+                            .let { if (isActive) it.border(1.5.dp, AccentMint, RoundedCornerShape(14.dp)) else it }
                             .combinedClickable(
                                 interactionSource = cardInteraction,
                                 indication = null,
@@ -3814,7 +3806,7 @@ private fun FullSongListSheet(
                     val isActive = s.id == currentSongId
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                            .background(if (isActive) SurfaceElevated else Color.Transparent)
                             .bounceClick { onSongClick(origIdx) }.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -3942,7 +3934,7 @@ private fun SearchScreen(
                         val active = song.id == currentSongId
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                                .background(if (active) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                                .background(if (active) SurfaceElevated else Color.Transparent)
                                 .bounceClick { focusManager.clearFocus(); onSongClick(matchedSongs, idx) }.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -4063,7 +4055,7 @@ private fun MiniPlayerBar(
         Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val stroke = 2.dp.toPx()
-                drawArc(TextMuted.copy(alpha = 0.28f), 0f, 360f, false, style = Stroke(width = stroke))
+                drawArc(GlassBorder, 0f, 360f, false, style = Stroke(width = stroke))
                 drawArc(AccentMint, -90f, smoothProgress * 360f, false, style = Stroke(width = stroke, cap = StrokeCap.Round))
             }
             Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(SurfaceElevated), contentAlignment = Alignment.Center) {
@@ -4136,8 +4128,8 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                 .width(itemWidth)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(23.dp))
-                .background(TextPrimary.copy(alpha = 0.08f))
-                .border(0.8.dp, AccentMint.copy(alpha = 0.25f), RoundedCornerShape(23.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, GlassBorder, RoundedCornerShape(23.dp))
         )
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -4613,7 +4605,7 @@ private fun NowPlayingFullScreen(
                     val trackW = size.width
                     val activeW = (shownProgress.coerceIn(0f, 1f) * trackW).coerceIn(0f, trackW)
                     drawRoundRect(
-                        color = TextMuted.copy(alpha = 0.28f),
+                        color = GlassBorder,
                         topLeft = Offset(0f, cy - hPx / 2f),
                         size = Size(trackW, hPx),
                         cornerRadius = CornerRadius(hPx / 2f, hPx / 2f)
@@ -4754,7 +4746,7 @@ private fun NowPlayingFullScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .clip(FloatingSheetShape)
-                    .background(SheetGlassBg.copy(alpha = 0.96f))
+                    .background(SheetGlassBg)
                     .border(1.dp, GlassBorder, FloatingSheetShape)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
@@ -4768,7 +4760,7 @@ private fun NowPlayingFullScreen(
                         )
                     }
                 ) {
-                    Box(modifier = Modifier.align(Alignment.CenterHorizontally).width(42.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(TextMuted.copy(alpha = 0.45f)))
+                    Box(modifier = Modifier.align(Alignment.CenterHorizontally).width(42.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(GlassBorder))
                     Spacer(Modifier.height(14.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -4864,15 +4856,13 @@ private fun NowPlayingFullScreen(
                                 .background(
                                     when {
                                         isDragging -> SurfaceElevated
-                                        current -> TextPrimary.copy(alpha = 0.08f)
+                                        current -> SurfaceElevated
                                         else -> Color.Transparent
                                     }
                                 )
-                                .border(
-                                    width = if (isDragging) 1.dp else 0.dp,
-                                    color = if (isDragging) AccentMint.copy(alpha = 0.45f) else Color.Transparent,
-                                    shape = RoundedCornerShape(14.dp)
-                                )
+                                .let {
+                                    if (isDragging) it.border(1.dp, AccentMint, RoundedCornerShape(14.dp)) else it
+                                }
                                 .clickable {
                                     if (draggingQueueKey == null) onQueueSongClick(idx)
                                 }
@@ -5039,7 +5029,7 @@ private fun NowPlayingFullScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp)
                         .clip(FloatingSheetShape)
-                        .background(SheetGlassBg.copy(alpha = 0.98f))
+                        .background(SheetGlassBg)
                         .border(1.dp, GlassBorder, FloatingSheetShape)
                         .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -5410,11 +5400,11 @@ private fun AddToPlaylistSheet(
                 val canAdd = newPlName.isNotBlank()
                 Box(
                     modifier = Modifier.height(52.dp).clip(RoundedCornerShape(14.dp))
-                        .background(if (canAdd) AccentMint else AccentMint.copy(alpha = 0.35f))
+                        .background(if (canAdd) AccentMint else SurfaceElevated)
                         .let { if (canAdd) it.bounceClick { onCreateAndAdd(newPlName); newPlName = "" } else it }
                         .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center
-                ) { Text("Add", color = OnAccent.copy(alpha = if (canAdd) 1f else 0.55f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
+                ) { Text("Add", color = if (canAdd) OnAccent else TextMuted, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
             }
             if (playlists.isNotEmpty()) {
                 LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
@@ -5484,8 +5474,8 @@ private fun SettingsEqualizerSheet(
                                 modifier = Modifier.weight(1f).height(40.dp)
                                     
                                     .clip(RoundedCornerShape(12.dp)).bounceClick { onThemeModeChange(mode) }
-                                    .background(if (selected) TextPrimary.copy(alpha = 0.08f) else SurfaceElevated)
-                                    .border(1.dp, if (selected) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(12.dp)),
+                                    .background(if (selected) GlassFill else SurfaceElevated)
+                                    .border(1.dp, if (selected) TextPrimary else GlassBorder, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) { Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
@@ -5724,6 +5714,7 @@ private fun AmbientGradientBackground(
             .fillMaxSize()
             .background(baseBackground)
             .drawBehind {
+                if (baseBackground == Color(0xFF000000)) return@drawBehind
                 val drift = driftState.value
                 val animatedColor = animatedColorState.value
                 val primaryCenter = Offset(
@@ -5857,7 +5848,7 @@ private fun JumpToActiveSongChip(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(SurfaceElevated.copy(alpha = 0.97f))
+                .background(SurfaceElevated)
                 .border(1.dp, accentColor.copy(alpha = 0.50f), RoundedCornerShape(50))
                 .bounceClick(onClick)
                 .padding(horizontal = 16.dp, vertical = 9.dp),
