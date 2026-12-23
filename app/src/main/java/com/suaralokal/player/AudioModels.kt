@@ -57,15 +57,63 @@ data class ArtistGroup(
     val albums: List<AlbumGroup>
 )
 
+enum class ThemeMode { DARK, LIGHT, AMOLED }
+
+enum class AccentPreset(val label: String, val colorHex: Long) {
+    MINT("Mint", 0xFF82D1B2),
+    SKY("Sky", 0xFF7EB6FF),
+    LAVENDER("Lavender", 0xFFB49BFF),
+    PEACH("Peach", 0xFFF4A688),
+    ROSE("Rose", 0xFFF29AB2)
+}
+
 object LocalStore {
     private const val PREF_NAME = "suaralokal_prefs"
     private const val KEY_FAVORITES = "favorites"
     private const val KEY_RECENT = "recently_played"
     private const val KEY_PLAY_COUNTS = "play_counts"
     private const val KEY_PLAYLISTS = "custom_playlists"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_USE_DYNAMIC = "use_dynamic_color"
+    private const val KEY_ACCENT_PRESET = "accent_preset"
+    private const val KEY_CROSSFADE_SEC = "crossfade_sec"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+
+    fun getThemeMode(context: Context): ThemeMode {
+        val raw = prefs(context).getString(KEY_THEME_MODE, ThemeMode.DARK.name)
+        return runCatching { ThemeMode.valueOf(raw ?: ThemeMode.DARK.name) }.getOrDefault(ThemeMode.DARK)
+    }
+
+    fun setThemeMode(context: Context, mode: ThemeMode) {
+        prefs(context).edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun getUseDynamicColor(context: Context): Boolean {
+        return prefs(context).getBoolean(KEY_USE_DYNAMIC, false)
+    }
+
+    fun setUseDynamicColor(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_USE_DYNAMIC, enabled).apply()
+    }
+
+    fun getAccentPreset(context: Context): AccentPreset {
+        val raw = prefs(context).getString(KEY_ACCENT_PRESET, AccentPreset.MINT.name)
+        return runCatching { AccentPreset.valueOf(raw ?: AccentPreset.MINT.name) }.getOrDefault(AccentPreset.MINT)
+    }
+
+    fun setAccentPreset(context: Context, preset: AccentPreset) {
+        prefs(context).edit().putString(KEY_ACCENT_PRESET, preset.name).apply()
+    }
+
+    fun getCrossfadeSeconds(context: Context): Int {
+        return prefs(context).getInt(KEY_CROSSFADE_SEC, 0).coerceIn(0, 12)
+    }
+
+    fun setCrossfadeSeconds(context: Context, seconds: Int) {
+        prefs(context).edit().putInt(KEY_CROSSFADE_SEC, seconds.coerceIn(0, 12)).apply()
+    }
 
     fun getFavorites(context: Context): Set<Long> {
         return prefs(context).getStringSet(KEY_FAVORITES, emptySet())
@@ -204,7 +252,7 @@ object LocalStore {
         val songsToWrite = target?.songIds?.mapNotNull { id -> allSongs.find { it.id == id } } ?: allSongs
         songsToWrite.forEach { s ->
             val sec = (s.durationMs / 1000).coerceAtLeast(-1)
-            sb.append("#EXTINF:$sec,${s.artist} - ${s.title}\n")
+            sb.append("#EXTINF:$sec,${s.artist} -${s.title}\n")
             sb.append("${s.filePath ?: s.title}\n")
         }
         return sb.toString()
@@ -288,27 +336,43 @@ object LocalStore {
     }
 }
 
-fun buildTodayMixes(songs: List<Song>): List<MixPlaylist> {
-    if (songs.isEmpty()) return emptyList()
-    val daySeed = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-    val mixes = mutableListOf<MixPlaylist>()
+/**
+ * Single daily-rotated Today's Mix with up to 50 genuinely random songs,
+ * spread across different artists first (round-robin shuffled).
+ */
+fun buildTodayMix(songs: List<Song>): MixPlaylist? {
+    if (songs.isEmpty()) return null
+    val cal = Calendar.getInstance()
+    val seed = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR).toLong()
+    val rng = Random(seed)
 
-    val dailyPick = songs.shuffled(Random(daySeed)).take(20)
-    mixes.add(MixPlaylist("mix_daily", "Daily Mix", "${dailyPick.size} tracks", dailyPick))
+    val artistBuckets = songs
+        .groupBy { it.artist.trim().lowercase() }
+        .values
+        .map { it.shuffled(rng).toMutableList() }
+        .shuffled(rng)
+        .toMutableList()
 
-    val byArtist = songs.groupBy { it.artist }
-        .filterKeys { it != "Unknown Artist" }
-        .entries
-        .sortedByDescending { it.value.size }
-
-    byArtist.take(3).forEachIndexed { idx, entry ->
-        val mixSongs = entry.value.shuffled(Random(daySeed + idx + 1))
-        mixes.add(MixPlaylist("mix_artist_$idx", "${entry.key} Mix", "${mixSongs.size} tracks", mixSongs))
+    val selected = mutableListOf<Song>()
+    val target = minOf(50, songs.size)
+    while (selected.size < target && artistBuckets.isNotEmpty()) {
+        val iter = artistBuckets.iterator()
+        while (iter.hasNext() && selected.size < target) {
+            val bucket = iter.next()
+            if (bucket.isNotEmpty()) {
+                selected.add(bucket.removeAt(0))
+            }
+            if (bucket.isEmpty()) iter.remove()
+        }
     }
 
-    val lateNight = songs.shuffled(Random(daySeed + 99)).take(18)
-    mixes.add(MixPlaylist("mix_focus", "Chill & Focus", "${lateNight.size} tracks", lateNight))
-    return mixes
+    val finalOrder = selected.shuffled(Random(seed + 31L))
+    return MixPlaylist(
+        id = "today_mix_$seed",
+        title = "Today's Mix",
+        subtitle = "${finalOrder.size} random songs • updates daily",
+        songs = finalOrder
+    )
 }
 
 fun buildAlbumGroups(songs: List<Song>): List<AlbumGroup> {
@@ -414,14 +478,12 @@ fun loadLyricsForSong(audioPath: String?): List<LyricLine> {
     val audioFile = File(audioPath)
     if (!audioFile.exists() || !audioFile.canRead()) return emptyList()
 
-    // 1. Check sidecar .lrc file first
     val lrcFile = File(audioFile.parent, "${audioFile.nameWithoutExtension}.lrc")
     if (lrcFile.exists() && lrcFile.canRead()) {
         val sidecar = parseLrcText(runCatching { lrcFile.readText() }.getOrDefault(""))
         if (sidecar.isNotEmpty()) return sidecar
     }
 
-    // 2. Scan embedded lyrics based on container format
     val ext = audioFile.extension.lowercase()
     val embedded = when (ext) {
         "m4a", "mp4", "aac", "alac" -> readEmbeddedMp4Lyrics(audioFile)
@@ -474,13 +536,11 @@ private fun readEmbeddedMp4Lyrics(file: File): String {
             val moov = findMp4Box(raf, 0L, len) { it == "moov" } ?: return ""
             val udta = findMp4Box(raf, moov.dataStart, moov.end) { it == "udta" } ?: return ""
             val meta = findMp4Box(raf, udta.dataStart, udta.end) { it == "meta" } ?: return ""
-            // meta is a FullBox: skip 4-byte version/flags
             val ilst = findMp4Box(raf, meta.dataStart + 4L, meta.end) { it == "ilst" } ?: return ""
             val lyr = findMp4Box(raf, ilst.dataStart, ilst.end) { type ->
                 type.length == 4 && (type[0].code and 0xFF) == 0xA9 && type.substring(1) == "lyr"
             } ?: return ""
             val dataBox = findMp4Box(raf, lyr.dataStart, lyr.end) { it == "data" } ?: return ""
-            // data box payload starts with 4-byte type + 4-byte locale
             val textStart = dataBox.dataStart + 8L
             if (textStart >= dataBox.end) return ""
             val textLen = (dataBox.end - textStart).coerceAtMost(512 * 1024L).toInt()
@@ -646,4 +706,10 @@ fun formatTime(ms: Long): String {
     val minutes = totalSeconds / 60
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
+}
+
+fun formatFileSize(bytes: Long): String {
+    if (bytes <= 0L) return "Unknown"
+    val mb = bytes / (1024.0 * 1024.0)
+    return "%.2f MB".format(mb)
 }
