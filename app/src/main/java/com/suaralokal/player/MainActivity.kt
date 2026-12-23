@@ -4255,15 +4255,17 @@ private fun NowPlayingFullScreen(
         }
     }
 
-    // Smooth drag-to-reorder state for Up Next queue (local reorder, single IPC commit on drop)
+    // Reliable drag-to-reorder state for Up Next queue (key-tracked, local reorder, single IPC commit on drop)
     val upNextDensity = LocalDensity.current
-    val defaultQRowHeightPx = with(upNextDensity) { 62.dp.toPx() }
+    val defaultQRowHeightPx = with(upNextDensity) { 64.dp.toPx() }
+    val qRowSpacingPx = with(upNextDensity) { 2.dp.toPx() }
     val autoScrollEdgePx = with(upNextDensity) { 56.dp.toPx() }
     val upNextListState = rememberLazyListState()
     val upNextScope = rememberCoroutineScope()
     var localQueue by remember(queue) { mutableStateOf(queue) }
     var dragStartIdx by remember { mutableStateOf<Int?>(null) }
     var draggingQueueIdx by remember { mutableStateOf<Int?>(null) }
+    var draggingQueueKey by remember { mutableStateOf<String?>(null) }
     var queueDragOffsetY by remember { mutableFloatStateOf(0f) }
     val activeQueueIdx = remember(localQueue, song.id) { localQueue.indexOfFirst { it.id == song.id } }
     val queueKeys = remember(localQueue) {
@@ -4274,6 +4276,9 @@ private fun NowPlayingFullScreen(
             "q_${item.id}_$occ"
         }
     }
+    val localQueueState = rememberUpdatedState(localQueue)
+    val queueKeysState = rememberUpdatedState(queueKeys)
+    val queueRefState = rememberUpdatedState(queue)
     LaunchedEffect(showUpNext) {
         if (showUpNext) {
             localQueue = queue
@@ -4283,6 +4288,7 @@ private fun NowPlayingFullScreen(
         } else {
             dragStartIdx = null
             draggingQueueIdx = null
+            draggingQueueKey = null
             queueDragOffsetY = 0f
         }
     }
@@ -4818,8 +4824,9 @@ private fun NowPlayingFullScreen(
                         contentType = { "queue_row" }
                     ) { idx ->
                         val qSong = localQueue[idx]
+                        val rowKey = queueKeys[idx]
                         val current = qSong.id == song.id
-                        val isDragging = draggingQueueIdx == idx
+                        val isDragging = draggingQueueKey == rowKey
                         val qDragScale by animateFloatAsState(
                             targetValue = if (isDragging) 1.025f else 1f,
                             animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -4847,7 +4854,9 @@ private fun NowPlayingFullScreen(
                                     color = if (isDragging) AccentMint.copy(alpha = 0.45f) else Color.Transparent,
                                     shape = RoundedCornerShape(14.dp)
                                 )
-                                .clickable(enabled = draggingQueueIdx == null) { onQueueSongClick(idx) }
+                                .clickable {
+                                    if (draggingQueueKey == null) onQueueSongClick(idx)
+                                }
                                 .padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -4879,14 +4888,16 @@ private fun NowPlayingFullScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(width = 38.dp, height = 40.dp)
-                                    .pointerInput(queueKeys[idx]) {
+                                    .size(width = 42.dp, height = 42.dp)
+                                    .pointerInput(rowKey) {
                                         detectVerticalDragGestures(
                                             onDragStart = {
-                                                if (idx in localQueue.indices) {
+                                                val startIdx = queueKeysState.value.indexOf(rowKey)
+                                                if (startIdx >= 0 && startIdx in localQueueState.value.indices) {
                                                     qHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    dragStartIdx = idx
-                                                    draggingQueueIdx = idx
+                                                    dragStartIdx = startIdx
+                                                    draggingQueueIdx = startIdx
+                                                    draggingQueueKey = rowKey
                                                     queueDragOffsetY = 0f
                                                 }
                                             },
@@ -4895,51 +4906,62 @@ private fun NowPlayingFullScreen(
                                                 val to = draggingQueueIdx
                                                 dragStartIdx = null
                                                 draggingQueueIdx = null
+                                                draggingQueueKey = null
                                                 queueDragOffsetY = 0f
                                                 if (from != null && to != null && from != to) {
                                                     onMoveQueueState.value(from, to)
                                                 }
                                             },
                                             onDragCancel = {
+                                                val from = dragStartIdx
+                                                val to = draggingQueueIdx
                                                 dragStartIdx = null
                                                 draggingQueueIdx = null
+                                                draggingQueueKey = null
                                                 queueDragOffsetY = 0f
-                                                localQueue = queue
+                                                if (from != null && to != null && from != to) {
+                                                    onMoveQueueState.value(from, to)
+                                                } else {
+                                                    localQueue = queueRefState.value
+                                                }
                                             },
                                             onVerticalDrag = { change, delta ->
                                                 change.consume()
+                                                val liveList = localQueueState.value
                                                 val liveIdx = draggingQueueIdx ?: return@detectVerticalDragGestures
+                                                if (liveIdx !in liveList.indices) return@detectVerticalDragGestures
                                                 queueDragOffsetY += delta
 
                                                 val layoutInfo = upNextListState.layoutInfo
-                                                val measuredHeight = layoutInfo.visibleItemsInfo
+                                                val rowStepPx = (layoutInfo.visibleItemsInfo
                                                     .find { it.index == liveIdx }
                                                     ?.size
                                                     ?.toFloat()
                                                     ?.takeIf { it > 0f }
+                                                    ?.plus(qRowSpacingPx))
                                                     ?: defaultQRowHeightPx
 
-                                                val threshold = measuredHeight * 0.52f
-                                                if (queueDragOffsetY > threshold && liveIdx < localQueue.lastIndex) {
+                                                val threshold = rowStepPx * 0.50f
+                                                if (queueDragOffsetY > threshold && liveIdx < liveList.lastIndex) {
                                                     qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    val updated = localQueue.toMutableList()
+                                                    val updated = liveList.toMutableList()
                                                     val moved = updated.removeAt(liveIdx)
                                                     updated.add(liveIdx + 1, moved)
                                                     localQueue = updated
                                                     draggingQueueIdx = liveIdx + 1
-                                                    queueDragOffsetY -= measuredHeight
+                                                    queueDragOffsetY -= rowStepPx
                                                 } else if (queueDragOffsetY < -threshold && liveIdx > 0) {
                                                     qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    val updated = localQueue.toMutableList()
+                                                    val updated = liveList.toMutableList()
                                                     val moved = updated.removeAt(liveIdx)
                                                     updated.add(liveIdx - 1, moved)
                                                     localQueue = updated
                                                     draggingQueueIdx = liveIdx - 1
-                                                    queueDragOffsetY += measuredHeight
+                                                    queueDragOffsetY += rowStepPx
                                                 }
 
-                                                // Subtle edge auto-scroll when dragging near viewport top/bottom
-                                                val visible = layoutInfo.visibleItemsInfo.find { it.index == draggingQueueIdx }
+                                                val updatedIdx = draggingQueueIdx ?: return@detectVerticalDragGestures
+                                                val visible = layoutInfo.visibleItemsInfo.find { it.index == updatedIdx }
                                                 if (visible != null) {
                                                     val itemCenter = visible.offset + visible.size / 2f + queueDragOffsetY
                                                     val vpStart = layoutInfo.viewportStartOffset.toFloat()
@@ -4953,7 +4975,7 @@ private fun NowPlayingFullScreen(
                                                     } else if (itemCenter > vpEnd - autoScrollEdgePx && upNextListState.canScrollForward) {
                                                         upNextScope.launch {
                                                             upNextListState.scrollToItem(
-                                                                (upNextListState.firstVisibleItemIndex + 1).coerceAtMost(localQueue.lastIndex)
+                                                                (upNextListState.firstVisibleItemIndex + 1).coerceAtMost(liveList.lastIndex)
                                                             )
                                                         }
                                                     }
