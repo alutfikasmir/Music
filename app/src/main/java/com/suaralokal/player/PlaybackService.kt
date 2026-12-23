@@ -32,18 +32,18 @@ object EqualizerController {
 
     fun getBandCount(): Int = runCatching { equalizer?.numberOfBands?.toInt() ?: 0 }.getOrDefault(0)
 
-    fun getBandLevelRange(): Pair<Short, Short> = runCatching {
+fun getBandLevelRange(): Pair<Short, Short> = runCatching {
         val r = equalizer?.bandLevelRange
-        if (r != null && r.size >= 2) Pair(r[0], r[1]) else Pair(-1500, 1500)
-    }.getOrDefault(Pair(-1500, 1500))
+        if (r != null && r.size >= 2) Pair(r[0], r[1]) else Pair((-1500).toShort(), 1500.toShort())
+    }.getOrDefault(Pair((-1500).toShort(), 1500.toShort()))
 
     fun getCenterFreqHz(band: Short): Int = runCatching {
         (equalizer?.getCenterFreq(band) ?: 0) / 1000
     }.getOrDefault(0)
 
     fun getBandLevel(band: Short): Short = runCatching {
-        equalizer?.getBandLevel(band) ?: 0
-    }.getOrDefault(0)
+        equalizer?.getBandLevel(band) ?: 0.toShort()
+    }.getOrDefault(0.toShort())
 
     fun setBandLevel(band: Short, level: Short) {
         runCatching { equalizer?.setBandLevel(band, level) }
