@@ -1782,18 +1782,8 @@ private fun LibraryScreen(
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val alphabet = remember { listOf("#") + ('A'..'Z').map { it.toString() } }
     val activeSongIndex = remember(sortedSongs, currentSongId) {
         sortedSongs.indexOfFirst { it.id == currentSongId }
-    }
-    val showJumpToActive by remember(listState, activeSongIndex) {
-        derivedStateOf {
-            if (activeSongIndex < 0) false
-            else {
-                val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
-                visible.isNotEmpty() && activeSongIndex !in visible
-            }
-        }
     }
     val tabs = remember { listOf(LibraryFilter.SONGS, LibraryFilter.ARTISTS, LibraryFilter.ALBUMS) }
 
@@ -1952,17 +1942,48 @@ private fun LibraryScreen(
                     ) {
                         Text(countText, color = TextMuted, fontSize = 14.sp)
                         Row(
-                            modifier = Modifier
-                                
-                                .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }
-                                .background(GlassFill)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ArrowIcon(tint = TextPrimary, size = 12.dp, up = sortAscNow)
-                            Text(sortText, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            if (filter == LibraryFilter.SONGS && activeSongIndex >= 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(AppRadius.pill))
+                                        .bounceClick {
+                                            scope.launch {
+                                                val firstVisible = listState.firstVisibleItemIndex
+                                                val distance = abs(activeSongIndex - firstVisible)
+                                                if (distance > 25) {
+                                                    val preTarget = if (activeSongIndex > firstVisible) {
+                                                        (activeSongIndex - 15).coerceAtLeast(0)
+                                                    } else {
+                                                        (activeSongIndex + 15).coerceAtMost(sortedSongs.lastIndex)
+                                                    }
+                                                    listState.scrollToItem(preTarget)
+                                                }
+                                                listState.animateScrollToItem(activeSongIndex)
+                                            }
+                                        }
+                                        .background(GlassFill)
+                                        .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    JumpToPlayingIcon(tint = TextPrimary, size = 15.dp)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }
+                                    .background(GlassFill)
+                                    .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                ArrowIcon(tint = TextPrimary, size = 12.dp, up = sortAscNow)
+                                Text(sortText, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            }
                         }
                     }
                 }
@@ -2113,72 +2134,86 @@ private fun LibraryScreen(
                                 }
                             }
 
-                            JumpToActiveSongChip(
-                                visible = showJumpToActive && !isSelecting,
-                                onClick = {
-                                    scope.launch {
-                                        val firstVisible = listState.firstVisibleItemIndex
-                                        val distance = abs(activeSongIndex - firstVisible)
-                                        if (distance > 25) {
-                                            val preTarget = if (activeSongIndex > firstVisible) {
-                                                (activeSongIndex - 15).coerceAtLeast(0)
-                                            } else {
-                                                (activeSongIndex + 15).coerceAtMost(sortedSongs.lastIndex)
-                                            }
-                                            listState.scrollToItem(preTarget)
-                                        }
-                                        listState.animateScrollToItem(activeSongIndex)
-                                    }
-                                },
-                                accentColor = AccentMint,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = bottomPadding + 12.dp)
-                            )
-
                             if (songSort == SongSortOption.NAME && sortedSongs.isNotEmpty() && !isSelecting) {
-                                Column(
+                                val scrollFraction by remember {
+                                    derivedStateOf {
+                                        val total = (sortedSongs.size - 1).coerceAtLeast(1)
+                                        (listState.firstVisibleItemIndex.toFloat() / total).coerceIn(0f, 1f)
+                                    }
+                                }
+                                var isDraggingBar by remember { mutableStateOf(false) }
+                                val barWidth by animateDpAsState(
+                                    targetValue = if (isDraggingBar) 6.dp else 4.dp,
+                                    animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+                                    label = "FastScrollWidth"
+                                )
+                                val barColor by animateColorAsState(
+                                    targetValue = if (isDraggingBar) AccentMint else TextMuted.copy(alpha = 0.55f),
+                                    animationSpec = tween(150),
+                                    label = "FastScrollColor"
+                                )
+
+                                BoxWithConstraints(
                                     modifier = Modifier
                                         .align(Alignment.CenterEnd)
-                                        .padding(end = 4.dp, bottom = bottomPadding / 2)
+                                        .fillMaxHeight()
+                                        .padding(top = 6.dp, bottom = bottomPadding + 10.dp, end = 6.dp)
+                                        .width(24.dp)
                                         .pointerInput(sortedSongs) {
+                                            fun jumpToY(y: Float) {
+                                                val frac = (y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                                val targetIdx = (frac * sortedSongs.lastIndex).roundToInt()
+                                                    .coerceIn(0, sortedSongs.lastIndex)
+                                                val first = sortedSongs[targetIdx].title.firstOrNull()?.uppercaseChar() ?: '#'
+                                                draggingLetter = if (first.isLetter()) first.toString() else "#"
+                                                scope.launch { listState.scrollToItem(targetIdx) }
+                                            }
                                             detectVerticalDragGestures(
-                                                onDragEnd = { draggingLetter = null },
-                                                onDragCancel = { draggingLetter = null },
+                                                onDragStart = { offset ->
+                                                    isDraggingBar = true
+                                                    jumpToY(offset.y)
+                                                },
+                                                onDragEnd = {
+                                                    isDraggingBar = false
+                                                    draggingLetter = null
+                                                },
+                                                onDragCancel = {
+                                                    isDraggingBar = false
+                                                    draggingLetter = null
+                                                },
                                                 onVerticalDrag = { change, _ ->
                                                     change.consume()
-                                                    val frac = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 0.999f)
-                                                    val ch = alphabet[(frac * alphabet.size).toInt().coerceIn(0, alphabet.lastIndex)]
-                                                    draggingLetter = ch
-                                                    val target = sortedSongs.indexOfFirst { s ->
-                                                        val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
-                                                        if (ch == "#") !first.isLetter() else first.toString() == ch
-                                                    }
-                                                    if (target >= 0) scope.launch { listState.scrollToItem(target) }
+                                                    jumpToY(change.position.y)
                                                 }
                                             )
-                                        },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                        }
                                 ) {
-                                    alphabet.forEach { ch ->
-                                        val isCurrent = draggingLetter == ch
-                                        Text(
-                                            text = ch,
-                                            color = if (isCurrent) TextPrimary else TextMuted.copy(alpha = 0.8f),
-                                            fontSize = if (isCurrent) 11.sp else 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.noRippleClickable {
-                                                draggingLetter = ch
-                                                val target = sortedSongs.indexOfFirst { s ->
-                                                    val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
-                                                    if (ch == "#") !first.isLetter() else first.toString() == ch
-                                                }
-                                                if (target >= 0) scope.launch { listState.scrollToItem(target) }
-                                                scope.launch { delay(550); if (draggingLetter == ch) draggingLetter = null }
-                                            }.padding(horizontal = 3.dp)
-                                        )
-                                    }
+                                    val trackHeight = maxHeight
+                                    val thumbHeight = 46.dp
+                                    val maxOffset = (trackHeight - thumbHeight).coerceAtLeast(0.dp)
+                                    val thumbOffset = maxOffset * scrollFraction
+
+                                    // Track tipis di belakang thumb
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .padding(end = 3.dp)
+                                            .width(2.dp)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(AppRadius.pill))
+                                            .background(TextMuted.copy(alpha = 0.14f))
+                                    )
+
+                                    // Kapsul thumb yang ikut posisi scroll & bisa ditarik
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = thumbOffset, end = (4.dp - barWidth / 2).coerceAtLeast(0.dp))
+                                            .width(barWidth)
+                                            .height(thumbHeight)
+                                            .clip(RoundedCornerShape(AppRadius.pill))
+                                            .background(barColor)
+                                    )
                                 }
                             }
                         }
@@ -5866,36 +5901,20 @@ private fun MorphingPlayPauseButton(
 }
 
 @Composable
-private fun JumpToActiveSongChip(
-    visible: Boolean,
-    onClick: () -> Unit,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.85f),
-        exit = fadeOut() + scaleOut(targetScale = 0.85f),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(AppRadius.pill))
-                .background(SurfaceElevated.copy(alpha = 0.97f))
-                .border(1.dp, accentColor.copy(alpha = 0.50f), RoundedCornerShape(AppRadius.pill))
-                .bounceClick(onClick)
-                .padding(horizontal = 16.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(accentColor)
-            )
-            Text(text = "Jump to playing", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        }
+private fun JumpToPlayingIcon(tint: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val sw = w * 0.095f
+        val r = w * 0.28f
+        drawCircle(color = tint, radius = r, center = Offset(cx, cy), style = Stroke(width = sw))
+        drawCircle(color = tint, radius = w * 0.08f, center = Offset(cx, cy))
+        drawLine(color = tint, start = Offset(cx, h * 0.06f), end = Offset(cx, cy - r), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(cx, cy + r), end = Offset(cx, h * 0.94f), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(w * 0.06f, cy), end = Offset(cx - r, cy), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(cx + r, cy), end = Offset(w * 0.94f, cy), strokeWidth = sw, cap = StrokeCap.Round)
     }
 }
 
