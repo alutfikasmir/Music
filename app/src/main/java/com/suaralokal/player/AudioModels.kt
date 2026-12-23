@@ -43,10 +43,25 @@ data class MixPlaylist(
     val songs: List<Song>
 )
 
+data class AlbumGroup(
+    val name: String,
+    val artist: String,
+    val artUri: Uri?,
+    val songs: List<Song>
+)
+
+data class ArtistGroup(
+    val name: String,
+    val artUri: Uri?,
+    val songs: List<Song>,
+    val albums: List<AlbumGroup>
+)
+
 object LocalStore {
     private const val PREF_NAME = "suaralokal_prefs"
     private const val KEY_FAVORITES = "favorites"
     private const val KEY_RECENT = "recently_played"
+    private const val KEY_PLAY_COUNTS = "play_counts"
     private const val KEY_PLAYLISTS = "custom_playlists"
 
     private fun prefs(context: Context) =
@@ -83,6 +98,28 @@ object LocalStore {
             .putString(KEY_RECENT, trimmed.joinToString(","))
             .apply()
         return trimmed
+    }
+
+    fun getPlayCounts(context: Context): Map<Long, Int> {
+        val raw = prefs(context).getString(KEY_PLAY_COUNTS, "{}") ?: "{}"
+        val obj = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+        val map = mutableMapOf<Long, Int>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val id = k.toLongOrNull() ?: continue
+            map[id] = obj.optInt(k, 0)
+        }
+        return map
+    }
+
+    fun incrementPlayCount(context: Context, songId: Long): Map<Long, Int> {
+        val current = getPlayCounts(context).toMutableMap()
+        current[songId] = (current[songId] ?: 0) + 1
+        val obj = JSONObject()
+        current.forEach { (id, count) -> obj.put(id.toString(), count) }
+        prefs(context).edit().putString(KEY_PLAY_COUNTS, obj.toString()).apply()
+        return current
     }
 
     fun getPlaylists(context: Context): List<CustomPlaylist> {
@@ -227,7 +264,6 @@ object LocalStore {
             return current
         }
 
-        // Parse M3U / M3U8
         val matchedIds = mutableListOf<Long>()
         trimmed.lines().forEach { line ->
             val l = line.trim()
@@ -273,6 +309,42 @@ fun buildTodayMixes(songs: List<Song>): List<MixPlaylist> {
     val lateNight = songs.shuffled(Random(daySeed + 99)).take(18)
     mixes.add(MixPlaylist("mix_focus", "Chill & Focus", "${lateNight.size} tracks", lateNight))
     return mixes
+}
+
+fun buildAlbumGroups(songs: List<Song>): List<AlbumGroup> {
+    return songs.groupBy { it.album }
+        .entries
+        .map { (albumName, albumSongs) ->
+            AlbumGroup(
+                name = albumName,
+                artist = albumSongs.firstOrNull()?.artist ?: "Unknown Artist",
+                artUri = albumSongs.firstOrNull { it.albumArtUri != null }?.albumArtUri,
+                songs = albumSongs
+            )
+        }
+        .sortedBy { it.name.lowercase() }
+}
+
+fun buildArtistGroups(songs: List<Song>): List<ArtistGroup> {
+    return songs.groupBy { it.artist }
+        .entries
+        .map { (artistName, artistSongs) ->
+            val albums = artistSongs.groupBy { it.album }.entries.map { (alb, albSongs) ->
+                AlbumGroup(
+                    name = alb,
+                    artist = artistName,
+                    artUri = albSongs.firstOrNull { it.albumArtUri != null }?.albumArtUri,
+                    songs = albSongs
+                )
+            }.sortedBy { it.name.lowercase() }
+            ArtistGroup(
+                name = artistName,
+                artUri = artistSongs.firstOrNull { it.albumArtUri != null }?.albumArtUri,
+                songs = artistSongs,
+                albums = albums
+            )
+        }
+        .sortedBy { it.name.lowercase() }
 }
 
 fun loadDeviceSongs(context: Context): List<Song> {
@@ -340,6 +412,7 @@ fun loadDeviceSongs(context: Context): List<Song> {
 fun loadLyricsForSong(audioPath: String?): List<LyricLine> {
     if (audioPath.isNullOrBlank()) return emptyList()
     val audioFile = File(audioPath)
+    if (!audioFile.exists() || !audioFile.canRead()) return emptyList()
 
     // 1. Check sidecar .lrc file first
     val lrcFile = File(audioFile.parent, "${audioFile.nameWithoutExtension}.lrc")
@@ -348,8 +421,19 @@ fun loadLyricsForSong(audioPath: String?): List<LyricLine> {
         if (sidecar.isNotEmpty()) return sidecar
     }
 
-    // 2. Fallback: scan embedded ID3v2 USLT lyrics inside the audio file
-    val embedded = readEmbeddedId3Lyrics(audioFile)
+    // 2. Scan embedded lyrics based on container format
+    val ext = audioFile.extension.lowercase()
+    val embedded = when (ext) {
+        "m4a", "mp4", "aac", "alac" -> readEmbeddedMp4Lyrics(audioFile)
+        "flac" -> readEmbeddedFlacLyrics(audioFile)
+        "mp3" -> readEmbeddedId3Lyrics(audioFile)
+        else -> {
+            readEmbeddedMp4Lyrics(audioFile)
+                .ifBlank { readEmbeddedId3Lyrics(audioFile) }
+                .ifBlank { readEmbeddedFlacLyrics(audioFile) }
+        }
+    }
+
     if (embedded.isNotBlank()) {
         val parsed = parseLrcText(embedded)
         if (parsed.isNotEmpty()) return parsed
@@ -383,8 +467,114 @@ private fun parseLrcText(raw: String): List<LyricLine> {
     return lines.sortedBy { it.timeMs }
 }
 
+private fun readEmbeddedMp4Lyrics(file: File): String {
+    return runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            val len = raf.length()
+            val moov = findMp4Box(raf, 0L, len) { it == "moov" } ?: return ""
+            val udta = findMp4Box(raf, moov.dataStart, moov.end) { it == "udta" } ?: return ""
+            val meta = findMp4Box(raf, udta.dataStart, udta.end) { it == "meta" } ?: return ""
+            // meta is a FullBox: skip 4-byte version/flags
+            val ilst = findMp4Box(raf, meta.dataStart + 4L, meta.end) { it == "ilst" } ?: return ""
+            val lyr = findMp4Box(raf, ilst.dataStart, ilst.end) { type ->
+                type.length == 4 && (type[0].code and 0xFF) == 0xA9 && type.substring(1) == "lyr"
+            } ?: return ""
+            val dataBox = findMp4Box(raf, lyr.dataStart, lyr.end) { it == "data" } ?: return ""
+            // data box payload starts with 4-byte type + 4-byte locale
+            val textStart = dataBox.dataStart + 8L
+            if (textStart >= dataBox.end) return ""
+            val textLen = (dataBox.end - textStart).coerceAtMost(512 * 1024L).toInt()
+            val bytes = ByteArray(textLen)
+            raf.seek(textStart)
+            raf.readFully(bytes)
+            String(bytes, Charsets.UTF_8).trim('\u0000', ' ')
+        }
+    }.getOrDefault("")
+}
+
+private data class Mp4Box(val dataStart: Long, val end: Long)
+
+private fun findMp4Box(raf: RandomAccessFile, start: Long, end: Long, match: (String) -> Boolean): Mp4Box? {
+    var pos = start
+    val header = ByteArray(8)
+    while (pos + 8L <= end) {
+        raf.seek(pos)
+        raf.readFully(header)
+        var size = ((header[0].toLong() and 0xFF) shl 24) or
+            ((header[1].toLong() and 0xFF) shl 16) or
+            ((header[2].toLong() and 0xFF) shl 8) or
+            (header[3].toLong() and 0xFF)
+        val type = String(header, 4, 4, Charsets.ISO_8859_1)
+        var headerSize = 8L
+        if (size == 1L) {
+            if (pos + 16L > end) break
+            val ext = ByteArray(8)
+            raf.readFully(ext)
+            size = 0L
+            for (b in ext) size = (size shl 8) or (b.toLong() and 0xFF)
+            headerSize = 16L
+        } else if (size == 0L) {
+            size = end - pos
+        }
+        if (size < headerSize || pos + size > end) break
+        if (match(type)) return Mp4Box(pos + headerSize, pos + size)
+        pos += size
+    }
+    return null
+}
+
+private fun readEmbeddedFlacLyrics(file: File): String {
+    return runCatching {
+        RandomAccessFile(file, "r").use { raf ->
+            if (raf.length() < 8) return ""
+            val magic = ByteArray(4)
+            raf.readFully(magic)
+            if (String(magic, Charsets.ISO_8859_1) != "fLaC") return ""
+            var isLast = false
+            while (!isLast && raf.filePointer + 4 <= raf.length()) {
+                val b0 = raf.read()
+                if (b0 == -1) break
+                isLast = (b0 and 0x80) != 0
+                val blockType = b0 and 0x7F
+                val len = ((raf.read() and 0xFF) shl 16) or ((raf.read() and 0xFF) shl 8) or (raf.read() and 0xFF)
+                val nextPos = raf.filePointer + len
+                if (blockType == 4 && len > 8 && len < 2 * 1024 * 1024) {
+                    val data = ByteArray(len)
+                    raf.readFully(data)
+                    var idx = 0
+                    fun readLE32(): Int {
+                        if (idx + 4 > data.size) return 0
+                        val v = (data[idx].toInt() and 0xFF) or
+                            ((data[idx + 1].toInt() and 0xFF) shl 8) or
+                            ((data[idx + 2].toInt() and 0xFF) shl 16) or
+                            ((data[idx + 3].toInt() and 0xFF) shl 24)
+                        idx += 4
+                        return v
+                    }
+                    val vendorLen = readLE32()
+                    idx += vendorLen
+                    val count = readLE32()
+                    for (i in 0 until count) {
+                        val cLen = readLE32()
+                        if (cLen < 0 || idx + cLen > data.size) break
+                        val comment = String(data, idx, cLen, Charsets.UTF_8)
+                        idx += cLen
+                        if (comment.startsWith("LYRICS=", ignoreCase = true) ||
+                            comment.startsWith("UNSYNCEDLYRICS=", ignoreCase = true)
+                        ) {
+                            return comment.substringAfter("=").trim()
+                        }
+                    }
+                    break
+                }
+                raf.seek(nextPos)
+            }
+            ""
+        }
+    }.getOrDefault("")
+}
+
 private fun readEmbeddedId3Lyrics(file: File): String {
-    if (!file.exists() || !file.canRead()) return ""
     return runCatching {
         RandomAccessFile(file, "r").use { raf ->
             if (raf.length() < 10) return ""
@@ -432,7 +622,7 @@ private fun readEmbeddedId3Lyrics(file: File): String {
                         3 -> Charsets.UTF_8
                         else -> Charsets.ISO_8859_1
                     }
-                    var idx = 4 // skip encoding + 3-byte lang
+                    var idx = 4
                     if (enc == 1 || enc == 2) {
                         while (idx + 1 < data.size && !(data[idx] == 0.toByte() && data[idx + 1] == 0.toByte())) idx += 2
                         idx += 2
