@@ -1296,14 +1296,10 @@ private fun LibraryScreen(
                                 }
                             }
 
-                            AnimatedVisibility(
-                                visible = draggingLetter != null,
-                                enter = scaleIn(spring(dampingRatio = 0.75f)) + FadeInTween,
-                                exit = scaleOut(tween(150)) + FadeOutTween,
-                                modifier = Modifier.align(Alignment.Center)
-                            ) {
+                            if (draggingLetter != null) {
                                 Box(
                                     modifier = Modifier
+                                        .align(Alignment.Center)
                                         .size(72.dp)
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(SurfaceElevated.copy(alpha = 0.96f))
