@@ -47,6 +47,12 @@ data class ArtistGroup(
     val songs: List<Song>
 )
 
+data class FolderGroup(
+    val name: String,
+    val path: String,
+    val songs: List<Song>
+)
+
 data class CustomPlaylist(
     val id: String,
     val name: String,
@@ -64,6 +70,13 @@ data class LyricLine(
     val text: String
 )
 
+data class LastSession(
+    val songId: Long,
+    val positionMs: Long,
+    val queueIds: List<Long>,
+    val sourceName: String
+)
+
 object LocalStore {
     private const val PREF_NAME = "suaralokal_prefs"
     private const val KEY_THEME = "theme_mode"
@@ -74,6 +87,11 @@ object LocalStore {
     private const val KEY_PLAY_COUNTS = "play_counts"
     private const val KEY_PLAYLISTS = "playlists_json"
     private const val KEY_CROSSFADE = "crossfade_sec"
+    private const val KEY_HIDE_SHORT = "hide_short_audio"
+    private const val KEY_LAST_SONG_ID = "last_song_id"
+    private const val KEY_LAST_POS_MS = "last_pos_ms"
+    private const val KEY_LAST_QUEUE = "last_queue_ids"
+    private const val KEY_LAST_SOURCE = "last_source_name"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -106,6 +124,39 @@ object LocalStore {
 
     fun setCrossfadeSeconds(context: Context, seconds: Int) {
         prefs(context).edit().putInt(KEY_CROSSFADE, seconds.coerceIn(0, 12)).apply()
+    }
+
+    fun getHideShortAudio(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HIDE_SHORT, true)
+
+    fun setHideShortAudio(context: Context, hide: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HIDE_SHORT, hide).apply()
+    }
+
+    fun saveLastSession(
+        context: Context,
+        songId: Long,
+        positionMs: Long,
+        queueIds: List<Long>,
+        sourceName: String
+    ) {
+        prefs(context).edit()
+            .putLong(KEY_LAST_SONG_ID, songId)
+            .putLong(KEY_LAST_POS_MS, positionMs.coerceAtLeast(0L))
+            .putString(KEY_LAST_QUEUE, queueIds.joinToString(","))
+            .putString(KEY_LAST_SOURCE, sourceName)
+            .apply()
+    }
+
+    fun getLastSession(context: Context): LastSession? {
+        val p = prefs(context)
+        val songId = p.getLong(KEY_LAST_SONG_ID, -1L)
+        if (songId <= 0L) return null
+        val pos = p.getLong(KEY_LAST_POS_MS, 0L).coerceAtLeast(0L)
+        val qRaw = p.getString(KEY_LAST_QUEUE, "").orEmpty()
+        val queueIds = if (qRaw.isBlank()) listOf(songId) else qRaw.split(",").mapNotNull { it.toLongOrNull() }
+        val source = p.getString(KEY_LAST_SOURCE, "Library").orEmpty().ifBlank { "Library" }
+        return LastSession(songId, pos, queueIds, source)
     }
 
     fun getFavorites(context: Context): Set<Long> {
@@ -199,10 +250,44 @@ object LocalStore {
     }
 
     fun addSongToPlaylist(context: Context, playlistId: String, songId: Long): List<CustomPlaylist> {
+        return addSongsToPlaylist(context, playlistId, listOf(songId))
+    }
+
+    fun addSongsToPlaylist(
+        context: Context,
+        playlistId: String,
+        songIds: Collection<Long>
+    ): List<CustomPlaylist> {
         val updated = getPlaylists(context).map { pl ->
-            if (pl.id == playlistId && !pl.songIds.contains(songId)) {
-                pl.copy(songIds = pl.songIds + songId)
+            if (pl.id == playlistId) {
+                pl.copy(songIds = (pl.songIds + songIds).distinct())
             } else pl
+        }
+        savePlaylists(context, updated)
+        return updated
+    }
+
+    fun removeSongFromPlaylist(
+        context: Context,
+        playlistId: String,
+        songId: Long
+    ): List<CustomPlaylist> {
+        val updated = getPlaylists(context).map { pl ->
+            if (pl.id == playlistId) {
+                pl.copy(songIds = pl.songIds.filterNot { it == songId })
+            } else pl
+        }
+        savePlaylists(context, updated)
+        return updated
+    }
+
+    fun reorderPlaylistSongs(
+        context: Context,
+        playlistId: String,
+        newSongIds: List<Long>
+    ): List<CustomPlaylist> {
+        val updated = getPlaylists(context).map { pl ->
+            if (pl.id == playlistId) pl.copy(songIds = newSongIds.distinct()) else pl
         }
         savePlaylists(context, updated)
         return updated
@@ -296,7 +381,7 @@ object LocalStore {
     }
 }
 
-fun loadDeviceSongs(context: Context): List<Song> {
+fun loadDeviceSongs(context: Context, minDurationMs: Long = 0L): List<Song> {
     val result = mutableListOf<Song>()
     val projection = arrayOf(
         MediaStore.Audio.Media._ID,
@@ -331,7 +416,7 @@ fun loadDeviceSongs(context: Context): List<Song> {
         while (cursor.moveToNext()) {
             val id = cursor.getLong(idCol)
             val duration = cursor.getLong(durCol)
-            if (duration <= 0L) continue
+            if (duration <= 0L || (minDurationMs > 0L && duration < minDurationMs)) continue
             val albumId = cursor.getLong(albumIdCol)
             result.add(
                 Song(
@@ -382,6 +467,17 @@ fun buildArtistGroups(songs: List<Song>): List<ArtistGroup> =
             )
         }
         .sortedBy { it.name.lowercase() }
+
+fun buildFolderGroups(songs: List<Song>): List<FolderGroup> =
+    songs.groupBy { song ->
+        song.filePath?.let { File(it).parent } ?: "Internal"
+    }.map { (path, list) ->
+        FolderGroup(
+            name = File(path).name.ifBlank { path },
+            path = path,
+            songs = list.sortedBy { it.title.lowercase() }
+        )
+    }.sortedBy { it.name.lowercase() }
 
 fun buildTodayMix(songs: List<Song>): MixPlaylist? {
     if (songs.size < 3) return null
