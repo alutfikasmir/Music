@@ -1,13 +1,17 @@
 package com.suaralokal.player
 
 import android.Manifest
+import android.app.Activity
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -34,8 +38,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,26 +74,61 @@ import androidx.media3.session.SessionToken
 import coil.compose.AsyncImage
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.delay
+import java.io.File
 import java.util.Calendar
 
-private val BgMatte = Color(0xFF0E1012)
-private val SurfaceSolid = Color(0xFF171A1F)
-private val SurfaceElevated = Color(0xFF20242B)
-private val AccentMint = Color(0xFF82D1B2)
-private val GlassBorder = Color.White.copy(alpha = 0.14f)
-private val TextPrimary = Color(0xFFF2F4F3)
-private val TextMuted = Color(0xFF8E969A)
+private var BgMatte by mutableStateOf(Color(0xFF0E1012))
+private var SurfaceSolid by mutableStateOf(Color(0xFF171A1F))
+private var SurfaceElevated by mutableStateOf(Color(0xFF20242B))
+private var AccentMint by mutableStateOf(Color(0xFF82D1B2))
+private var OnAccent by mutableStateOf(Color(0xFF0B1410))
+private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.14f))
+private var TextPrimary by mutableStateOf(Color(0xFFF2F4F3))
+private var TextMuted by mutableStateOf(Color(0xFF8E969A))
 
-private val SuaraColorScheme = darkColorScheme(
-    primary = AccentMint,
-    onPrimary = Color(0xFF0B1410),
-    background = BgMatte,
-    onBackground = TextPrimary,
-    surface = SurfaceSolid,
-    onSurface = TextPrimary,
-    surfaceVariant = SurfaceElevated,
-    onSurfaceVariant = TextMuted
-)
+private fun applyThemePalette(
+    mode: ThemeMode,
+    useDynamic: Boolean,
+    preset: AccentPreset,
+    context: android.content.Context
+) {
+    val isLight = mode == ThemeMode.LIGHT
+    val dynamicScheme = if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (isLight) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+    } else null
+
+    val accent = dynamicScheme?.primary ?: Color(preset.colorHex)
+    val onAcc = dynamicScheme?.onPrimary ?: Color(0xFF0B1410)
+
+    when (mode) {
+        ThemeMode.DARK -> {
+            BgMatte = Color(0xFF0E1012)
+            SurfaceSolid = Color(0xFF171A1F)
+            SurfaceElevated = Color(0xFF20242B)
+            GlassBorder = Color.White.copy(alpha = 0.14f)
+            TextPrimary = Color(0xFFF2F4F3)
+            TextMuted = Color(0xFF8E969A)
+        }
+        ThemeMode.AMOLED -> {
+            BgMatte = Color(0xFF000000)
+            SurfaceSolid = Color(0xFF0E0F12)
+            SurfaceElevated = Color(0xFF181A1F)
+            GlassBorder = Color.White.copy(alpha = 0.12f)
+            TextPrimary = Color(0xFFF5F7F6)
+            TextMuted = Color(0xFF858C91)
+        }
+        ThemeMode.LIGHT -> {
+            BgMatte = Color(0xFFF5F6F8)
+            SurfaceSolid = Color(0xFFFFFFFF)
+            SurfaceElevated = Color(0xFFECEFF3)
+            GlassBorder = Color.Black.copy(alpha = 0.09f)
+            TextPrimary = Color(0xFF14171A)
+            TextMuted = Color(0xFF636B73)
+        }
+    }
+    AccentMint = accent
+    OnAccent = onAcc
+}
 
 private val SystemTypography = Typography(
     headlineLarge = Typography().headlineLarge.copy(fontFamily = FontFamily.Default),
@@ -100,7 +141,6 @@ private val SystemTypography = Typography(
     labelMedium = Typography().labelMedium.copy(fontFamily = FontFamily.Default)
 )
 
-/** Clickable modifier without grey ripple overlay */
 private fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = composed {
     this.clickable(
         indication = null,
@@ -114,12 +154,59 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableHighRefreshRate()
         setContent {
+            val context = LocalContext.current
+            var themeMode by remember { mutableStateOf(LocalStore.getThemeMode(context)) }
+            var useDynamicColor by remember { mutableStateOf(LocalStore.getUseDynamicColor(context)) }
+            var accentPreset by remember { mutableStateOf(LocalStore.getAccentPreset(context)) }
+
+            applyThemePalette(themeMode, useDynamicColor, accentPreset, context)
+
+            val scheme = if (themeMode == ThemeMode.LIGHT) {
+                lightColorScheme(
+                    primary = AccentMint,
+                    onPrimary = OnAccent,
+                    background = BgMatte,
+                    onBackground = TextPrimary,
+                    surface = SurfaceSolid,
+                    onSurface = TextPrimary,
+                    surfaceVariant = SurfaceElevated,
+                    onSurfaceVariant = TextMuted
+                )
+            } else {
+                darkColorScheme(
+                    primary = AccentMint,
+                    onPrimary = OnAccent,
+                    background = BgMatte,
+                    onBackground = TextPrimary,
+                    surface = SurfaceSolid,
+                    onSurface = TextPrimary,
+                    surfaceVariant = SurfaceElevated,
+                    onSurfaceVariant = TextMuted
+                )
+            }
+
             MaterialTheme(
-                colorScheme = SuaraColorScheme,
+                colorScheme = scheme,
                 typography = SystemTypography
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = BgMatte) {
-                    MusicAppRoot()
+                    MusicAppRoot(
+                        themeMode = themeMode,
+                        useDynamicColor = useDynamicColor,
+                        accentPreset = accentPreset,
+                        onThemeModeChange = {
+                            themeMode = it
+                            LocalStore.setThemeMode(context, it)
+                        },
+                        onDynamicColorChange = {
+                            useDynamicColor = it
+                            LocalStore.setUseDynamicColor(context, it)
+                        },
+                        onAccentPresetChange = {
+                            accentPreset = it
+                            LocalStore.setAccentPreset(context, it)
+                        }
+                    )
                 }
             }
         }
@@ -149,7 +236,14 @@ private enum class AppTab(val index: Int) { HOME(0), LIBRARY(1), PLAYLISTS(2), S
 private enum class LibraryFilter { SONGS, ALBUMS, ARTISTS }
 
 @Composable
-private fun MusicAppRoot() {
+private fun MusicAppRoot(
+    themeMode: ThemeMode,
+    useDynamicColor: Boolean,
+    accentPreset: AccentPreset,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+    onAccentPresetChange: (AccentPreset) -> Unit
+) {
     val context = LocalContext.current
     val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -175,6 +269,7 @@ private fun MusicAppRoot() {
     var recentIds by remember { mutableStateOf(LocalStore.getRecentlyPlayed(context)) }
     var playCounts by remember { mutableStateOf(LocalStore.getPlayCounts(context)) }
     var playlists by remember { mutableStateOf(LocalStore.getPlaylists(context)) }
+    var crossfadeSec by remember { mutableIntStateOf(LocalStore.getCrossfadeSeconds(context)) }
 
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
@@ -194,9 +289,66 @@ private fun MusicAppRoot() {
     var isShuffle by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var eqEnabled by remember { mutableStateOf(EqualizerController.isEnabled) }
+    var pendingDeleteSong by remember { mutableStateOf<Song?>(null) }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) songs = loadDeviceSongs(context)
+    }
+
+    fun removeSongFromState(target: Song) {
+        songs = songs.filterNot { it.id == target.id }
+        val newQueue = activeQueue.filterNot { it.id == target.id }
+        activeQueue = newQueue
+        if (currentSong?.id == target.id) {
+            controller?.seekToNext()
+            if (newQueue.isEmpty()) {
+                controller?.clearMediaItems()
+                currentSong = null
+                showNowPlaying = false
+            }
+        }
+        pendingDeleteSong = null
+    }
+
+    val deleteSenderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            pendingDeleteSong?.let { removeSongFromState(it) }
+        } else {
+            pendingDeleteSong = null
+        }
+    }
+
+    fun deleteSongPermanently(song: Song) {
+        pendingDeleteSong = song
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val pi = MediaStore.createDeleteRequest(context.contentResolver, listOf(song.uri))
+                deleteSenderLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            }.onFailure {
+                pendingDeleteSong = null
+            }
+        } else {
+            val deleted = runCatching {
+                context.contentResolver.delete(song.uri, null, null) > 0 ||
+                    (song.filePath != null && File(song.filePath).delete())
+            }.getOrDefault(false)
+            if (deleted) removeSongFromState(song) else pendingDeleteSong = null
+        }
+    }
+
+    fun shareSong(song: Song) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "audio/*"
+                putExtra(Intent.EXTRA_STREAM, song.uri)
+                putExtra(Intent.EXTRA_SUBJECT, song.title)
+                putExtra(Intent.EXTRA_TEXT, "${song.title} — ${song.artist}")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share track"))
+        }
     }
 
     DisposableEffect(context) {
@@ -226,12 +378,29 @@ private fun MusicAppRoot() {
         onDispose { runCatching { controller?.release() } }
     }
 
-    LaunchedEffect(controller, isPlaying, currentSong) {
+    LaunchedEffect(controller, isPlaying, currentSong, crossfadeSec) {
         while (true) {
             controller?.let { ctrl ->
-                positionMs = ctrl.currentPosition.coerceAtLeast(0L)
-                durationMs = ctrl.duration.takeIf { it > 0L } ?: (currentSong?.durationMs ?: 0L)
+                val pos = ctrl.currentPosition.coerceAtLeast(0L)
+                val dur = ctrl.duration.takeIf { it > 0L } ?: (currentSong?.durationMs ?: 0L)
+                positionMs = pos
+                durationMs = dur
                 isPlaying = ctrl.isPlaying
+
+                // Smooth crossfade volume ramp
+                if (crossfadeSec > 0 && dur > 0L && ctrl.isPlaying) {
+                    val fadeMs = crossfadeSec * 1000L
+                    val remaining = (dur - pos).coerceAtLeast(0L)
+                    val targetVol = when {
+                        pos < fadeMs -> (pos.toFloat() / fadeMs.toFloat()).coerceIn(0.08f, 1f)
+                        remaining < fadeMs -> (remaining.toFloat() / fadeMs.toFloat()).coerceIn(0.08f, 1f)
+                        else -> 1f
+                    }
+                    ctrl.volume = targetVol
+                } else if (ctrl.volume != 1f) {
+                    ctrl.volume = 1f
+                }
+
                 if (currentSong == null && ctrl.currentMediaItem != null) {
                     val id = ctrl.currentMediaItem?.mediaId?.toLongOrNull()
                     currentSong = songs.find { it.id == id }
@@ -276,7 +445,7 @@ private fun MusicAppRoot() {
     val added100 = remember(songs) {
         songs.sortedByDescending { it.dateAdded }.take(100)
     }
-    val todayMixes = remember(songs) { buildTodayMixes(songs) }
+    val todayMix = remember(songs) { buildTodayMix(songs) }
     val favoriteSongs = remember(favoriteIds, songs) {
         songs.filter { favoriteIds.contains(it.id) }
     }
@@ -352,7 +521,7 @@ private fun MusicAppRoot() {
                         .padding(horizontal = 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Allow access", color = Color(0xFF0B1410), fontWeight = FontWeight.SemiBold)
+                    Text("Allow access", color = OnAccent, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -368,7 +537,6 @@ private fun MusicAppRoot() {
             targetState = activeTab,
             transitionSpec = {
                 val forward = targetState.index >= initialState.index
-                val slideSpec = tween<IntOffsetWrapper>(durationMillis = 260, easing = FastOutSlowInEasing)
                 if (forward) {
                     (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 } + fadeIn(tween(220)))
                         .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 5 } + fadeOut(tween(160)))
@@ -385,7 +553,7 @@ private fun MusicAppRoot() {
                     recentSongs = recent100.ifEmpty { songs.take(100) },
                     mostPlayed = mostPlayed100,
                     recentlyAdded = added100,
-                    todayMixes = todayMixes,
+                    todayMix = todayMix,
                     favorites = favoriteSongs,
                     bottomPadding = bottomInset,
                     onSettingsClick = { showSettings = true },
@@ -460,7 +628,6 @@ private fun MusicAppRoot() {
             )
         }
 
-        // Full-screen Now Playing Overlay (solid matte dark, no blur)
         AnimatedVisibility(
             visible = showNowPlaying && currentSong != null,
             enter = slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(220)),
@@ -512,12 +679,13 @@ private fun MusicAppRoot() {
                     },
                     onArtistClick = { openArtistByName(song.artist) },
                     onAlbumClick = { openAlbumByName(song.album) },
+                    onShareSong = { shareSong(song) },
+                    onDeleteSong = { deleteSongPermanently(song) },
                     onOpenSettings = { showSettings = true }
                 )
             }
         }
 
-        // Full-screen Artist Detail Overlay
         AnimatedVisibility(
             visible = selectedArtist != null,
             enter = slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200)),
@@ -570,7 +738,18 @@ private fun MusicAppRoot() {
 
     if (showSettings) {
         SettingsEqualizerSheet(
+            themeMode = themeMode,
+            useDynamicColor = useDynamicColor,
+            accentPreset = accentPreset,
+            crossfadeSec = crossfadeSec,
             eqEnabled = eqEnabled,
+            onThemeModeChange = onThemeModeChange,
+            onDynamicColorChange = onDynamicColorChange,
+            onAccentPresetChange = onAccentPresetChange,
+            onCrossfadeChange = {
+                crossfadeSec = it
+                LocalStore.setCrossfadeSeconds(context, it)
+            },
             onEqToggle = { enabled ->
                 eqEnabled = enabled
                 EqualizerController.setEnabled(enabled)
@@ -580,8 +759,6 @@ private fun MusicAppRoot() {
         )
     }
 }
-
-private typealias IntOffsetWrapper = Int
 
 private fun greetingText(): String {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -598,7 +775,7 @@ private fun HomeScreen(
     recentSongs: List<Song>,
     mostPlayed: List<Song>,
     recentlyAdded: List<Song>,
-    todayMixes: List<MixPlaylist>,
+    todayMix: MixPlaylist?,
     favorites: List<Song>,
     bottomPadding: Dp,
     onSettingsClick: () -> Unit,
@@ -662,9 +839,9 @@ private fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        ShuffleIcon(tint = Color(0xFF0B1410), size = 18.dp)
+                        ShuffleIcon(tint = OnAccent, size = 18.dp)
                         Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", color = Color(0xFF0B1410), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Shuffle", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
 
                     Row(
@@ -681,6 +858,44 @@ private fun HomeScreen(
                         PlayFillIcon(tint = TextPrimary, size = 16.dp)
                         Spacer(Modifier.width(8.dp))
                         Text("Play now", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    }
+                }
+            }
+        }
+
+        todayMix?.let { mix ->
+            item(key = "home_today_mix") {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Today's Mix", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(SurfaceSolid)
+                            .border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
+                            .noRippleClickable { onMixClick(mix) }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        AlbumArtBox(uri = mix.songs.firstOrNull()?.albumArtUri, size = 64.dp, radius = 14.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(mix.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(mix.subtitle, color = TextMuted, fontSize = 12.sp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(AccentMint),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PlayFillIcon(tint = OnAccent, size = 16.dp)
+                        }
                     }
                 }
             }
@@ -754,16 +969,6 @@ private fun HomeScreen(
                 )
             }
         }
-
-        if (todayMixes.isNotEmpty()) {
-            item(key = "home_mix") {
-                MixShelf(
-                    title = "Today's mix",
-                    mixes = todayMixes,
-                    onMixClick = onMixClick
-                )
-            }
-        }
     }
 }
 
@@ -812,7 +1017,7 @@ private fun LibraryScreen(
                 ) {
                     Text(
                         label,
-                        color = if (active) Color(0xFF0B1410) else TextPrimary,
+                        color = if (active) OnAccent else TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -979,7 +1184,7 @@ private fun ArtistDetailFullScreen(
                         .noRippleClickable(onBack),
                     contentAlignment = Alignment.Center
                 ) {
-                    ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
+                    ChevronLeftIcon(tint = Color.White, size = 18.dp)
                 }
 
                 Row(
@@ -1002,7 +1207,7 @@ private fun ArtistDetailFullScreen(
                             .noRippleClickable(onPlayAll),
                         contentAlignment = Alignment.Center
                     ) {
-                        PlayFillIcon(tint = Color(0xFF0B1410), size = 18.dp)
+                        PlayFillIcon(tint = OnAccent, size = 18.dp)
                     }
                 }
             }
@@ -1151,71 +1356,6 @@ private fun SongShelfLimited(
     }
 }
 
-@Composable
-private fun MixShelf(
-    title: String,
-    mixes: List<MixPlaylist>,
-    onMixClick: (MixPlaylist) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = title,
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            items(mixes, key = { it.id }) { mix ->
-                Column(
-                    modifier = Modifier
-                        .width(136.dp)
-                        .noRippleClickable { onMixClick(mix) }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(136.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(SurfaceSolid)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(16.dp))
-                    ) {
-                        val cover = mix.songs.firstOrNull()?.albumArtUri
-                        if (cover != null) {
-                            AsyncImage(
-                                model = cover,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.42f))
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(10.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(AccentMint)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text("MIX", color = Color(0xFF0B1410), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(mix.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(mix.subtitle, color = TextMuted, fontSize = 12.sp, maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FullSongListSheet(
@@ -1357,7 +1497,6 @@ private fun PlaylistsScreen(
             }
         }
 
-        // Compact 3-button bottom bar: New | Import | Export
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1373,7 +1512,7 @@ private fun PlaylistsScreen(
                     .noRippleClickable { showCreate = true },
                 contentAlignment = Alignment.Center
             ) {
-                Text("New", color = Color(0xFF0B1410), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("New", color = OnAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Box(
                 modifier = Modifier
@@ -1653,7 +1792,6 @@ private fun MiniPlayerBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Circular cover with progress ring around it
         Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val stroke = 2.5.dp.toPx()
@@ -1812,11 +1950,15 @@ private fun NowPlayingFullScreen(
     onClearQueue: () -> Unit,
     onArtistClick: () -> Unit,
     onAlbumClick: () -> Unit,
+    onShareSong: () -> Unit,
+    onDeleteSong: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     var showLyrics by remember { mutableStateOf(false) }
     var showUpNext by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showTrackInfo by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var newPlName by remember { mutableStateOf("") }
 
@@ -1838,7 +1980,6 @@ private fun NowPlayingFullScreen(
                 .padding(horizontal = 24.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top bar
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1879,7 +2020,6 @@ private fun NowPlayingFullScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // Big square artwork or lyrics panel
             AnimatedContent(
                 targetState = showLyrics,
                 transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(180)) },
@@ -1949,7 +2089,6 @@ private fun NowPlayingFullScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // Title + Clickable Artist/Album + Favorite & Add buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2013,7 +2152,6 @@ private fun NowPlayingFullScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            // Minimalist iOS-style thin progress bar
             val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
             Slider(
                 value = progress,
@@ -2032,7 +2170,6 @@ private fun NowPlayingFullScreen(
 
             Spacer(Modifier.height(20.dp))
 
-            // Clean centered Prev / Play / Next buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2078,7 +2215,6 @@ private fun NowPlayingFullScreen(
 
             Spacer(Modifier.height(26.dp))
 
-            // Two minimalist bottom pills matching reference: [Shuffle | Repeat]   [Lyrics | Up next]
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2134,7 +2270,6 @@ private fun NowPlayingFullScreen(
             }
         }
 
-        // Docked "Up next" panel (not floating dialog)
         AnimatedVisibility(
             visible = showUpNext,
             enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
@@ -2146,7 +2281,7 @@ private fun NowPlayingFullScreen(
                     .fillMaxWidth()
                     .fillMaxHeight(0.76f)
                     .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                    .background(Color(0xFF101215))
+                    .background(SurfaceSolid)
                     .border(1.dp, GlassBorder, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
@@ -2249,13 +2384,82 @@ private fun NowPlayingFullScreen(
                     Text("Add to playlist", color = AccentMint, fontWeight = FontWeight.Medium, modifier = Modifier.noRippleClickable {
                         showMoreMenu = false; showAddDialog = true
                     }.padding(vertical = 4.dp))
+                    HorizontalDivider(color = GlassBorder)
+                    Text("Share", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        showMoreMenu = false; onShareSong()
+                    }.padding(vertical = 4.dp))
+                    Text("Track info", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        showMoreMenu = false; showTrackInfo = true
+                    }.padding(vertical = 4.dp))
                     Text("Equalizer & Settings", color = TextPrimary, modifier = Modifier.noRippleClickable {
                         showMoreMenu = false; onOpenSettings()
+                    }.padding(vertical = 4.dp))
+                    HorizontalDivider(color = GlassBorder)
+                    Text("Delete permanently", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Medium, modifier = Modifier.noRippleClickable {
+                        showMoreMenu = false; showDeleteConfirm = true
                     }.padding(vertical = 4.dp))
                 }
             },
             confirmButton = {
                 Text("Close", color = TextMuted, modifier = Modifier.noRippleClickable { showMoreMenu = false }.padding(8.dp))
+            }
+        )
+    }
+
+    if (showTrackInfo) {
+        val file = song.filePath?.let { File(it) }
+        val ext = file?.extension?.uppercase()?.ifBlank { "Unknown" } ?: "Unknown"
+        val sizeStr = file?.takeIf { it.exists() }?.length()?.let { formatFileSize(it) } ?: "Unknown"
+        AlertDialog(
+            onDismissRequest = { showTrackInfo = false },
+            containerColor = SurfaceSolid,
+            title = { Text("Track info", color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InfoRow("Title", song.title)
+                    InfoRow("Artist", song.artist)
+                    InfoRow("Album", song.album)
+                    InfoRow("Duration", formatTime(song.durationMs))
+                    InfoRow("Format", ext)
+                    InfoRow("File size", sizeStr)
+                    InfoRow("Path", song.filePath ?: "Unavailable")
+                }
+            },
+            confirmButton = {
+                Text("Close", color = AccentMint, modifier = Modifier.noRippleClickable { showTrackInfo = false }.padding(8.dp))
+            }
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = SurfaceSolid,
+            title = { Text("Delete permanently?", color = TextPrimary) },
+            text = {
+                Text(
+                    "\"${song.title}\" will be permanently removed from your device.",
+                    color = TextMuted,
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                Text(
+                    "Delete",
+                    color = Color(0xFFFF6B6B),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.noRippleClickable {
+                        showDeleteConfirm = false
+                        onDeleteSong()
+                    }.padding(8.dp)
+                )
+            },
+            dismissButton = {
+                Text(
+                    "Cancel",
+                    color = TextMuted,
+                    modifier = Modifier.noRippleClickable { showDeleteConfirm = false }.padding(8.dp)
+                )
             }
         )
     }
@@ -2294,7 +2498,7 @@ private fun NowPlayingFullScreen(
                                 .padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Add", color = Color(0xFF0B1410), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Add", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         }
                     }
 
@@ -2325,10 +2529,26 @@ private fun NowPlayingFullScreen(
     }
 }
 
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        Text(value, color = TextPrimary, fontSize = 13.sp)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsEqualizerSheet(
+    themeMode: ThemeMode,
+    useDynamicColor: Boolean,
+    accentPreset: AccentPreset,
+    crossfadeSec: Int,
     eqEnabled: Boolean,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+    onAccentPresetChange: (AccentPreset) -> Unit,
+    onCrossfadeChange: (Int) -> Unit,
     onEqToggle: (Boolean) -> Unit,
     onRescan: () -> Unit,
     onDismiss: () -> Unit
@@ -2340,11 +2560,128 @@ private fun SettingsEqualizerSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = BgMatte) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("Settings", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
 
+            // Theme Section
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceSolid,
+                border = BorderStroke(1.dp, GlassBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Theme", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            ThemeMode.DARK to "Dark",
+                            ThemeMode.AMOLED to "AMOLED",
+                            ThemeMode.LIGHT to "Light"
+                        ).forEach { (mode, label) ->
+                            val selected = themeMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) AccentMint else SurfaceElevated)
+                                    .border(1.dp, if (selected) AccentMint else GlassBorder, RoundedCornerShape(12.dp))
+                                    .noRippleClickable { onThemeModeChange(mode) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (selected) OnAccent else TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Dynamic color", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Material You (Android 12+)", color = TextMuted, fontSize = 11.sp)
+                        }
+                        Switch(
+                            checked = useDynamicColor,
+                            onCheckedChange = onDynamicColorChange,
+                            colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint)
+                        )
+                    }
+
+                    if (!useDynamicColor) {
+                        Text("Accent color", color = TextMuted, fontSize = 12.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            AccentPreset.values().forEach { preset ->
+                                val selected = accentPreset == preset
+                                val c = Color(preset.colorHex)
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(c)
+                                        .border(
+                                            width = if (selected) 2.5.dp else 1.dp,
+                                            color = if (selected) TextPrimary else GlassBorder,
+                                            shape = CircleShape
+                                        )
+                                        .noRippleClickable { onAccentPresetChange(preset) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Crossfade Section
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = SurfaceSolid,
+                border = BorderStroke(1.dp, GlassBorder)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Crossfade", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (crossfadeSec == 0) "Off" else "${crossfadeSec}s",
+                            color = AccentMint,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Slider(
+                        value = crossfadeSec.toFloat(),
+                        valueRange = 0f..12f,
+                        steps = 11,
+                        onValueChange = { onCrossfadeChange(it.toInt()) },
+                        colors = SliderDefaults.colors(
+                            thumbColor = AccentMint,
+                            activeTrackColor = AccentMint,
+                            inactiveTrackColor = SurfaceElevated
+                        )
+                    )
+                }
+            }
+
+            // Equalizer Section
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -2364,7 +2701,7 @@ private fun SettingsEqualizerSheet(
                         Switch(
                             checked = eqEnabled,
                             onCheckedChange = onEqToggle,
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0B1410), checkedTrackColor = AccentMint)
+                            colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint)
                         )
                     }
 
