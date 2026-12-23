@@ -51,6 +51,7 @@ data class AlbumGroup(
 )
 
 data class ArtistGroup(
+    data class FolderGroup(val name: String, val path: String, val songs: List<Song>)
     val name: String,
     val artUri: Uri?,
     val songs: List<Song>,
