@@ -1610,7 +1610,7 @@ private fun LibraryScreen(
                                 }
                             }
 
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = draggingLetter != null,
                                 enter = scaleIn(spring(dampingRatio = 0.75f)) + FadeInTween,
                                 exit = scaleOut(tween(150)) + FadeOutTween,
@@ -2740,8 +2740,7 @@ private fun FullSongListSheet(
         tonalElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
-            Text("$title (${songs.size})", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, bottom = 10.dp))
-            LazyColumn(modifier = Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+Text("$title (${songs.size})", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 10.dp))            LazyColumn(modifier = Modifier.heightIn(max = 520.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
                 items(songs.size, key = { "sh_${songs[it].id}" }) { idx ->
                     val s = songs[idx]
                     val isActive = s.id == currentSongId
