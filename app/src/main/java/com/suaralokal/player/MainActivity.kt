@@ -1,5 +1,5 @@
-package com.suaralokal.player
-import androidx.compose.animation.animateColorAsState
+kotlin_code = r'''package com.suaralokal.player
+
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
@@ -25,9 +25,11 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -77,11 +79,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
@@ -107,20 +112,24 @@ import java.io.File
 import java.util.Calendar
 import kotlin.math.roundToInt
 
-private var BgMatte by mutableStateOf(Color(0xFF0E1012))
-private var SurfaceSolid by mutableStateOf(Color(0xFF171A1F))
-private var SurfaceElevated by mutableStateOf(Color(0xFF20242B))
-private var GlassFill by mutableStateOf(Color(0xCC171A1F))
-private var SheetGlassBg by mutableStateOf(Color(0xEB15181D))
-private var AccentMint by mutableStateOf(Color(0xFF82D1B2))
-private var OnAccent by mutableStateOf(Color(0xFF0B1410))
+// Default clean monochrome black & white palette (no mint default)
+private var BgMatte by mutableStateOf(Color(0xFF0A0A0B))
+private var SurfaceSolid by mutableStateOf(Color(0xFF141517))
+private var SurfaceElevated by mutableStateOf(Color(0xFF1E2024))
+private var GlassFill by mutableStateOf(Color(0xFF141518))
+private var SheetGlassBg by mutableStateOf(Color(0xFF111214))
+private var AccentMint by mutableStateOf(Color(0xFFF2F2F2))
+private var OnAccent by mutableStateOf(Color(0xFF0A0A0B))
 private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.14f))
-private var TextPrimary by mutableStateOf(Color(0xFFF2F4F3))
-private var TextMuted by mutableStateOf(Color(0xFF8E969A))
+private var TextPrimary by mutableStateOf(Color(0xFFF5F5F5))
+private var TextMuted by mutableStateOf(Color(0xFF9499A0))
+private val DangerRed = Color(0xFFFF6B6B)
+private val SheetScrim = Color.Black.copy(alpha = 0.62f)
+private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 private val MotionTween = tween<IntOffset>(durationMillis = 280, easing = FastOutSlowInEasing)
-private val FadeInTween = fadeIn(tween(220, easing = FastOutSlowInEasing))
-private val FadeOutTween = fadeOut(tween(180, easing = FastOutSlowInEasing))
+private val FadeInTween = fadeIn(tween(200, easing = FastOutSlowInEasing))
+private val FadeOutTween = fadeOut(tween(170, easing = FastOutSlowInEasing))
 
 private fun applyThemePalette(
     mode: ThemeMode,
@@ -128,39 +137,44 @@ private fun applyThemePalette(
     preset: AccentPreset,
     artworkAccent: Color?
 ) {
-    val accent = if (useDynamic && artworkAccent != null) artworkAccent else Color(preset.colorHex)
-    val onAcc = if (accent.luminance() > 0.45f) Color(0xFF0B1410) else Color(0xFFF5F7F6)
+    val defaultMono = if (mode == ThemeMode.LIGHT) Color(0xFF121316) else Color(0xFFF2F2F2)
+    val accent = when {
+        useDynamic && artworkAccent != null -> artworkAccent
+        preset == AccentPreset.values().first() -> defaultMono
+        else -> defaultMono
+    }
+    val onAcc = if (accent.luminance() > 0.45f) Color(0xFF0A0A0B) else Color(0xFFF7F7F7)
 
     when (mode) {
         ThemeMode.DARK -> {
-            BgMatte = Color(0xFF0E1012)
-            SurfaceSolid = Color(0xFF171A1F)
-            SurfaceElevated = Color(0xFF20242B)
-            GlassFill = Color(0xFF181C22)
-            SheetGlassBg = Color(0xFF16191F)
+            BgMatte = Color(0xFF0A0A0B)
+            SurfaceSolid = Color(0xFF141517)
+            SurfaceElevated = Color(0xFF1E2024)
+            GlassFill = Color(0xFF141518)
+            SheetGlassBg = Color(0xFF111214)
             GlassBorder = Color.White.copy(alpha = 0.14f)
-            TextPrimary = Color(0xFFF2F4F3)
-            TextMuted = Color(0xFF8E969A)
+            TextPrimary = Color(0xFFF5F5F5)
+            TextMuted = Color(0xFF9499A0)
         }
         ThemeMode.AMOLED -> {
             BgMatte = Color(0xFF000000)
-            SurfaceSolid = Color(0xFF0E0F12)
-            SurfaceElevated = Color(0xFF181A1F)
-            GlassFill = Color(0xFF0D0E11)
-            SheetGlassBg = Color(0xFF0B0C0F)
-            GlassBorder = Color.White.copy(alpha = 0.12f)
-            TextPrimary = Color(0xFFF5F7F6)
-            TextMuted = Color(0xFF858C91)
+            SurfaceSolid = Color(0xFF0B0C0E)
+            SurfaceElevated = Color(0xFF16171B)
+            GlassFill = Color(0xFF0C0D10)
+            SheetGlassBg = Color(0xFF0A0B0D)
+            GlassBorder = Color.White.copy(alpha = 0.13f)
+            TextPrimary = Color(0xFFF7F7F7)
+            TextMuted = Color(0xFF8C9197)
         }
         ThemeMode.LIGHT -> {
             BgMatte = Color(0xFFF5F6F8)
             SurfaceSolid = Color(0xFFFFFFFF)
-            SurfaceElevated = Color(0xFFECEFF3)
+            SurfaceElevated = Color(0xFFECEEF2)
             GlassFill = Color(0xFFFFFFFF)
-            SheetGlassBg = Color(0xFFF7F8FA)
+            SheetGlassBg = Color(0xFFF8F9FB)
             GlassBorder = Color.Black.copy(alpha = 0.10f)
-            TextPrimary = Color(0xFF14171A)
-            TextMuted = Color(0xFF636B73)
+            TextPrimary = Color(0xFF121316)
+            TextMuted = Color(0xFF636A72)
         }
     }
     AccentMint = accent
@@ -210,7 +224,6 @@ private object SessionStore {
             .putBoolean(KEY_HIDE_SHORT, value).apply()
     }
 }
-
 
 private suspend fun readRealSampleRateHz(filePath: String?): Int? = withContext(Dispatchers.IO) {
     if (filePath.isNullOrBlank()) return@withContext null
@@ -334,7 +347,6 @@ class MainActivity : ComponentActivity() {
 
             applyThemePalette(themeMode, useDynamicColor, accentPreset, artworkAccent)
 
-            // Warna ikon status bar & navigation bar otomatis mengikuti tema
             LaunchedEffect(themeMode) {
                 val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
                 val isLight = themeMode == ThemeMode.LIGHT
@@ -400,7 +412,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class AppTab(val index: Int) { HOME(0), LIBRARY(1), PLAYLISTS(2), SEARCH(3) }
-private enum class LibraryFilter { SONGS, ARTISTS, ALBUMS, FOLDERS }
+private enum class LibraryFilter(val index: Int, val label: String) {
+    SONGS(0, "Songs"),
+    ARTISTS(1, "Artists"),
+    ALBUMS(2, "Albums")
+}
 private enum class SongSortOption(val label: String) { NAME("Name"), DATE("Date"), PLAYS("Plays") }
 private enum class GroupSortOption(val label: String) { NAME("Name"), COUNT("Song count") }
 private enum class PlaylistSortOption(val label: String) { NAME("Name"), DATE("Date"), DURATION("Duration") }
@@ -448,11 +464,9 @@ private fun MusicAppRoot(
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
-    var isLibraryMultiSelect by remember { mutableStateOf(false) }
     var expandedShelf by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
     var selectedArtist by remember { mutableStateOf<ArtistGroup?>(null) }
     var selectedAlbum by remember { mutableStateOf<AlbumGroup?>(null) }
-    var selectedFolder by remember { mutableStateOf<FolderGroup?>(null) }
     var selectedPlaylist by remember { mutableStateOf<CustomPlaylist?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -466,12 +480,9 @@ private fun MusicAppRoot(
     var eqEnabled by remember { mutableStateOf(EqualizerController.isEnabled) }
     var sessionRestored by remember { mutableStateOf(false) }
 
-    // Sleep timer state
     var sleepTimerEndMs by remember { mutableStateOf<Long?>(null) }
     var sleepAtEndOfTrack by remember { mutableStateOf(false) }
     var showSleepTimerSheet by remember { mutableStateOf(false) }
-
-    // Undo clear queue
     var clearedQueueBackup by remember { mutableStateOf<List<Song>?>(null) }
 
     var pendingDeleteQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -483,7 +494,7 @@ private fun MusicAppRoot(
 
     BackHandler(
         enabled = showNowPlaying || showSettings || selectedPlaylist != null ||
-            selectedArtist != null || selectedAlbum != null || selectedFolder != null ||
+            selectedArtist != null || selectedAlbum != null ||
             expandedShelf != null || infoSong != null || addPlaylistSongs != null ||
             confirmDeleteSongs != null || actionSheetSong != null || showSleepTimerSheet ||
             activeTab != AppTab.HOME
@@ -496,7 +507,6 @@ private fun MusicAppRoot(
             infoSong != null -> infoSong = null
             showSettings -> showSettings = false
             showNowPlaying -> showNowPlaying = false
-            selectedFolder != null -> selectedFolder = null
             selectedAlbum != null -> selectedAlbum = null
             selectedArtist != null -> selectedArtist = null
             selectedPlaylist != null -> selectedPlaylist = null
@@ -519,7 +529,6 @@ private fun MusicAppRoot(
         }
     }
 
-    // Sleep timer countdown
     LaunchedEffect(sleepTimerEndMs, isPlaying) {
         val end = sleepTimerEndMs ?: return@LaunchedEffect
         while (sleepTimerEndMs == end) {
@@ -533,7 +542,6 @@ private fun MusicAppRoot(
         }
     }
 
-    // Save playback session periodically
     LaunchedEffect(currentSong?.id, activeQueue, currentSourceName, isPlaying) {
         while (currentSong != null) {
             val pos = controller?.currentPosition ?: 0L
@@ -559,7 +567,6 @@ private fun MusicAppRoot(
         if (hasPermission) rawSongs = loadDeviceSongs(context)
     }
 
-    // Restore last session once songs & controller are ready
     LaunchedEffect(songs, controller) {
         val ctrl = controller ?: return@LaunchedEffect
         if (sessionRestored || songs.isEmpty() || currentSong != null) return@LaunchedEffect
@@ -669,6 +676,12 @@ private fun MusicAppRoot(
         statusMessage = "Playing next: ${song.title}"
     }
 
+    fun playNextMultiple(songsToAdd: List<Song>) {
+        if (songsToAdd.isEmpty()) return
+        songsToAdd.asReversed().forEach { playNextSong(it) }
+        statusMessage = "Playing ${songsToAdd.size} songs next"
+    }
+
     fun addToQueueSong(song: Song) {
         val ctrl = controller ?: return
         val item = buildMediaItem(song)
@@ -681,6 +694,12 @@ private fun MusicAppRoot(
             activeQueue = activeQueue + song
         }
         statusMessage = "Added to queue: ${song.title}"
+    }
+
+    fun addToQueueMultiple(songsToAdd: List<Song>) {
+        if (songsToAdd.isEmpty()) return
+        songsToAdd.forEach { addToQueueSong(it) }
+        statusMessage = "Added ${songsToAdd.size} songs to queue"
     }
 
     fun moveQueueItem(fromIdx: Int, toIdx: Int) {
@@ -753,7 +772,6 @@ private fun MusicAppRoot(
     val favoriteSongs = remember(favoriteIds, songs) { songs.filter { favoriteIds.contains(it.id) } }
     val albums = remember(songs) { buildAlbumGroups(songs) }
     val artists = remember(songs) { buildArtistGroups(songs) }
-    val folders = remember(songs) { buildFolderGroups(songs) }
 
     fun openArtistByName(name: String) {
         artists.find { it.name.equals(name, ignoreCase = true) }?.let {
@@ -792,22 +810,22 @@ private fun MusicAppRoot(
     if (!hasPermission) {
         Box(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(32.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Storage access required", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                Text("Allow audio access to scan and play your local music offline.", color = TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(20.dp))
+                Text("Storage access required", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(10.dp))
+                Text("Allow audio access to scan and play your local music offline.", color = TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(24.dp))
                 Box(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(50)).background(AccentMint)
-                        .bounceClick { permissionLauncher.launch(requiredPermission) }.padding(horizontal = 28.dp),
+                    modifier = Modifier.height(50.dp).clip(RoundedCornerShape(50)).background(AccentMint)
+                        .bounceClick { permissionLauncher.launch(requiredPermission) }.padding(horizontal = 32.dp),
                     contentAlignment = Alignment.Center
-                ) { Text("Allow access", color = OnAccent, fontWeight = FontWeight.SemiBold) }
+                ) { Text("Allow access", color = OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
         return
     }
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomInset = (if (currentSong != null) 168.dp else 94.dp) + navBottomInset
+    val bottomInset = (if (currentSong != null) 158.dp else 88.dp) + navBottomInset
 
     Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
         AnimatedContent(
@@ -850,22 +868,21 @@ private fun MusicAppRoot(
                     songs = songs,
                     albums = albums,
                     artists = artists,
-                    folders = folders,
                     playCounts = playCounts,
                     currentSongId = currentSong?.id,
                     bottomPadding = bottomInset,
                     onSongClick = { list, idx, src -> playQueue(list, idx, src, shuffle = false) },
                     onPlaySelected = { list -> playQueue(list, 0, "Selected Songs", shuffle = false) },
                     onPlayNext = { playNextSong(it) },
+                    onPlayNextMultiple = { playNextMultiple(it) },
                     onAddToQueue = { addToQueueSong(it) },
+                    onAddMultipleToQueue = { addToQueueMultiple(it) },
                     onAddMultipleToPlaylist = { list -> addPlaylistSongs = list },
                     onShareMultiple = { shareMultipleSongs(it) },
                     onDeleteMultiple = { list -> confirmDeleteSongs = list },
                     onOpenActionSheet = { actionSheetSong = it },
                     onAlbumClick = { selectedAlbum = it },
-                    onArtistClick = { selectedArtist = it },
-                    onFolderClick = { selectedFolder = it },
-                    onMultiSelectChange = { isLibraryMultiSelect = it }
+                    onArtistClick = { selectedArtist = it }
                 )
 
                 AppTab.PLAYLISTS -> PlaylistsScreen(
@@ -913,15 +930,15 @@ private fun MusicAppRoot(
                         .clip(RoundedCornerShape(50))
                         .background(GlassFill)
                         .border(1.dp, GlassBorder, RoundedCornerShape(50))
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Text("Queue cleared", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Queue cleared", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Text(
                         "Undo",
                         color = AccentMint,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.noRippleClickable {
                             val backup = clearedQueueBackup ?: return@noRippleClickable
@@ -938,13 +955,14 @@ private fun MusicAppRoot(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(GlassFill)
-                            .border(1.dp, AccentMint.copy(alpha = 0.5f), RoundedCornerShape(50))
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) { Text(msg, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                            .border(1.dp, GlassBorder, RoundedCornerShape(50))
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) { Text(msg, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                 }
             }
         }
 
+        // Floating MiniPlayer & BottomNavBar with balanced spacing
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -954,37 +972,17 @@ private fun MusicAppRoot(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AnimatedVisibility(
-                visible = !isLibraryMultiSelect,
-                enter = slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    initialOffsetY = { it }
-                ) + fadeIn(tween(180)),
-                exit = slideOutVertically(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    targetOffsetY = { it }
-                ) + fadeOut(tween(150))
-            ) {
-                Column {
-                    currentSong?.let { song ->
-                        MiniPlayerBar(
-                            song = song,
-                            controller = controller,
-                            isPlaying = isPlaying,
-                            onClick = { showNowPlaying = true },
-                            onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                            onNext = { controller?.seekToNext() }
-                        )
-                    }
-                    BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
-                }
+            currentSong?.let { song ->
+                MiniPlayerBar(
+                    song = song,
+                    controller = controller,
+                    isPlaying = isPlaying,
+                    onClick = { showNowPlaying = true },
+                    onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                    onNext = { controller?.seekToNext() }
+                )
             }
+            BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
         }
 
         AnimatedVisibility(
@@ -1095,25 +1093,6 @@ private fun MusicAppRoot(
         }
 
         AnimatedVisibility(
-            visible = selectedFolder != null,
-            enter = slideInVertically(MotionTween) { it / 2 } + FadeInTween,
-            exit = slideOutVertically(MotionTween) { it } + FadeOutTween
-        ) {
-            selectedFolder?.let { folder ->
-                FolderDetailFullScreen(
-                    folder = folder,
-                    currentSongId = currentSong?.id,
-                    bottomPadding = bottomInset,
-                    onBack = { selectedFolder = null },
-                    onPlayAll = { playQueue(folder.songs, 0, folder.name, shuffle = false); selectedFolder = null },
-                    onShuffleAll = { playQueue(folder.songs, 0, folder.name, shuffle = true); selectedFolder = null },
-                    onSongClick = { idx -> playQueue(folder.songs, idx, folder.name, shuffle = false); selectedFolder = null },
-                    onSongMoreClick = { actionSheetSong = it }
-                )
-            }
-        }
-
-        AnimatedVisibility(
             visible = showNowPlaying && currentSong != null,
             enter = slideInVertically(MotionTween) { it } + FadeInTween,
             exit = slideOutVertically(MotionTween) { it } + FadeOutTween
@@ -1168,7 +1147,6 @@ private fun MusicAppRoot(
         }
     }
 
-    // Seragam: satu SongActionSheet untuk seluruh layar
     actionSheetSong?.let { song ->
         SongActionSheet(
             song = song,
@@ -1318,7 +1296,7 @@ private fun HomeScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 12.dp, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        verticalArrangement = Arrangement.spacedBy(26.dp)
     ) {
         item(key = "home_header") {
             Column(modifier = Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
@@ -1327,8 +1305,8 @@ private fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
-                        Text(greetingText(), color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(greetingText(), color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                         Text("$totalSongs songs", color = TextMuted, fontSize = 14.sp)
                     }
                     Box(
@@ -1337,10 +1315,10 @@ private fun HomeScreen(
                             .border(1.dp, GlassBorder, CircleShape)
                             .bounceClick(onSettingsClick),
                         contentAlignment = Alignment.Center
-                    ) { SettingsFillIcon(tint = AccentMint, size = 20.dp) }
+                    ) { SettingsOutlineIcon(tint = TextPrimary, size = 20.dp) }
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(AccentMint)
@@ -1356,7 +1334,7 @@ private fun HomeScreen(
                             .bounceClick(onPlayNow),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
-                        PlayFillIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
+                        PlayOutlineIcon(tint = TextPrimary, size = 17.dp); Spacer(Modifier.width(8.dp))
                         Text("Play now", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
@@ -1365,20 +1343,20 @@ private fun HomeScreen(
 
         todayMix?.let { mix ->
             item(key = "home_mix") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Today's Mix", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Today's Mix", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                             .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
-                            .bounceClick { onOpenMixPage(mix) }.padding(12.dp),
+                            .bounceClick { onOpenMixPage(mix) }.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         AlbumArtBox(uri = mix.songs.firstOrNull()?.albumArtUri, size = 64.dp, radius = 14.dp)
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(mix.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text(mix.subtitle, color = TextMuted, fontSize = 12.sp)
+                            Text(mix.subtitle, color = TextMuted, fontSize = 13.sp)
                         }
-                        Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(AccentMint), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(AccentMint), contentAlignment = Alignment.Center) {
                             PlayFillIcon(tint = OnAccent, size = 16.dp)
                         }
                     }
@@ -1415,22 +1393,21 @@ private fun LibraryScreen(
     songs: List<Song>,
     albums: List<AlbumGroup>,
     artists: List<ArtistGroup>,
-    folders: List<FolderGroup>,
     playCounts: Map<Long, Int>,
     currentSongId: Long?,
     bottomPadding: Dp,
     onSongClick: (List<Song>, Int, String) -> Unit,
     onPlaySelected: (List<Song>) -> Unit,
     onPlayNext: (Song) -> Unit,
+    onPlayNextMultiple: (List<Song>) -> Unit,
     onAddToQueue: (Song) -> Unit,
+    onAddMultipleToQueue: (List<Song>) -> Unit,
     onAddMultipleToPlaylist: (List<Song>) -> Unit,
     onShareMultiple: (List<Song>) -> Unit,
     onDeleteMultiple: (List<Song>) -> Unit,
     onOpenActionSheet: (Song) -> Unit,
     onAlbumClick: (AlbumGroup) -> Unit,
-    onArtistClick: (ArtistGroup) -> Unit,
-    onFolderClick: (FolderGroup) -> Unit,
-    onMultiSelectChange: (Boolean) -> Unit
+    onArtistClick: (ArtistGroup) -> Unit
 ) {
     var filter by remember { mutableStateOf(LibraryFilter.SONGS) }
     var songSort by remember { mutableStateOf(SongSortOption.NAME) }
@@ -1440,12 +1417,11 @@ private fun LibraryScreen(
     var albumSort by remember { mutableStateOf(GroupSortOption.NAME) }
     var albumAsc by remember { mutableStateOf(true) }
     var showSortSheet by remember { mutableStateOf(false) }
+    var showMultiSelectSheet by remember { mutableStateOf(false) }
     var draggingLetter by remember { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val isSelecting = selectedIds.isNotEmpty()
-    LaunchedEffect(isSelecting) {
-    onMultiSelectChange(isSelecting)
-}
+
     val sortedSongs = remember(songs, songSort, songAsc, playCounts) {
         val base = when (songSort) {
             SongSortOption.NAME -> songs.sortedBy { it.title.lowercase() }
@@ -1472,128 +1448,189 @@ private fun LibraryScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val alphabet = remember { listOf("#") + ('A'..'Z').map { it.toString() } }
+    val tabs = remember { listOf(LibraryFilter.SONGS, LibraryFilter.ARTISTS, LibraryFilter.ALBUMS) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            if (isSelecting) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.size(38.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape)
-                            .bounceClick { selectedIds = emptySet() },
-                        contentAlignment = Alignment.Center
-                    ) { Text("✕", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-                    Text("${selectedIds.size} selected", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
-            } else {
-                Text(
-                    "Library",
-                    color = TextPrimary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            Text(
+                "Library",
+                color = TextPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+            )
+
+            // Unified 3-tab segmented pill with sliding thin-border indicator
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(GlassFill)
+                    .border(1.dp, GlassBorder, RoundedCornerShape(50))
+                    .padding(4.dp)
+            ) {
+                val segmentWidth = maxWidth / tabs.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = segmentWidth * filter.index,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "LibraryTabSlide"
                 )
-            }
 
-            Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf(
-                LibraryFilter.SONGS to "Songs",
-                LibraryFilter.ARTISTS to "Artists",
-                LibraryFilter.ALBUMS to "Albums",
-                LibraryFilter.FOLDERS to "Folders"
-            ).forEach { (tab, label) ->
-                val active = filter == tab
-                val bgColor by animateColorAsState(
-    targetValue = if (active) TextPrimary else GlassFill,
-    animationSpec = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    ),
-    label = "LibTabBg"
-)
-val borderColor by animateColorAsState(
-    targetValue = if (active) TextPrimary else GlassBorder,
-    animationSpec = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    ),
-    label = "LibTabBorder"
-)
-val textColor by animateColorAsState(
-    targetValue = if (active) BgMatte else TextMuted,
-    animationSpec = spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow
-    ),
-    label = "LibTabText"
-)
-
+                // Thin border active indicator
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(bgColor)
-                        .border(1.dp, borderColor, RoundedCornerShape(18.dp))
-                        .bounceClick { filter = tab },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = textColor,
-                        fontSize = 13.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
+                        .offset(x = indicatorOffset)
+                        .width(segmentWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(TextPrimary.copy(alpha = 0.06f))
+                        .border(1.dp, TextPrimary.copy(alpha = 0.65f), RoundedCornerShape(50))
+                )
 
-            val countText = when (filter) {
-                LibraryFilter.SONGS -> "${sortedSongs.size} songs"
-                LibraryFilter.ARTISTS -> "${sortedArtists.size} artists"
-                LibraryFilter.ALBUMS -> "${sortedAlbums.size} albums"
-                LibraryFilter.FOLDERS -> "${folders.size} folders"
-            }
-            val sortText = when (filter) {
-                LibraryFilter.SONGS -> "${if (songAsc) "↑" else "↓"} ${songSort.label}"
-                LibraryFilter.ARTISTS -> "${if (artistAsc) "↑" else "↓"} ${artistSort.label}"
-                LibraryFilter.ALBUMS -> "${if (albumAsc) "↑" else "↓"} ${albumSort.label}"
-                LibraryFilter.FOLDERS -> "Name"
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(countText, color = TextMuted, fontSize = 13.sp)
-                if (filter != LibraryFilter.FOLDERS) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(GlassFill)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(50))
-                            .bounceClick { showSortSheet = true }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        SortIcon(tint = AccentMint, size = 14.dp)
-                        Text(sortText, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Row(modifier = Modifier.fillMaxSize()) {
+                    tabs.forEach { tab ->
+                        val active = filter == tab
+                        val textColor by animateColorAsState(
+                            targetValue = if (active) TextPrimary else TextMuted,
+                            animationSpec = tween(180),
+                            label = "LibTabText"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(50))
+                                .noRippleClickable {
+                                    if (isSelecting && tab != LibraryFilter.SONGS) selectedIds = emptySet()
+                                    filter = tab
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tab.label,
+                                color = textColor,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
 
-            AnimatedContent(targetState = filter, transitionSpec = { FadeInTween togetherWith FadeOutTween }, label = "LibTab") { activeFilter ->
+            // Contextual multi-select bar (inspired by reference 263902.jpg, clean black & white)
+            AnimatedContent(
+                targetState = isSelecting && filter == LibraryFilter.SONGS,
+                transitionSpec = { (FadeInTween + scaleIn(initialScale = 0.97f)) togetherWith (FadeOutTween + scaleOut(targetScale = 0.97f)) },
+                label = "LibTopActionBar"
+            ) { selecting ->
+                if (selecting) {
+                    val allSelected = sortedSongs.isNotEmpty() && selectedIds.size == sortedSongs.size
+                    val selectedSongs = remember(selectedIds, sortedSongs) { sortedSongs.filter { selectedIds.contains(it.id) } }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(GlassFill)
+                            .border(1.dp, GlassBorder, RoundedCornerShape(26.dp))
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(36.dp).clip(CircleShape).bounceClick { selectedIds = emptySet() },
+                                contentAlignment = Alignment.Center
+                            ) { CloseIcon(tint = TextPrimary, size = 16.dp) }
+                            Text(
+                                "${selectedIds.size} selected",
+                                color = TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.size(38.dp).clip(CircleShape).bounceClick {
+                                    selectedIds = if (allSelected) emptySet() else sortedSongs.map { it.id }.toSet()
+                                },
+                                contentAlignment = Alignment.Center
+                            ) { SelectAllIcon(tint = if (allSelected) TextPrimary else TextMuted, checked = allSelected, size = 19.dp) }
+                            Box(
+                                modifier = Modifier.size(38.dp).clip(CircleShape).bounceClick {
+                                    onPlaySelected(selectedSongs)
+                                    selectedIds = emptySet()
+                                },
+                                contentAlignment = Alignment.Center
+                            ) { PlayFillIcon(tint = TextPrimary, size = 16.dp) }
+                            Box(
+                                modifier = Modifier.size(38.dp).clip(CircleShape).bounceClick { showMultiSelectSheet = true },
+                                contentAlignment = Alignment.Center
+                            ) { MoreDotsIcon(tint = TextPrimary, size = 16.dp) }
+                        }
+                    }
+                } else {
+                    val countText = when (filter) {
+                        LibraryFilter.SONGS -> "${sortedSongs.size} songs"
+                        LibraryFilter.ARTISTS -> "${sortedArtists.size} artists"
+                        LibraryFilter.ALBUMS -> "${sortedAlbums.size} albums"
+                    }
+                    val sortText = when (filter) {
+                        LibraryFilter.SONGS -> "${if (songAsc) "↑" else "↓"} ${songSort.label}"
+                        LibraryFilter.ARTISTS -> "${if (artistAsc) "↑" else "↓"} ${artistSort.label}"
+                        LibraryFilter.ALBUMS -> "${if (albumAsc) "↑" else "↓"} ${albumSort.label}"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(countText, color = TextMuted, fontSize = 14.sp)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(GlassFill)
+                                .border(1.dp, GlassBorder, RoundedCornerShape(50))
+                                .bounceClick { showSortSheet = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            SortIcon(tint = TextPrimary, size = 14.dp)
+                            Text(sortText, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+
+            // Smooth horizontal slide animation between Songs, Artists, Albums
+            AnimatedContent(
+                targetState = filter,
+                transitionSpec = {
+                    val forward = targetState.index >= initialState.index
+                    if (forward) {
+                        (slideInHorizontally(MotionTween) { it / 5 } + FadeInTween)
+                            .togetherWith(slideOutHorizontally(MotionTween) { -it / 5 } + FadeOutTween)
+                    } else {
+                        (slideInHorizontally(MotionTween) { -it / 5 } + FadeInTween)
+                            .togetherWith(slideOutHorizontally(MotionTween) { it / 5 } + FadeOutTween)
+                    }
+                },
+                label = "LibTabContent"
+            ) { activeFilter ->
                 when (activeFilter) {
                     LibraryFilter.SONGS -> {
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -1604,39 +1641,78 @@ val textColor by animateColorAsState(
                                     start = 12.dp,
                                     end = if (songSort == SongSortOption.NAME && !isSelecting) 28.dp else 12.dp,
                                     bottom = bottomPadding
-                                )
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 items(sortedSongs.size, key = { sortedSongs[it].id }) { idx ->
                                     val song = sortedSongs[idx]
                                     val checked = selectedIds.contains(song.id)
                                     val isActive = song.id == currentSongId
                                     if (isSelecting) {
+                                        val rowBg by animateColorAsState(
+                                            targetValue = if (checked) TextPrimary.copy(alpha = 0.08f) else Color.Transparent,
+                                            animationSpec = tween(160),
+                                            label = "SelRowBg"
+                                        )
+                                        val rowBorder by animateColorAsState(
+                                            targetValue = if (checked) TextPrimary.copy(alpha = 0.22f) else Color.Transparent,
+                                            animationSpec = tween(160),
+                                            label = "SelRowBorder"
+                                        )
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(if (checked) AccentMint.copy(alpha = 0.14f) else Color.Transparent)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(rowBg)
+                                                .border(1.dp, rowBorder, RoundedCornerShape(16.dp))
                                                 .combinedClickable(
                                                     onClick = { selectedIds = if (checked) selectedIds - song.id else selectedIds + song.id },
                                                     onLongClick = { selectedIds = if (checked) selectedIds - song.id else selectedIds + song.id }
                                                 )
-                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
+                                                AlbumArtBox(uri = song.albumArtUri, size = 48.dp, radius = 12.dp)
                                                 if (checked) {
                                                     Box(
-                                                        modifier = Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).background(AccentMint.copy(alpha = 0.85f)),
+                                                        modifier = Modifier
+                                                            .size(48.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(Color.Black.copy(alpha = 0.48f)),
                                                         contentAlignment = Alignment.Center
-                                                    ) { Text("✓", color = OnAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(26.dp)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .background(AccentMint),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            CheckIcon(tint = OnAccent, size = 14.dp)
+                                                        }
+                                                    }
                                                 }
                                             }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(song.title, color = if (checked || isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(song.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    song.title,
+                                                    color = if (checked || isActive) TextPrimary else TextPrimary.copy(alpha = 0.9f),
+                                                    fontSize = 15.sp,
+                                                    fontWeight = if (checked || isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    "${song.artist} · ${song.album}",
+                                                    color = TextMuted,
+                                                    fontSize = 13.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
                                             }
+                                            Text(formatTime(song.durationMs), color = TextMuted, fontSize = 12.sp)
                                         }
                                     } else {
                                         SwipeableSongRow(
@@ -1652,7 +1728,7 @@ val textColor by animateColorAsState(
                                 }
                             }
 
-                            androidx.compose.animation.AnimatedVisibility(
+                            AnimatedVisibility(
                                 visible = draggingLetter != null,
                                 enter = scaleIn(spring(dampingRatio = 0.75f)) + FadeInTween,
                                 exit = scaleOut(tween(150)) + FadeOutTween,
@@ -1663,10 +1739,10 @@ val textColor by animateColorAsState(
                                         .size(72.dp)
                                         .clip(RoundedCornerShape(22.dp))
                                         .background(GlassFill)
-                                        .border(1.dp, AccentMint.copy(alpha = 0.5f), RoundedCornerShape(22.dp)),
+                                        .border(1.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(22.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(draggingLetter.orEmpty(), color = AccentMint, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                                    Text(draggingLetter.orEmpty(), color = TextPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
 
@@ -1699,8 +1775,8 @@ val textColor by animateColorAsState(
                                         val isCurrent = draggingLetter == ch
                                         Text(
                                             text = ch,
-                                            color = if (isCurrent) AccentMint else TextMuted.copy(alpha = 0.8f),
-                                            fontSize = if (isCurrent) 11.sp else 9.sp,
+                                            color = if (isCurrent) TextPrimary else TextMuted.copy(alpha = 0.8f),
+                                            fontSize = if (isCurrent) 11.sp else 10.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.noRippleClickable {
                                                 draggingLetter = ch
@@ -1721,18 +1797,19 @@ val textColor by animateColorAsState(
                     LibraryFilter.ARTISTS -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding)
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             items(sortedArtists, key = { it.name }) { art ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                        .bounceClick { onArtistClick(art) }.padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        .bounceClick { onArtistClick(art) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    AlbumArtBox(uri = art.artUri, size = 50.dp, radius = 25.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    AlbumArtBox(uri = art.artUri, size = 52.dp, radius = 26.dp)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(art.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${art.albums.size} albums • ${art.songs.size} songs", color = TextMuted, fontSize = 12.sp)
+                                        Text("${art.albums.size} albums • ${art.songs.size} songs", color = TextMuted, fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -1742,42 +1819,19 @@ val textColor by animateColorAsState(
                     LibraryFilter.ALBUMS -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding)
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             items(sortedAlbums, key = { "${it.name}_${it.artist}" }) { alb ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                        .bounceClick { onAlbumClick(alb) }.padding(horizontal = 10.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        .bounceClick { onAlbumClick(alb) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    AlbumArtBox(uri = alb.artUri, size = 50.dp, radius = 12.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    AlbumArtBox(uri = alb.artUri, size = 52.dp, radius = 12.dp)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(alb.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${alb.artist} • ${alb.songs.size} songs", color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    LibraryFilter.FOLDERS -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding)
-                        ) {
-                            items(folders, key = { it.path }) { folder ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                        .bounceClick { onFolderClick(folder) }.padding(horizontal = 10.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceElevated),
-                                        contentAlignment = Alignment.Center
-                                    ) { FolderIcon(tint = AccentMint, size = 22.dp) }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(folder.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${folder.songs.size} songs", color = TextMuted, fontSize = 12.sp)
+                                        Text("${alb.artist} • ${alb.songs.size} songs", color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -1786,49 +1840,56 @@ val textColor by animateColorAsState(
                 }
             }
         }
+    }
 
-        // Glass bar multi-select
-        AnimatedVisibility(
-            visible = isSelecting,
-            enter = slideInVertically(MotionTween) { it } + FadeInTween,
-            exit = slideOutVertically(MotionTween) { it } + FadeOutTween,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+    // Multi-select action sheet (matching reference 263903.jpg)
+    if (showMultiSelectSheet && isSelecting) {
+        val selectedSongs = remember(selectedIds, sortedSongs) { sortedSongs.filter { selectedIds.contains(it.id) } }
+        ModalBottomSheet(
+            onDismissRequest = { showMultiSelectSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = SheetGlassBg,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            val selectedSongs = remember(selectedIds, sortedSongs) { sortedSongs.filter { selectedIds.contains(it.id) } }
-            val allSelected = sortedSongs.isNotEmpty() && selectedIds.size == sortedSongs.size
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(GlassFill)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(32.dp))
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                MultiActionBtn("Play", { PlayFillIcon(AccentMint, 17.dp) }) {
-                    onPlaySelected(selectedSongs)
+                Text(
+                    "${selectedSongs.size} selected",
+                    color = TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                )
+                ConceptMenuRow("Play next", TextPrimary, icon = { PlayOutlineIcon(TextPrimary, 17.dp) }) {
+                    showMultiSelectSheet = false
+                    onPlayNextMultiple(selectedSongs)
                     selectedIds = emptySet()
                 }
-                MultiActionBtn("Add", { PlusIcon(TextPrimary, 17.dp) }) {
+                ConceptMenuRow("Add to queue", TextPrimary, icon = { QueueMinimalIcon(TextPrimary, 17.dp) }) {
+                    showMultiSelectSheet = false
+                    onAddMultipleToQueue(selectedSongs)
+                    selectedIds = emptySet()
+                }
+                ConceptMenuRow("Add to playlist", TextPrimary, icon = { PlusIcon(TextPrimary, 17.dp) }) {
+                    showMultiSelectSheet = false
                     onAddMultipleToPlaylist(selectedSongs)
                     selectedIds = emptySet()
                 }
-                MultiActionBtn(if (allSelected) "None" else "All", {
-                    Text(if (allSelected) "☐" else "☑", color = TextPrimary, fontSize = 16.sp)
-                }) {
-                    selectedIds = if (allSelected) emptySet() else sortedSongs.map { it.id }.toSet()
-                }
-                MultiActionBtn("Share", { ShareIcon(TextPrimary, 17.dp) }) {
+                ConceptMenuRow("Share", TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }) {
+                    showMultiSelectSheet = false
                     onShareMultiple(selectedSongs)
                     selectedIds = emptySet()
                 }
-                MultiActionBtn("Delete", { TrashIcon(Color(0xFFFF6B6B), 17.dp) }) {
+                ConceptMenuRow("Delete from device", DangerRed, FontWeight.Medium, icon = { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) {
+                    showMultiSelectSheet = false
                     onDeleteMultiple(selectedSongs)
                     selectedIds = emptySet()
                 }
@@ -1841,10 +1902,12 @@ val textColor by animateColorAsState(
             onDismissRequest = { showSortSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Sort by", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
@@ -1861,23 +1924,9 @@ val textColor by animateColorAsState(
                         GroupSortOption.values().forEach { opt -> SortOptionRow(opt.label, albumSort == opt) { albumSort = opt } }
                         Spacer(Modifier.height(6.dp)); AscDescToggle(albumAsc) { albumAsc = it }
                     }
-                    LibraryFilter.FOLDERS -> Unit
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun MultiActionBtn(label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier.width(56.dp).bounceClick(onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        icon()
-        Text(label, color = TextPrimary, fontSize = 10.sp, maxLines = 1)
     }
 }
 
@@ -1885,15 +1934,16 @@ private fun MultiActionBtn(label: String, icon: @Composable () -> Unit, onClick:
 private fun SortOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(if (selected) AccentMint.copy(alpha = 0.14f) else Color.Transparent)
-            .bounceClick(onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+            .background(if (selected) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+            .border(1.dp, if (selected) TextPrimary.copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(14.dp))
+            .bounceClick(onClick).padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = if (selected) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
         Box(
             modifier = Modifier.size(18.dp).clip(CircleShape)
-                .border(2.dp, if (selected) AccentMint else TextMuted.copy(alpha = 0.5f), CircleShape),
+                .border(1.5.dp, if (selected) AccentMint else TextMuted.copy(alpha = 0.5f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (selected) Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(AccentMint))
@@ -1904,19 +1954,23 @@ private fun SortOptionRow(label: String, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun AscDescToggle(isAsc: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp))
+        modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(50))
             .background(SurfaceElevated).padding(4.dp)
     ) {
         Box(
-            modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
-                .background(if (isAsc) AccentMint else Color.Transparent).bounceClick { onChange(true) },
+            modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+                .background(if (isAsc) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                .border(1.dp, if (isAsc) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(50))
+                .bounceClick { onChange(true) },
             contentAlignment = Alignment.Center
-        ) { Text("↑ Ascending", color = if (isAsc) OnAccent else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text("↑ Ascending", color = if (isAsc) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         Box(
-            modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
-                .background(if (!isAsc) AccentMint else Color.Transparent).bounceClick { onChange(false) },
+            modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+                .background(if (!isAsc) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                .border(1.dp, if (!isAsc) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(50))
+                .bounceClick { onChange(false) },
             contentAlignment = Alignment.Center
-        ) { Text("↓ Descending", color = if (!isAsc) OnAccent else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+        ) { Text("↓ Descending", color = if (!isAsc) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -1938,16 +1992,16 @@ private fun SwipeableSongRow(
     Box(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(
             when {
-                animatedOffset > 20f -> AccentMint.copy(alpha = 0.22f)
-                animatedOffset < -20f -> SurfaceElevated.copy(alpha = 0.65f)
+                animatedOffset > 20f -> TextPrimary.copy(alpha = 0.14f)
+                animatedOffset < -20f -> SurfaceElevated.copy(alpha = 0.7f)
                 else -> Color.Transparent
             }
         )
     ) {
         if (animatedOffset > 25f) {
-            Text("Play next", color = AccentMint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
+            Text("Play next", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
         } else if (animatedOffset < -25f) {
-            Text("Queue +", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
+            Text("Queue +", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp))
         }
 
         Row(
@@ -1955,7 +2009,7 @@ private fun SwipeableSongRow(
                 .offset { IntOffset(animatedOffset.roundToInt(), 0) }
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (isActive) AccentMint.copy(alpha = 0.12f) else Color.Transparent)
+                .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
                 .pointerInput(song.id) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -1968,17 +2022,17 @@ private fun SwipeableSongRow(
                     )
                 }
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(song.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(song.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            AlbumArtBox(uri = song.albumArtUri, size = 48.dp, radius = 11.dp)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(song.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(song.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(modifier = Modifier.size(34.dp).bounceClick(onMoreClick), contentAlignment = Alignment.Center) {
-                MoreDotsIcon(tint = TextMuted, size = 14.dp)
+            Box(modifier = Modifier.size(36.dp).bounceClick(onMoreClick), contentAlignment = Alignment.Center) {
+                MoreDotsIcon(tint = TextMuted, size = 15.dp)
             }
         }
     }
@@ -2006,36 +2060,40 @@ private fun PlaylistsScreen(
         Text(
             "Playlists",
             color = TextPrimary,
-            fontSize = 28.sp,
+            fontSize = 30.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
         )
 
+        // Unified segmented pill matching Library tab bar
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .height(44.dp)
+                .clip(RoundedCornerShape(50))
+                .background(GlassFill)
+                .border(1.dp, GlassBorder, RoundedCornerShape(50))
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp))
-                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                    .bounceClick { showCreate = true },
+                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).bounceClick { showCreate = true },
                 contentAlignment = Alignment.Center
             ) { Text("New", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+            Box(Modifier.width(1.dp).height(18.dp).background(GlassBorder))
             Box(
-                modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp))
-                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                    .bounceClick(onImportClick),
+                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).bounceClick(onImportClick),
                 contentAlignment = Alignment.Center
             ) { Text("Import", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
+            Box(Modifier.width(1.dp).height(18.dp).background(GlassBorder))
             Box(
-                modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(14.dp))
-                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                    .bounceClick { showExportChoice = true },
+                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).bounceClick { showExportChoice = true },
                 contentAlignment = Alignment.Center
             ) { Text("Export", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(18.dp))
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -2052,11 +2110,11 @@ private fun PlaylistsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (favArt != null) AsyncImage(model = favArt, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        else HeartOutlineIcon(tint = AccentMint, filled = true, size = 40.dp)
+                        else HeartOutlineIcon(tint = TextPrimary, filled = true, size = 40.dp)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("Favorites", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${favorites.size} songs", color = TextMuted, fontSize = 12.sp)
+                    Text("Favorites", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${favorites.size} songs", color = TextMuted, fontSize = 13.sp)
                 }
             }
 
@@ -2072,8 +2130,8 @@ private fun PlaylistsScreen(
                         else PlaylistFillIcon(tint = TextMuted.copy(alpha = 0.6f), size = 40.dp)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(pl.name, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${plSongs.size} songs", color = TextMuted, fontSize = 12.sp)
+                    Text(pl.name, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${plSongs.size} songs", color = TextMuted, fontSize = 13.sp)
                 }
             }
         }
@@ -2084,21 +2142,22 @@ private fun PlaylistsScreen(
             onDismissRequest = { showExportChoice = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Export format", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Export format", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 4.dp))
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated)
+                    modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated)
                         .bounceClick { showExportChoice = false; onExportM3uClick() },
                     contentAlignment = Alignment.Center
-                ) { Text("Export as M3U", color = TextPrimary, fontWeight = FontWeight.Medium) }
+                ) { Text("Export as M3U", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated)
+                    modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated)
                         .bounceClick { showExportChoice = false; onExportJsonClick() },
                     contentAlignment = Alignment.Center
-                ) { Text("Export as JSON", color = TextPrimary, fontWeight = FontWeight.Medium) }
-                Spacer(Modifier.height(8.dp))
+                ) { Text("Export as JSON", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
             }
         }
     }
@@ -2108,10 +2167,12 @@ private fun PlaylistsScreen(
             onDismissRequest = { showCreate = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("New playlist", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("New playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = newName, onValueChange = { newName = it }, singleLine = true,
                     placeholder = { Text("Playlist name", color = TextMuted) },
@@ -2124,19 +2185,18 @@ private fun PlaylistsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick { showCreate = false }, contentAlignment = Alignment.Center) {
-                        Text("Cancel", color = TextMuted)
+                    Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick { showCreate = false }, contentAlignment = Alignment.Center) {
+                        Text("Cancel", color = TextMuted, fontSize = 15.sp)
                     }
                     Box(
-                        modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(AccentMint)
+                        modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(AccentMint)
                             .bounceClick {
                                 if (newName.isNotBlank()) { onCreatePlaylist(newName.trim()); newName = "" }
                                 showCreate = false
                             },
                         contentAlignment = Alignment.Center
-                    ) { Text("Create", color = OnAccent, fontWeight = FontWeight.SemiBold) }
+                    ) { Text("Create", color = OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -2173,6 +2233,11 @@ private fun PlaylistDetailFullScreen(
     var songToRemove by remember { mutableStateOf<Song?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
 
+    // Continuous reorder state so dragging works repeatedly to any position
+    val rowHeightPx = with(LocalDensity.current) { 68.dp.toPx() }
+    var draggingIdx by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
     val displayedSongs = remember(songs, sortOption, sortAsc, customOrder) {
         if (customOrder) songs
         else {
@@ -2184,6 +2249,9 @@ private fun PlaylistDetailFullScreen(
             if (sortAsc) base else base.reversed()
         }
     }
+    val currentSongsState = rememberUpdatedState(displayedSongs)
+    val onMoveSongState = rememberUpdatedState(onMoveSong)
+
     val totalDurationMs = remember(songs) { songs.sumOf { it.durationMs } }
     val totalHrs = totalDurationMs / 3600000L
     val totalMins = (totalDurationMs % 3600000L) / 60000L
@@ -2220,7 +2288,7 @@ private fun PlaylistDetailFullScreen(
                 Spacer(Modifier.height(16.dp))
                 Text(playlist.name, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
-                Text("${songs.size} songs • $durationLabel", color = TextMuted, fontSize = 13.sp)
+                Text("${songs.size} songs • $durationLabel", color = TextMuted, fontSize = 14.sp)
                 Spacer(Modifier.height(18.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2248,49 +2316,77 @@ private fun PlaylistDetailFullScreen(
         items(displayedSongs.size, key = { "pld_${displayedSongs[it].id}" }) { idx ->
             val s = displayedSongs[idx]
             val isActive = s.id == currentSongId
-            var vDrag by remember { mutableFloatStateOf(0f) }
+            val isDragging = draggingIdx == idx
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                modifier = Modifier
+                    .zIndex(if (isDragging) 1f else 0f)
+                    .offset { IntOffset(0, if (isDragging) dragOffsetY.roundToInt() else 0) }
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (isActive) AccentMint.copy(alpha = 0.12f) else Color.Transparent)
+                    .background(
+                        when {
+                            isDragging -> SurfaceElevated
+                            isActive -> TextPrimary.copy(alpha = 0.08f)
+                            else -> Color.Transparent
+                        }
+                    )
                     .bounceClick { onSongClick(displayedSongs, idx) }
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AlbumArtBox(uri = s.albumArtUri, size = 46.dp, radius = 10.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${s.artist} • ${s.album}", color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AlbumArtBox(uri = s.albumArtUri, size = 48.dp, radius = 11.dp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${s.artist} • ${s.album}", color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
                 if (!isReadOnly) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .pointerInput(idx, displayedSongs.size) {
+                            .size(34.dp)
+                            .pointerInput(s.id) {
                                 detectVerticalDragGestures(
-                                    onDragEnd = { vDrag = 0f },
-                                    onDragCancel = { vDrag = 0f },
+                                    onDragStart = {
+                                        customOrder = true
+                                        val liveIdx = currentSongsState.value.indexOfFirst { it.id == s.id }
+                                        if (liveIdx >= 0) {
+                                            draggingIdx = liveIdx
+                                            dragOffsetY = 0f
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        draggingIdx = null
+                                        dragOffsetY = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggingIdx = null
+                                        dragOffsetY = 0f
+                                    },
                                     onVerticalDrag = { change, delta ->
                                         change.consume()
-                                        customOrder = true
-                                        vDrag += delta
-                                        if (vDrag > 52f && idx < displayedSongs.lastIndex) {
-                                            onMoveSong(idx, idx + 1)
-                                            vDrag = 0f
-                                        } else if (vDrag < -52f && idx > 0) {
-                                            onMoveSong(idx, idx - 1)
-                                            vDrag = 0f
+                                        val currentIdx = draggingIdx ?: return@detectVerticalDragGestures
+                                        dragOffsetY += delta
+                                        val list = currentSongsState.value
+                                        if (dragOffsetY > rowHeightPx * 0.65f && currentIdx < list.lastIndex) {
+                                            onMoveSongState.value(currentIdx, currentIdx + 1)
+                                            draggingIdx = currentIdx + 1
+                                            dragOffsetY -= rowHeightPx
+                                        } else if (dragOffsetY < -rowHeightPx * 0.65f && currentIdx > 0) {
+                                            onMoveSongState.value(currentIdx, currentIdx - 1)
+                                            draggingIdx = currentIdx - 1
+                                            dragOffsetY += rowHeightPx
                                         }
                                     }
                                 )
                             },
                         contentAlignment = Alignment.Center
-                    ) { DragHandleIcon(tint = TextMuted, size = 14.dp) }
+                    ) { DragHandleIcon(tint = if (isDragging) TextPrimary else TextMuted, size = 16.dp) }
                 }
-                Box(modifier = Modifier.size(30.dp).bounceClick { if (!isReadOnly) songToRemove = s else onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
-                    MoreDotsIcon(tint = TextMuted, size = 13.dp)
+                Box(modifier = Modifier.size(32.dp).bounceClick { if (!isReadOnly) songToRemove = s else onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
+                    MoreDotsIcon(tint = TextMuted, size = 14.dp)
                 }
             }
         }
@@ -2301,19 +2397,20 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { songToRemove = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(s.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 8.dp))
-                ConceptMenuRow("Remove from playlist", Color(0xFFFF6B6B), FontWeight.Medium, { TrashIcon(Color(0xFFFF6B6B), 16.dp) }) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(s.title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                ConceptMenuRow("Remove from playlist", DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) {
                     songToRemove = null
                     onRemoveSong(s.id)
                 }
-                ConceptMenuRow("More actions", TextPrimary, icon = { InfoIcon(TextMuted, 16.dp) }) {
+                ConceptMenuRow("More actions", TextPrimary, icon = { InfoIcon(TextPrimary, 17.dp) }) {
                     songToRemove = null
                     onSongMoreClick(s)
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -2323,19 +2420,20 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showMenu = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(playlist.name, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(playlist.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                 if (!isReadOnly) {
-                    ConceptMenuRow("Add songs to playlist", AccentMint, FontWeight.SemiBold, { PlusIcon(AccentMint, 16.dp) }) { showMenu = false; showAddSongs = true }
+                    ConceptMenuRow("Add songs to playlist", TextPrimary, FontWeight.SemiBold, { PlusIcon(TextPrimary, 17.dp) }) { showMenu = false; showAddSongs = true }
                 }
-                ConceptMenuRow("Sort songs", TextPrimary, icon = { SortIcon(TextMuted, 16.dp) }) { showMenu = false; showSortSheet = true }
+                ConceptMenuRow("Sort songs", TextPrimary, icon = { SortIcon(TextPrimary, 17.dp) }) { showMenu = false; showSortSheet = true }
                 if (!isReadOnly) {
-                    ConceptMenuRow("Rename playlist", TextPrimary, icon = { EditIcon(TextMuted, 16.dp) }) { showMenu = false; showRename = true }
-                    ConceptMenuRow("Delete playlist", Color(0xFFFF6B6B), FontWeight.Medium, { TrashIcon(Color(0xFFFF6B6B), 16.dp) }) { showMenu = false; onDeletePlaylist() }
+                    ConceptMenuRow("Rename playlist", TextPrimary, icon = { EditIcon(TextPrimary, 17.dp) }) { showMenu = false; showRename = true }
+                    ConceptMenuRow("Delete playlist", DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) { showMenu = false; onDeletePlaylist() }
                 }
-                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -2345,9 +2443,11 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showSortSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sort playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 if (!isReadOnly) SortOptionRow("Custom order", customOrder) { customOrder = true }
                 PlaylistSortOption.values().forEach { opt ->
@@ -2356,7 +2456,6 @@ private fun PlaylistDetailFullScreen(
                     }
                 }
                 Spacer(Modifier.height(6.dp)); AscDescToggle(sortAsc) { customOrder = false; sortAsc = it }
-                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -2366,24 +2465,26 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showAddSongs = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp)) {
-                Text("Add songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
-                LazyColumn(modifier = Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                Text("Add songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     val candidates = allSongs.filterNot { playlist.songIds.contains(it.id) }
                     items(candidates, key = { "add_${it.id}" }) { s ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .bounceClick { onAddSong(s.id) }.padding(horizontal = 8.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                .bounceClick { onAddSong(s.id) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            AlbumArtBox(uri = s.albumArtUri, size = 40.dp, radius = 8.dp)
+                            AlbumArtBox(uri = s.albumArtUri, size = 44.dp, radius = 10.dp)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(s.title, color = TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(s.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.title, color = TextPrimary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            PlusIcon(tint = AccentMint, size = 16.dp)
+                            PlusIcon(tint = TextPrimary, size = 18.dp)
                         }
                     }
                 }
@@ -2396,10 +2497,12 @@ private fun PlaylistDetailFullScreen(
             onDismissRequest = { showRename = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Rename playlist", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Rename playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = renameText, onValueChange = { renameText = it }, singleLine = true,
                     shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
@@ -2410,14 +2513,13 @@ private fun PlaylistDetailFullScreen(
                     )
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick { showRename = false }, contentAlignment = Alignment.Center) {
-                        Text("Cancel", color = TextMuted)
+                    Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick { showRename = false }, contentAlignment = Alignment.Center) {
+                        Text("Cancel", color = TextMuted, fontSize = 15.sp)
                     }
-                    Box(modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(AccentMint).bounceClick { onRename(renameText); showRename = false }, contentAlignment = Alignment.Center) {
-                        Text("Save", color = OnAccent, fontWeight = FontWeight.SemiBold)
+                    Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(AccentMint).bounceClick { onRename(renameText); showRename = false }, contentAlignment = Alignment.Center) {
+                        Text("Save", color = OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
     }
@@ -2474,26 +2576,26 @@ private fun ArtistDetailFullScreen(
                     contentAlignment = Alignment.Center
                 ) { ChevronLeftIcon(tint = Color.White, size = 18.dp) }
                 Column(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-                    Text(artist.name, color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${artist.albums.size} albums • ${artist.songs.size} songs", color = TextMuted, fontSize = 13.sp)
+                    Text(artist.name, color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${artist.albums.size} albums • ${artist.songs.size} songs", color = TextMuted, fontSize = 14.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(50)).background(AccentMint)
+                            modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50)).background(AccentMint)
                                 .bounceClick { onPlayAll(sortedSongs) },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                         ) {
-                            PlayFillIcon(tint = OnAccent, size = 14.dp); Spacer(Modifier.width(6.dp))
-                            Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(6.dp))
+                            Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         }
                         Row(
-                            modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(50))
+                            modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50))
                                 .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
                                 .bounceClick { onShuffleAll(sortedSongs) },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                         ) {
                             ShuffleIcon(tint = TextPrimary, size = 15.dp); Spacer(Modifier.width(6.dp))
-                            Text("Shuffle", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text("Shuffle", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         }
                     }
                 }
@@ -2501,15 +2603,15 @@ private fun ArtistDetailFullScreen(
         }
         if (artist.albums.isNotEmpty()) {
             item(key = "artist_albums") {
-                Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Albums", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+                Column(modifier = Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Albums", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(artist.albums, key = { it.name }) { alb ->
-                            Column(modifier = Modifier.width(124.dp).bounceClick { onAlbumClick(alb) }) {
-                                AlbumArtBox(uri = alb.artUri, size = 124.dp, radius = 14.dp)
+                            Column(modifier = Modifier.width(128.dp).bounceClick { onAlbumClick(alb) }) {
+                                AlbumArtBox(uri = alb.artUri, size = 128.dp, radius = 14.dp)
                                 Spacer(Modifier.height(6.dp))
-                                Text(alb.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${alb.songs.size} tracks", color = TextMuted, fontSize = 11.sp)
+                                Text(alb.name, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${alb.songs.size} tracks", color = TextMuted, fontSize = 12.sp)
                             }
                         }
                     }
@@ -2521,14 +2623,14 @@ private fun ArtistDetailFullScreen(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Songs", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
-                        .bounceClick { showSortSheet = true }.padding(horizontal = 12.dp, vertical = 6.dp),
+                        .bounceClick { showSortSheet = true }.padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    SortIcon(tint = AccentMint, size = 13.dp)
-                    Text("${if (sortAsc) "↑" else "↓"} ${sortOption.label}", color = TextPrimary, fontSize = 12.sp)
+                    SortIcon(tint = TextPrimary, size = 14.dp)
+                    Text("${if (sortAsc) "↑" else "↓"} ${sortOption.label}", color = TextPrimary, fontSize = 13.sp)
                 }
             }
         }
@@ -2537,18 +2639,18 @@ private fun ArtistDetailFullScreen(
             val isActive = s.id == currentSongId
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (isActive) AccentMint.copy(alpha = 0.12f) else Color.Transparent)
-                    .bounceClick { onSongClick(sortedSongs, idx) }.padding(horizontal = 10.dp, vertical = 9.dp),
+                    .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                    .bounceClick { onSongClick(sortedSongs, idx) }.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                AlbumArtBox(uri = s.albumArtUri, size = 44.dp, radius = 10.dp)
+                AlbumArtBox(uri = s.albumArtUri, size = 46.dp, radius = 10.dp)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(s.album, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.album, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
-                Box(modifier = Modifier.size(30.dp).bounceClick { onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
-                    MoreDotsIcon(tint = TextMuted, size = 13.dp)
+                Box(modifier = Modifier.size(32.dp).bounceClick { onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
+                    MoreDotsIcon(tint = TextMuted, size = 14.dp)
                 }
             }
         }
@@ -2559,13 +2661,14 @@ private fun ArtistDetailFullScreen(
             onDismissRequest = { showSortSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
-            tonalElevation = 0.dp,
+            scrimColor = SheetScrim,
+            shape = SheetShape,
+            tonalElevation = 0.dp
         ) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Sort artist songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 PlaylistSortOption.values().forEach { opt -> SortOptionRow(opt.label, sortOption == opt) { sortOption = opt } }
                 Spacer(Modifier.height(6.dp)); AscDescToggle(sortAsc) { sortAsc = it }
-                Spacer(Modifier.height(10.dp))
             }
         }
     }
@@ -2606,10 +2709,10 @@ private fun AlbumDetailFullScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                AlbumArtBox(uri = album.artUri, size = 190.dp, radius = 22.dp)
+                AlbumArtBox(uri = album.artUri, size = 196.dp, radius = 22.dp)
                 Spacer(Modifier.height(14.dp))
-                Text(album.name, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text("${album.artist} • ${album.songs.size} songs", color = TextMuted, fontSize = 13.sp)
+                Text(album.name, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text("${album.artist} • ${album.songs.size} songs", color = TextMuted, fontSize = 14.sp)
                 Spacer(Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -2637,86 +2740,18 @@ private fun AlbumDetailFullScreen(
             val isActive = s.id == currentSongId
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (isActive) AccentMint.copy(alpha = 0.12f) else Color.Transparent)
-                    .bounceClick { onSongClick(idx) }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                    .bounceClick { onSongClick(idx) }.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("${idx + 1}", color = if (isActive) AccentMint else TextMuted, fontSize = 13.sp, modifier = Modifier.width(24.dp), textAlign = TextAlign.Center)
+                Text("${idx + 1}", color = if (isActive) AccentMint else TextMuted, fontSize = 14.sp, modifier = Modifier.width(26.dp), textAlign = TextAlign.Center)
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(s.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
-                Box(modifier = Modifier.size(30.dp).bounceClick { onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
-                    MoreDotsIcon(tint = TextMuted, size = 13.dp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FolderDetailFullScreen(
-    folder: FolderGroup,
-    currentSongId: Long?,
-    bottomPadding: Dp,
-    onBack: () -> Unit,
-    onPlayAll: () -> Unit,
-    onShuffleAll: () -> Unit,
-    onSongClick: (Int) -> Unit,
-    onSongMoreClick: (Song) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(BgMatte),
-        contentPadding = PaddingValues(bottom = bottomPadding)
-    ) {
-        item(key = "fld_hero") {
-            Column(
-                modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onBack), contentAlignment = Alignment.Center) {
-                    ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
-                }
-                Text(folder.name, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("${folder.songs.size} songs • ${folder.path}", color = TextMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50)).background(AccentMint).bounceClick(onPlayAll),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                    ) {
-                        PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(8.dp))
-                        Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    }
-                    Row(
-                        modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50))
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
-                            .bounceClick(onShuffleAll),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                    ) {
-                        ShuffleIcon(tint = TextPrimary, size = 15.dp); Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    }
-                }
-            }
-        }
-        items(folder.songs.size, key = { "fs_${folder.songs[it].id}" }) { idx ->
-            val s = folder.songs[idx]
-            val isActive = s.id == currentSongId
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                    .background(if (isActive) AccentMint.copy(alpha = 0.12f) else Color.Transparent)
-                    .bounceClick { onSongClick(idx) }.padding(horizontal = 10.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AlbumArtBox(uri = s.albumArtUri, size = 44.dp, radius = 10.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(s.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
-                Box(modifier = Modifier.size(30.dp).bounceClick { onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
-                    MoreDotsIcon(tint = TextMuted, size = 13.dp)
+                Box(modifier = Modifier.size(32.dp).bounceClick { onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
+                    MoreDotsIcon(tint = TextMuted, size = 14.dp)
                 }
             }
         }
@@ -2736,12 +2771,12 @@ private fun SongShelfLimited(
     onViewAll: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+        Text(title, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(songs.size, key = { "${title}_${songs[it].id}" }) { idx ->
                 val song = songs[idx]
                 val isActive = song.id == currentSongId
-                Column(modifier = Modifier.width(126.dp)) {
+                Column(modifier = Modifier.width(132.dp)) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
@@ -2751,23 +2786,23 @@ private fun SongShelfLimited(
                                 onLongClick = { onSongLongClick(song) }
                             )
                     ) {
-                        AlbumArtBox(uri = song.albumArtUri, size = 126.dp, radius = 14.dp)
+                        AlbumArtBox(uri = song.albumArtUri, size = 132.dp, radius = 14.dp)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(song.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 14.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable { onSongClick(idx) })
-                    Text(song.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable { onArtistClick(song.artist) })
+                    Text(song.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable { onArtistClick(song.artist) })
                 }
             }
             if (totalCount > 5) {
                 item(key = "${title}_all") {
                     Column(
-                        modifier = Modifier.width(108.dp).height(126.dp).clip(RoundedCornerShape(14.dp))
+                        modifier = Modifier.width(114.dp).height(132.dp).clip(RoundedCornerShape(14.dp))
                             .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
                             .bounceClick(onViewAll),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                     ) {
-                        NextFillIcon(tint = AccentMint, size = 24.dp); Spacer(Modifier.height(8.dp))
-                        Text("See all $totalCount", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        NextFillIcon(tint = TextPrimary, size = 24.dp); Spacer(Modifier.height(8.dp))
+                        Text("See all $totalCount", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -2789,37 +2824,39 @@ private fun FullSongListSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
-        tonalElevation = 0.dp,
+        scrimColor = SheetScrim,
+        shape = SheetShape,
+        tonalElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
-Text(
+            Text(
                 "$title (${songs.size})",
                 color = TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 10.dp)
+                modifier = Modifier.padding(horizontal = 6.dp).padding(bottom = 12.dp)
             )
             LazyColumn(
                 modifier = Modifier.heightIn(max = 520.dp),
-                contentPadding = PaddingValues(bottom = 18.dp)
+                contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 items(songs.size, key = { "sh_${songs[it].id}" }) { idx ->
                     val s = songs[idx]
                     val isActive = s.id == currentSongId
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(if (isActive) AccentMint.copy(alpha = 0.12f) else Color.Transparent)
-                            .bounceClick { onSongClick(idx) }.padding(horizontal = 10.dp, vertical = 9.dp),
+                            .background(if (isActive) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                            .bounceClick { onSongClick(idx) }.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        AlbumArtBox(uri = s.albumArtUri, size = 46.dp, radius = 10.dp)
+                        AlbumArtBox(uri = s.albumArtUri, size = 48.dp, radius = 11.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s.title, color = if (isActive) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(s.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
-                        Box(modifier = Modifier.size(30.dp).bounceClick { onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
-                            MoreDotsIcon(tint = TextMuted, size = 13.dp)
+                        Box(modifier = Modifier.size(32.dp).bounceClick { onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
+                            MoreDotsIcon(tint = TextMuted, size = 14.dp)
                         }
                     }
                 }
@@ -2860,18 +2897,18 @@ private fun SearchScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-        Text("Search", color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+        Text("Search", color = TextPrimary, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            placeholder = { Text("Type song, artist, or album...", color = TextMuted) },
+            placeholder = { Text("Type song, artist, or album...", color = TextMuted, fontSize = 15.sp) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     Box(
-                        modifier = Modifier.size(32.dp).clip(CircleShape).bounceClick { onQueryChange("") },
+                        modifier = Modifier.size(34.dp).clip(CircleShape).bounceClick { onQueryChange("") },
                         contentAlignment = Alignment.Center
-                    ) { Text("✕", color = TextMuted, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                    ) { CloseIcon(tint = TextMuted, size = 14.dp) }
                 }
             },
             shape = RoundedCornerShape(16.dp),
@@ -2886,74 +2923,74 @@ private fun SearchScreen(
 
         if (trimmed.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
-                Text("Start typing to search songs, albums & artists", color = TextMuted, fontSize = 14.sp)
+                Text("Start typing to search songs, albums & artists", color = TextMuted, fontSize = 15.sp)
             }
         } else if (matchedSongs.isEmpty() && matchedAlbums.isEmpty() && matchedArtists.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
-                Text("No results for \"$trimmed\"", color = TextMuted, fontSize = 14.sp)
+                Text("No results for \"$trimmed\"", color = TextMuted, fontSize = 15.sp)
             }
         } else {
             val visibleSongs = if (showAllSongs) matchedSongs else matchedSongs.take(8)
-            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (matchedArtists.isNotEmpty()) item(key = "sa") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Artists", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Artists", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(matchedArtists, key = { "sa_${it.name}" }) { art ->
-                                Column(modifier = Modifier.width(86.dp).bounceClick { onArtistClick(art) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                    AlbumArtBox(uri = art.artUri, size = 76.dp, radius = 38.dp)
+                                Column(modifier = Modifier.width(88.dp).bounceClick { onArtistClick(art) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                                    AlbumArtBox(uri = art.artUri, size = 78.dp, radius = 39.dp)
                                     Spacer(Modifier.height(6.dp))
-                                    Text(art.name, color = TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(art.name, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
                 }
                 if (matchedAlbums.isNotEmpty()) item(key = "sal") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Albums", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Albums", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(matchedAlbums, key = { "sal_${it.name}_${it.artist}" }) { alb ->
-                                Column(modifier = Modifier.width(104.dp).bounceClick { onAlbumClick(alb) }) {
-                                    AlbumArtBox(uri = alb.artUri, size = 104.dp, radius = 12.dp)
+                                Column(modifier = Modifier.width(108.dp).bounceClick { onAlbumClick(alb) }) {
+                                    AlbumArtBox(uri = alb.artUri, size = 108.dp, radius = 12.dp)
                                     Spacer(Modifier.height(6.dp))
-                                    Text(alb.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(alb.artist, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(alb.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(alb.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
                     }
                 }
                 if (matchedSongs.isNotEmpty()) {
-                    item(key = "ss_hdr") { Text("Songs (${matchedSongs.size})", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp)) }
+                    item(key = "ss_hdr") { Text("Songs (${matchedSongs.size})", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp)) }
                     items(visibleSongs.size, key = { "ss_${visibleSongs[it].id}" }) { idx ->
                         val song = visibleSongs[idx]
                         val active = song.id == currentSongId
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                                .background(if (active) AccentMint.copy(alpha = 0.12f) else Color.Transparent)
-                                .bounceClick { onSongClick(matchedSongs, idx) }.padding(horizontal = 10.dp, vertical = 9.dp),
+                                .background(if (active) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
+                                .bounceClick { onSongClick(matchedSongs, idx) }.padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
+                            AlbumArtBox(uri = song.albumArtUri, size = 48.dp, radius = 11.dp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(song.title, color = if (active) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(song.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable { onArtistNameClick(song.artist) })
                             }
                             Text(formatTime(song.durationMs), color = TextMuted, fontSize = 12.sp)
-                            Box(modifier = Modifier.size(30.dp).bounceClick { onSongMoreClick(song) }, contentAlignment = Alignment.Center) {
-                                MoreDotsIcon(tint = TextMuted, size = 13.dp)
+                            Box(modifier = Modifier.size(32.dp).bounceClick { onSongMoreClick(song) }, contentAlignment = Alignment.Center) {
+                                MoreDotsIcon(tint = TextMuted, size = 14.dp)
                             }
                         }
                     }
                     if (!showAllSongs && matchedSongs.size > 8) {
                         item(key = "ss_more") {
                             Box(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(42.dp).clip(RoundedCornerShape(14.dp))
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(44.dp).clip(RoundedCornerShape(14.dp))
                                     .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
                                     .bounceClick { showAllSongs = true },
                                 contentAlignment = Alignment.Center
-                            ) { Text("Show more (${matchedSongs.size - 8})", color = AccentMint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                            ) { Text("Show more (${matchedSongs.size - 8})", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                 }
@@ -2986,35 +3023,37 @@ private fun MiniPlayerBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(RoundedCornerShape(32.dp))
+            .height(62.dp)
+            .clip(RoundedCornerShape(31.dp))
             .background(GlassFill)
-            .border(1.dp, GlassBorder, RoundedCornerShape(32.dp))
+            .border(1.dp, GlassBorder, RoundedCornerShape(31.dp))
             .bounceClick(onClick)
-            .padding(horizontal = 10.dp),
+            .padding(start = 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(modifier = Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 2.5.dp.toPx()
-                drawArc(TextMuted.copy(alpha = 0.25f), 0f, 360f, false, style = Stroke(width = stroke))
+                val stroke = 2.dp.toPx()
+                drawArc(TextMuted.copy(alpha = 0.28f), 0f, 360f, false, style = Stroke(width = stroke))
                 drawArc(AccentMint, -90f, progress.coerceIn(0f, 1f) * 360f, false, style = Stroke(width = stroke, cap = StrokeCap.Round))
             }
-            Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(SurfaceElevated), contentAlignment = Alignment.Center) {
                 if (song.albumArtUri != null) AsyncImage(model = song.albumArtUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else PlaylistFillIcon(tint = TextMuted.copy(alpha = 0.5f), size = 16.dp)
+                else PlaylistFillIcon(tint = TextMuted.copy(alpha = 0.5f), size = 15.dp)
             }
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(song.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.basicMarquee())
-            Text(song.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(song.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.basicMarquee())
+            Text(song.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceElevated.copy(alpha = 0.85f)).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
-            if (isPlaying) PauseFillIcon(TextPrimary, 16.dp) else PlayFillIcon(TextPrimary, 15.dp)
-        }
-        Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceElevated.copy(alpha = 0.85f)).bounceClick(onNext), contentAlignment = Alignment.Center) {
-            NextFillIcon(TextPrimary, 16.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
+                if (isPlaying) PauseFillIcon(TextPrimary, 15.dp) else PlayFillIcon(TextPrimary, 14.dp)
+            }
+            Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onNext), contentAlignment = Alignment.Center) {
+                NextFillIcon(TextPrimary, 15.dp)
+            }
         }
     }
 }
@@ -3024,18 +3063,18 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(62.dp)
-            .clip(RoundedCornerShape(31.dp))
+            .height(58.dp)
+            .clip(RoundedCornerShape(29.dp))
             .background(GlassFill)
-            .border(1.dp, GlassBorder, RoundedCornerShape(31.dp))
-            .padding(horizontal = 10.dp),
+            .border(1.dp, GlassBorder, RoundedCornerShape(29.dp))
+            .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NavIconItem(activeTab == AppTab.HOME, { onSelect(AppTab.HOME) }) { HomeFillIcon(it, 22.dp) }
-        NavIconItem(activeTab == AppTab.LIBRARY, { onSelect(AppTab.LIBRARY) }) { LibraryFillIcon(it, 22.dp) }
-        NavIconItem(activeTab == AppTab.PLAYLISTS, { onSelect(AppTab.PLAYLISTS) }) { PlaylistFillIcon(it, 22.dp) }
-        NavIconItem(activeTab == AppTab.SEARCH, { onSelect(AppTab.SEARCH) }) { SearchFillIcon(it, 22.dp) }
+        NavIconItem(activeTab == AppTab.HOME, { onSelect(AppTab.HOME) }) { HomeFillIcon(it, 21.dp) }
+        NavIconItem(activeTab == AppTab.LIBRARY, { onSelect(AppTab.LIBRARY) }) { LibraryFillIcon(it, 21.dp) }
+        NavIconItem(activeTab == AppTab.PLAYLISTS, { onSelect(AppTab.PLAYLISTS) }) { PlaylistFillIcon(it, 21.dp) }
+        NavIconItem(activeTab == AppTab.SEARCH, { onSelect(AppTab.SEARCH) }) { SearchFillIcon(it, 21.dp) }
     }
 }
 
@@ -3051,7 +3090,7 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, icon: @Composable 
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
         icon(if (active) AccentMint else TextMuted)
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(4.dp))
         Box(modifier = Modifier.size(4.dp).scale(dotScale).clip(CircleShape).background(AccentMint))
     }
 }
@@ -3106,6 +3145,13 @@ private fun NowPlayingFullScreen(
     var npDragY by remember { mutableFloatStateOf(0f) }
     var upNextDragY by remember { mutableFloatStateOf(0f) }
 
+    // Continuous drag-to-reorder state for Up Next queue
+    val qRowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
+    var draggingQueueIdx by remember { mutableStateOf<Int?>(null) }
+    var queueDragOffsetY by remember { mutableFloatStateOf(0f) }
+    val currentQueueState = rememberUpdatedState(queue)
+    val onMoveQueueState = rememberUpdatedState(onMoveQueueItem)
+
     val synced = remember(lyrics) { lyrics.any { it.timeMs > 0L } }
     val activeLyricIndex = remember(positionMs, lyrics) {
         if (!synced) 0 else lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
@@ -3135,18 +3181,18 @@ private fun NowPlayingFullScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
                         ChevronDownIcon(TextPrimary, 18.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(sourceName, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(sourceName, color = TextMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         if (sleepTimerActive) {
                             Box(modifier = Modifier.noRippleClickable(onOpenSleepTimer)) {
-                                SleepTimerIcon(TextPrimary, 14.dp)
+                                SleepTimerIcon(TextPrimary, 15.dp)
                             }
                         }
-                        }
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
+                    }
+                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(TextPrimary, 16.dp)
                     }
                 }
@@ -3171,7 +3217,6 @@ private fun NowPlayingFullScreen(
                             if (lyrics.isEmpty()) {
                                 Text("No lyrics found for this song.", color = TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                             } else if (!synced) {
-                                // Fallback lirik non-sinkronisasi dalam LazyColumn scrollable
                                 LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(horizontal = 22.dp, vertical = 20.dp),
@@ -3240,20 +3285,20 @@ private fun NowPlayingFullScreen(
 
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(song.title, color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee())
-                        Spacer(Modifier.height(3.dp))
+                        Text(song.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.basicMarquee())
+                        Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(song.artist, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onArtistClick))
                             Text(" • ", color = TextMuted, fontSize = 14.sp)
                             Text(song.album, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onAlbumClick))
                         }
                     }
-                    Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
-                        HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 17.dp)
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                        HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
-                        PlusIcon(TextPrimary, 16.dp)
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
+                        PlusIcon(TextPrimary, 17.dp)
                     }
                 }
             }
@@ -3308,8 +3353,22 @@ private fun NowPlayingFullScreen(
             }
         }
 
-        // Glass Up Next Panel
-        androidx.compose.animation.AnimatedVisibility(
+        // Glass Up Next Panel with dimmed scrim above
+        AnimatedVisibility(
+            visible = showUpNext,
+            enter = FadeInTween,
+            exit = FadeOutTween,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(SheetScrim)
+                    .noRippleClickable { showUpNext = false }
+            )
+        }
+
+        AnimatedVisibility(
             visible = showUpNext,
             enter = slideInVertically(MotionTween) { it } + FadeInTween,
             exit = slideOutVertically(MotionTween) { it } + FadeOutTween,
@@ -3320,9 +3379,9 @@ private fun NowPlayingFullScreen(
                     .fillMaxWidth()
                     .fillMaxHeight(0.76f)
                     .offset { IntOffset(0, upNextDragY.roundToInt()) }
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .clip(SheetShape)
                     .background(SheetGlassBg)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .border(1.dp, GlassBorder, SheetShape)
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
@@ -3340,28 +3399,43 @@ private fun NowPlayingFullScreen(
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
                             Text("Up next", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("${queue.size} songs • Drag handle to reorder", color = TextMuted, fontSize = 12.sp)
+                            Text("${queue.size} songs • Drag handle to reorder", color = TextMuted, fontSize = 13.sp)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Clear", color = AccentMint, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.noRippleClickable { onClearQueue(); showUpNext = false })
-                            Text("Close", color = TextMuted, fontSize = 13.sp, modifier = Modifier.noRippleClickable { showUpNext = false })
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Text("Clear", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.noRippleClickable { onClearQueue(); showUpNext = false })
+                            Text("Close", color = TextMuted, fontSize = 14.sp, modifier = Modifier.noRippleClickable { showUpNext = false })
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                 }
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(queue.size, key = { "q_${it}_${queue[it].id}" }) { idx ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 18.dp)
+                ) {
+                    items(queue.size, key = { "q_${queue[it].id}" }) { idx ->
                         val qSong = queue[idx]
                         val current = qSong.id == song.id
+                        val isDragging = draggingQueueIdx == idx
                         var hDrag by remember { mutableFloatStateOf(0f) }
-                        var vDrag by remember { mutableFloatStateOf(0f) }
 
                         Row(
                             modifier = Modifier
+                                .zIndex(if (isDragging) 1f else 0f)
                                 .fillMaxWidth()
-                                .offset { IntOffset(hDrag.roundToInt(), 0) }
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (current) AccentMint.copy(alpha = 0.14f) else Color.Transparent)
+                                .offset { IntOffset(hDrag.roundToInt(), if (isDragging) queueDragOffsetY.roundToInt() else 0) }
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    when {
+                                        isDragging -> SurfaceElevated
+                                        current -> TextPrimary.copy(alpha = 0.08f)
+                                        else -> Color.Transparent
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isDragging) TextPrimary.copy(alpha = 0.35f) else Color.Transparent,
+                                    RoundedCornerShape(14.dp)
+                                )
                                 .pointerInput(qSong.id) {
                                     detectHorizontalDragGestures(
                                         onDragEnd = {
@@ -3374,37 +3448,54 @@ private fun NowPlayingFullScreen(
                                     )
                                 }
                                 .bounceClick { onQueueSongClick(idx) }
-                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            AlbumArtBox(uri = qSong.albumArtUri, size = 44.dp, radius = 10.dp)
-                            Column(modifier = Modifier.weight(1f)) {
+                            AlbumArtBox(uri = qSong.albumArtUri, size = 46.dp, radius = 10.dp)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(qSong.title, color = if (current) AccentMint else TextPrimary, fontSize = 15.sp, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${qSong.artist} • ${qSong.album}", color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${qSong.artist} • ${qSong.album}", color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
-                                    .pointerInput(idx, queue.size) {
+                                    .size(38.dp)
+                                    .pointerInput(qSong.id) {
                                         detectVerticalDragGestures(
-                                            onDragEnd = { vDrag = 0f },
-                                            onDragCancel = { vDrag = 0f },
+                                            onDragStart = {
+                                                val liveIdx = currentQueueState.value.indexOfFirst { it.id == qSong.id }
+                                                if (liveIdx >= 0) {
+                                                    draggingQueueIdx = liveIdx
+                                                    queueDragOffsetY = 0f
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                draggingQueueIdx = null
+                                                queueDragOffsetY = 0f
+                                            },
+                                            onDragCancel = {
+                                                draggingQueueIdx = null
+                                                queueDragOffsetY = 0f
+                                            },
                                             onVerticalDrag = { change, delta ->
                                                 change.consume()
-                                                vDrag += delta
-                                                if (vDrag > 52f && idx < queue.lastIndex) {
-                                                    onMoveQueueItem(idx, idx + 1)
-                                                    vDrag = 0f
-                                                } else if (vDrag < -52f && idx > 0) {
-                                                    onMoveQueueItem(idx, idx - 1)
-                                                    vDrag = 0f
+                                                val liveIdx = draggingQueueIdx ?: return@detectVerticalDragGestures
+                                                queueDragOffsetY += delta
+                                                val liveQueue = currentQueueState.value
+                                                if (queueDragOffsetY > qRowHeightPx * 0.65f && liveIdx < liveQueue.lastIndex) {
+                                                    onMoveQueueState.value(liveIdx, liveIdx + 1)
+                                                    draggingQueueIdx = liveIdx + 1
+                                                    queueDragOffsetY -= qRowHeightPx
+                                                } else if (queueDragOffsetY < -qRowHeightPx * 0.65f && liveIdx > 0) {
+                                                    onMoveQueueState.value(liveIdx, liveIdx - 1)
+                                                    draggingQueueIdx = liveIdx - 1
+                                                    queueDragOffsetY += qRowHeightPx
                                                 }
                                             }
                                         )
                                     },
                                 contentAlignment = Alignment.Center
-                            ) { DragHandleIcon(tint = TextMuted, size = 16.dp) }
+                            ) { DragHandleIcon(tint = if (isDragging) TextPrimary else TextMuted, size = 16.dp) }
                         }
                     }
                 }
@@ -3419,15 +3510,38 @@ private fun ConceptMenuRow(
     color: Color,
     weight: FontWeight = FontWeight.Normal,
     icon: (@Composable () -> Unit)? = null,
+    iconBorderColor: Color? = null,
     onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).bounceClick(onClick).padding(horizontal = 8.dp, vertical = 11.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .bounceClick(onClick)
+            .padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        icon?.invoke()
-        Text(label, color = color, fontSize = 14.sp, fontWeight = weight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(GlassFill)
+                    .border(1.dp, iconBorderColor ?: GlassBorder, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                icon()
+            }
+        }
+        Text(
+            label,
+            color = color,
+            fontSize = 15.sp,
+            fontWeight = weight,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -3453,45 +3567,49 @@ private fun SongActionSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
-        tonalElevation = 0.dp,
+        scrimColor = SheetScrim,
+        shape = SheetShape,
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                AlbumArtBox(uri = song.albumArtUri, size = 54.dp, radius = 12.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(song.title, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AlbumArtBox(uri = song.albumArtUri, size = 56.dp, radius = 14.dp)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(song.title, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${song.artist} · ${song.album}", color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                QuickCircleAction("Play next", { PlayFillIcon(AccentMint, 18.dp) }) { onDismiss(); onPlayNext() }
+                QuickCircleAction("Play next", { PlayOutlineIcon(TextPrimary, 18.dp) }) { onDismiss(); onPlayNext() }
                 QuickCircleAction("Add to queue", { QueueMinimalIcon(TextPrimary, 18.dp) }) { onDismiss(); onAddToQueue() }
                 QuickCircleAction("Playlist", { PlusIcon(TextPrimary, 18.dp) }) { onDismiss(); onAddToPlaylist() }
-                QuickCircleAction(if (isFavorite) "Favorited" else "Favorite", { HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp) }) { onDismiss(); onToggleFavorite() }
+                QuickCircleAction(if (isFavorite) "Liked" else "Like", { HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp) }) { onDismiss(); onToggleFavorite() }
             }
 
+            HorizontalDivider(color = GlassBorder, thickness = 0.8.dp)
+
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                ConceptMenuRow("Go to album", TextPrimary, icon = { DiscIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToAlbum() }
-                ConceptMenuRow("Go to artist", TextPrimary, icon = { UserIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToArtist() }
-                ConceptMenuRow("Track info", TextPrimary, icon = { InfoIcon(AccentMint, 18.dp) }) { onDismiss(); onTrackInfo() }
-                ConceptMenuRow("Sleep timer", TextPrimary, icon = { SleepTimerIcon(TextPrimary, 18.dp) }) { onDismiss(); onSleepTimer() }
-                ConceptMenuRow("Equalizer & Settings", TextPrimary, icon = { SettingsFillIcon(TextMuted, 17.dp) }) { onDismiss(); onSettings() }
-                ConceptMenuRow("Share file", TextPrimary, icon = { ShareIcon(TextPrimary, 18.dp) }) { onDismiss(); onShare() }
-                ConceptMenuRow("Delete from device", Color(0xFFFF6B6B), FontWeight.Medium, { TrashIcon(Color(0xFFFF6B6B), 18.dp) }) { onDismiss(); onDelete() }
+                ConceptMenuRow("Go to album", TextPrimary, icon = { DiscIcon(TextPrimary, 17.dp) }) { onDismiss(); onGoToAlbum() }
+                ConceptMenuRow("Go to artist", TextPrimary, icon = { UserIcon(TextPrimary, 17.dp) }) { onDismiss(); onGoToArtist() }
+                ConceptMenuRow("Track info", TextPrimary, icon = { InfoIcon(TextPrimary, 17.dp) }) { onDismiss(); onTrackInfo() }
+                ConceptMenuRow("Sleep timer", TextPrimary, icon = { SleepTimerIcon(TextPrimary, 17.dp) }) { onDismiss(); onSleepTimer() }
+                ConceptMenuRow("Equalizer & Settings", TextPrimary, icon = { SettingsOutlineIcon(TextPrimary, 17.dp) }) { onDismiss(); onSettings() }
+                ConceptMenuRow("Share file", TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }) { onDismiss(); onShare() }
+                ConceptMenuRow("Delete from device", DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) { onDismiss(); onDelete() }
             }
-            Spacer(Modifier.height(6.dp))
         }
     }
 }
@@ -3499,15 +3617,15 @@ private fun SongActionSheet(
 @Composable
 private fun QuickCircleAction(label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
     Column(
-        modifier = Modifier.width(74.dp).bounceClick(onClick),
+        modifier = Modifier.width(78.dp).bounceClick(onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(
-            modifier = Modifier.size(52.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape),
+            modifier = Modifier.size(54.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) { icon() }
-        Text(label, color = TextMuted, fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+        Text(label, color = TextMuted, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -3525,9 +3643,11 @@ private fun SleepTimerSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
-        tonalElevation = 0.dp,
+        scrimColor = SheetScrim,
+        shape = SheetShape,
+        tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Sleep timer", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             listOf(15, 30, 45, 60).forEach { mins ->
                 SortOptionRow("$mins minutes", false) { onSelectMinutes(mins) }
@@ -3535,11 +3655,10 @@ private fun SleepTimerSheet(
             SortOptionRow("End of this track", atEndOfTrack) { onSelectEndOfTrack() }
             if (activeEndMs != null || atEndOfTrack) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick(onCancelTimer),
+                    modifier = Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick(onCancelTimer),
                     contentAlignment = Alignment.Center
-                ) { Text("Turn off timer", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold) }
+                ) { Text("Turn off timer", color = DangerRed, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -3576,14 +3695,17 @@ private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
-        tonalElevation = 0.dp,
+        scrimColor = SheetScrim,
+        shape = SheetShape,
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Track info", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -3604,7 +3726,6 @@ private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
                     InfoRow("File path", song.filePath ?: "Unavailable")
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -3621,16 +3742,17 @@ private fun DeleteConfirmSheet(songs: List<Song>, onDismiss: () -> Unit, onConfi
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
-        tonalElevation = 0.dp,
+        scrimColor = SheetScrim,
+        shape = SheetShape,
+        tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Delete permanently?", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(message, color = TextMuted, fontSize = 14.sp)
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 22.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Delete permanently?", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(message, color = TextMuted, fontSize = 15.sp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick(onDismiss), contentAlignment = Alignment.Center) { Text("Cancel", color = TextMuted) }
-                Box(modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFF6B6B)).bounceClick(onConfirm), contentAlignment = Alignment.Center) { Text("Delete", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick(onDismiss), contentAlignment = Alignment.Center) { Text("Cancel", color = TextMuted, fontSize = 15.sp) }
+                Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(DangerRed).bounceClick(onConfirm), contentAlignment = Alignment.Center) { Text("Delete", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
@@ -3649,14 +3771,16 @@ private fun AddToPlaylistSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
-        tonalElevation = 0.dp,
+        scrimColor = SheetScrim,
+        shape = SheetShape,
+        tonalElevation = 0.dp
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (count == 1) "Add to playlist" else "Add $count songs to playlist", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(if (count == 1) "Add to playlist" else "Add $count songs to playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = newPlName, onValueChange = { newPlName = it }, singleLine = true,
-                    placeholder = { Text("Create new playlist", color = TextMuted, fontSize = 13.sp) },
+                    placeholder = { Text("Create new playlist", color = TextMuted, fontSize = 14.sp) },
                     shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = SurfaceElevated, unfocusedContainerColor = SurfaceElevated,
@@ -3667,27 +3791,26 @@ private fun AddToPlaylistSheet(
                 Box(
                     modifier = Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).background(AccentMint)
                         .bounceClick { if (newPlName.isNotBlank()) { onCreateAndAdd(newPlName); newPlName = "" } }
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center
-                ) { Text("Add", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
+                ) { Text("Add", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp) }
             }
             if (playlists.isNotEmpty()) {
-                LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
                     items(playlists, key = { it.id }) { pl ->
-                        ConceptMenuRow(pl.name, TextPrimary, FontWeight.Medium, { PlaylistFillIcon(TextMuted, 16.dp) }) { onAddToExisting(pl.id) }
+                        ConceptMenuRow(pl.name, TextPrimary, FontWeight.Medium, { PlaylistFillIcon(TextPrimary, 16.dp) }) { onAddToExisting(pl.id) }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }
 
 @Composable
 private fun InfoRow(label: String, value: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, color = TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-        Text(value, color = TextPrimary, fontSize = 13.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(value, color = TextPrimary, fontSize = 14.sp)
     }
 }
 
@@ -3719,10 +3842,12 @@ private fun SettingsEqualizerSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
-        tonalElevation = 0.dp,
+        scrimColor = SheetScrim,
+        shape = SheetShape,
+        tonalElevation = 0.dp
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("Settings", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -3733,31 +3858,20 @@ private fun SettingsEqualizerSheet(
                         listOf(ThemeMode.DARK to "Dark", ThemeMode.AMOLED to "AMOLED", ThemeMode.LIGHT to "Light").forEach { (mode, label) ->
                             val selected = themeMode == mode
                             Box(
-                                modifier = Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) AccentMint else SurfaceElevated)
+                                modifier = Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) TextPrimary.copy(alpha = 0.08f) else SurfaceElevated)
+                                    .border(1.dp, if (selected) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(12.dp))
                                     .bounceClick { onThemeModeChange(mode) },
                                 contentAlignment = Alignment.Center
-                            ) { Text(label, color = if (selected) OnAccent else TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                            ) { Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column {
-                            Text("Dynamic color", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("Follow playing song cover", color = TextMuted, fontSize = 11.sp)
+                            Text("Dynamic color", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("Follow playing song cover", color = TextMuted, fontSize = 12.sp)
                         }
                         Switch(checked = useDynamicColor, onCheckedChange = onDynamicColorChange, colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint))
-                    }
-                    if (!useDynamicColor) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            AccentPreset.values().forEach { preset ->
-                                val selected = accentPreset == preset
-                                Box(
-                                    modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(preset.colorHex))
-                                        .border(if (selected) 2.5.dp else 0.dp, if (selected) TextPrimary else Color.Transparent, CircleShape)
-                                        .bounceClick { onAccentPresetChange(preset) }
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -3766,7 +3880,7 @@ private fun SettingsEqualizerSheet(
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Hide short audio", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Skip clips shorter than 30 seconds", color = TextMuted, fontSize = 12.sp)
+                        Text("Skip clips shorter than 30 seconds", color = TextMuted, fontSize = 13.sp)
                     }
                     Switch(checked = hideShortAudio, onCheckedChange = onHideShortChange, colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint))
                 }
@@ -3776,7 +3890,7 @@ private fun SettingsEqualizerSheet(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Crossfade (Blend)", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (crossfadeSec == 0) "Off" else "${crossfadeSec}s", color = AccentMint, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (crossfadeSec == 0) "Off" else "${crossfadeSec}s", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Slider(
                         value = crossfadeSec.toFloat(), valueRange = 0f..12f, steps = 11,
@@ -3797,7 +3911,7 @@ private fun SettingsEqualizerSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Equalizer", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Text(if (eqEnabled) "Active" else "Bypassed (original audio)", color = TextMuted, fontSize = 12.sp)
+                            Text(if (eqEnabled) "Active" else "Bypassed (original audio)", color = TextMuted, fontSize = 13.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(if (eqExpanded) "▲" else "▼", color = TextMuted, fontSize = 12.sp)
@@ -3812,8 +3926,8 @@ private fun SettingsEqualizerSheet(
                                         items(presets.size, key = { "pre_$it" }) { idx ->
                                             Box(
                                                 modifier = Modifier.clip(RoundedCornerShape(50)).background(SurfaceElevated)
-                                                    .bounceClick { EqualizerController.usePreset(idx.toShort()); refreshTick++ }.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) { Text(presets[idx], color = TextPrimary, fontSize = 12.sp) }
+                                                    .bounceClick { EqualizerController.usePreset(idx.toShort()); refreshTick++ }.padding(horizontal = 14.dp, vertical = 7.dp)
+                                            ) { Text(presets[idx], color = TextPrimary, fontSize = 13.sp) }
                                         }
                                     }
                                 }
@@ -3824,8 +3938,8 @@ private fun SettingsEqualizerSheet(
                                         var level by remember { mutableFloatStateOf(EqualizerController.getBandLevel(band).toFloat()) }
                                         Column {
                                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text(if (freq >= 1000) "${freq / 1000} kHz" else "$freq Hz", color = TextMuted, fontSize = 12.sp)
-                                                Text("${(level / 100).toInt()} dB", color = AccentMint, fontSize = 12.sp)
+                                                Text(if (freq >= 1000) "${freq / 1000} kHz" else "$freq Hz", color = TextMuted, fontSize = 13.sp)
+                                                Text("${(level / 100).toInt()} dB", color = TextPrimary, fontSize = 13.sp)
                                             }
                                             Slider(
                                                 value = level, valueRange = range.first.toFloat()..range.second.toFloat(), enabled = eqEnabled,
@@ -3836,7 +3950,7 @@ private fun SettingsEqualizerSheet(
                                     }
                                 }
                             } else {
-                                Text("Play any song once to initialize the device equalizer.", color = TextMuted, fontSize = 12.sp)
+                                Text("Play any song once to initialize the device equalizer.", color = TextMuted, fontSize = 13.sp)
                             }
                         }
                     }
@@ -3848,8 +3962,7 @@ private fun SettingsEqualizerSheet(
                     .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
                     .bounceClick { onRescan(); onDismiss() },
                 contentAlignment = Alignment.Center
-            ) { Text("Rescan local library", color = TextPrimary, fontWeight = FontWeight.Medium) }
-            Spacer(Modifier.height(16.dp))
+            ) { Text("Rescan local library", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
         }
     }
 }
@@ -3865,257 +3978,339 @@ private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
     }
 }
 
-/* Consistent Minimalist Canvas Icons */
+/* ========================================================================
+ * Consistent Minimalist Canvas Icons (uniform stroke weight & style)
+ * ======================================================================== */
+
 @Composable private fun HomeFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
         val path = Path().apply {
-            moveTo(w * 0.5f, h * 0.08f); lineTo(w * 0.94f, h * 0.44f); lineTo(w * 0.94f, h * 0.92f)
-            lineTo(w * 0.62f, h * 0.92f); lineTo(w * 0.62f, h * 0.62f); lineTo(w * 0.38f, h * 0.62f)
-            lineTo(w * 0.38f, h * 0.92f); lineTo(w * 0.06f, h * 0.92f); lineTo(w * 0.06f, h * 0.44f); close()
-        }; drawPath(path, tint)
+            moveTo(w * 0.5f, h * 0.12f)
+            lineTo(w * 0.88f, h * 0.44f)
+            lineTo(w * 0.88f, h * 0.86f)
+            lineTo(w * 0.62f, h * 0.86f)
+            lineTo(w * 0.62f, h * 0.58f)
+            lineTo(w * 0.38f, h * 0.58f)
+            lineTo(w * 0.38f, h * 0.86f)
+            lineTo(w * 0.12f, h * 0.86f)
+            lineTo(w * 0.12f, h * 0.44f)
+            close()
+        }
+        drawPath(path, tint, style = Stroke(w * 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
+
 @Composable private fun LibraryFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height
-        drawRoundRect(tint, Offset(w * 0.1f, h * 0.14f), Size(w * 0.2f, h * 0.72f), CornerRadius(w * 0.06f))
-        drawRoundRect(tint, Offset(w * 0.38f, h * 0.14f), Size(w * 0.2f, h * 0.72f), CornerRadius(w * 0.06f))
-        drawRoundRect(tint, Offset(w * 0.66f, h * 0.22f), Size(w * 0.22f, h * 0.64f), CornerRadius(w * 0.06f))
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.11f
+        drawLine(tint, Offset(w * 0.22f, h * 0.20f), Offset(w * 0.22f, h * 0.80f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.50f, h * 0.20f), Offset(w * 0.50f, h * 0.80f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.78f, h * 0.28f), Offset(w * 0.78f, h * 0.80f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun PlaylistFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height
-        drawRoundRect(tint, Offset(w * 0.14f, h * 0.1f), Size(w * 0.72f, h * 0.12f), CornerRadius(w * 0.06f))
-        drawRoundRect(tint, Offset(w * 0.08f, h * 0.28f), Size(w * 0.84f, h * 0.62f), CornerRadius(w * 0.14f))
-        drawCircle(BgMatte, w * 0.1f, Offset(w * 0.42f, h * 0.68f))
-        drawRect(BgMatte, Offset(w * 0.48f, h * 0.42f), Size(w * 0.07f, h * 0.26f))
-        drawRect(BgMatte, Offset(w * 0.48f, h * 0.42f), Size(w * 0.18f, h * 0.08f))
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        drawLine(tint, Offset(w * 0.14f, h * 0.26f), Offset(w * 0.82f, h * 0.26f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.50f), Offset(w * 0.58f, h * 0.50f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.74f), Offset(w * 0.44f, h * 0.74f), sw, StrokeCap.Round)
+        drawCircle(tint, w * 0.10f, Offset(w * 0.66f, h * 0.74f), style = Stroke(sw))
+        drawLine(tint, Offset(w * 0.76f, h * 0.74f), Offset(w * 0.76f, h * 0.44f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.76f, h * 0.44f), Offset(w * 0.88f, h * 0.49f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun SearchFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        drawCircle(tint, w * 0.34f, Offset(w * 0.42f, w * 0.42f))
-        drawCircle(BgMatte, w * 0.18f, Offset(w * 0.42f, w * 0.42f))
-        drawLine(tint, Offset(w * 0.66f, w * 0.66f), Offset(w * 0.9f, w * 0.9f), w * 0.14f, StrokeCap.Round)
+        val w = this.size.width; val sw = w * 0.095f
+        drawCircle(tint, w * 0.30f, Offset(w * 0.44f, w * 0.44f), style = Stroke(sw))
+        drawLine(tint, Offset(w * 0.66f, w * 0.66f), Offset(w * 0.88f, w * 0.88f), sw, StrokeCap.Round)
     }
 }
-@Composable private fun FolderIcon(tint: Color, size: Dp) {
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height
-        drawRoundRect(tint, Offset(w * 0.08f, h * 0.2f), Size(w * 0.36f, h * 0.18f), CornerRadius(w * 0.06f))
-        drawRoundRect(tint, Offset(w * 0.08f, h * 0.3f), Size(w * 0.84f, h * 0.54f), CornerRadius(w * 0.1f))
-    }
-}
+
 @Composable private fun PlayFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        drawPath(Path().apply { moveTo(w * 0.2f, h * 0.1f); lineTo(w * 0.9f, h * 0.5f); lineTo(w * 0.2f, h * 0.9f); close() }, tint)
+        val path = Path().apply {
+            moveTo(w * 0.24f, h * 0.14f)
+            lineTo(w * 0.86f, h * 0.5f)
+            lineTo(w * 0.24f, h * 0.86f)
+            close()
+        }
+        drawPath(path, tint)
     }
 }
+
+@Composable private fun PlayOutlineIcon(tint: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height
+        val path = Path().apply {
+            moveTo(w * 0.26f, h * 0.18f)
+            lineTo(w * 0.84f, h * 0.5f)
+            lineTo(w * 0.26f, h * 0.82f)
+            close()
+        }
+        drawPath(path, tint, style = Stroke(w * 0.095f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
 @Composable private fun PauseFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        drawRoundRect(tint, Offset(w * 0.18f, h * 0.14f), Size(w * 0.24f, h * 0.72f), CornerRadius(w * 0.06f))
-        drawRoundRect(tint, Offset(w * 0.58f, h * 0.14f), Size(w * 0.24f, h * 0.72f), CornerRadius(w * 0.06f))
+        drawRoundRect(tint, Offset(w * 0.20f, h * 0.16f), Size(w * 0.22f, h * 0.68f), CornerRadius(w * 0.06f))
+        drawRoundRect(tint, Offset(w * 0.58f, h * 0.16f), Size(w * 0.22f, h * 0.68f), CornerRadius(w * 0.06f))
     }
 }
+
 @Composable private fun NextFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        drawPath(Path().apply { moveTo(w * 0.12f, h * 0.18f); lineTo(w * 0.52f, h * 0.5f); lineTo(w * 0.12f, h * 0.82f); close() }, tint)
-        drawPath(Path().apply { moveTo(w * 0.5f, h * 0.18f); lineTo(w * 0.9f, h * 0.5f); lineTo(w * 0.5f, h * 0.82f); close() }, tint)
+        drawPath(Path().apply { moveTo(w * 0.16f, h * 0.20f); lineTo(w * 0.68f, h * 0.5f); lineTo(w * 0.16f, h * 0.80f); close() }, tint)
+        drawLine(tint, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.78f, h * 0.78f), w * 0.11f, StrokeCap.Round)
     }
 }
+
 @Composable private fun PrevFillIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        drawPath(Path().apply { moveTo(w * 0.5f, h * 0.18f); lineTo(w * 0.1f, h * 0.5f); lineTo(w * 0.5f, h * 0.82f); close() }, tint)
-        drawPath(Path().apply { moveTo(w * 0.88f, h * 0.18f); lineTo(w * 0.48f, h * 0.5f); lineTo(w * 0.88f, h * 0.82f); close() }, tint)
+        drawPath(Path().apply { moveTo(w * 0.84f, h * 0.20f); lineTo(w * 0.32f, h * 0.5f); lineTo(w * 0.84f, h * 0.80f); close() }, tint)
+        drawLine(tint, Offset(w * 0.22f, h * 0.22f), Offset(w * 0.22f, h * 0.78f), w * 0.11f, StrokeCap.Round)
     }
 }
+
 @Composable private fun ShuffleIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.11f
-        drawLine(tint, Offset(w * 0.12f, h * 0.72f), Offset(w * 0.86f, h * 0.28f), sw, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.12f, h * 0.28f), Offset(w * 0.86f, h * 0.72f), sw, StrokeCap.Round)
-        drawCircle(tint, sw * 0.65f, Offset(w * 0.88f, h * 0.28f))
-        drawCircle(tint, sw * 0.65f, Offset(w * 0.88f, h * 0.72f))
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.1f
+        drawLine(tint, Offset(w * 0.14f, h * 0.72f), Offset(w * 0.84f, h * 0.28f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.14f, h * 0.28f), Offset(w * 0.84f, h * 0.72f), sw, StrokeCap.Round)
+        drawCircle(tint, sw * 0.6f, Offset(w * 0.86f, h * 0.28f))
+        drawCircle(tint, sw * 0.6f, Offset(w * 0.86f, h * 0.72f))
     }
 }
+
 @Composable private fun RepeatIcon(tint: Color, size: Dp, isRepeatOne: Boolean = false) {
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = this.size.width; val h = this.size.height
-            drawRoundRect(tint, Offset(w * 0.1f, h * 0.22f), Size(w * 0.8f, h * 0.56f), CornerRadius(w * 0.18f), style = Stroke(w * 0.11f))
+            drawRoundRect(tint, Offset(w * 0.12f, h * 0.24f), Size(w * 0.76f, h * 0.52f), CornerRadius(w * 0.18f), style = Stroke(w * 0.1f))
         }
         if (isRepeatOne) {
             Text("1", color = tint, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
-@Composable private fun SettingsFillIcon(tint: Color, size: Dp) {
+
+@Composable private fun SettingsOutlineIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.1f
-        drawLine(tint, Offset(w * 0.2f, h * 0.14f), Offset(w * 0.2f, h * 0.86f), sw, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.86f), sw, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.8f, h * 0.14f), Offset(w * 0.8f, h * 0.86f), sw, StrokeCap.Round)
-        drawCircle(tint, w * 0.13f, Offset(w * 0.2f, h * 0.34f))
-        drawCircle(tint, w * 0.13f, Offset(w * 0.5f, h * 0.66f))
-        drawCircle(tint, w * 0.13f, Offset(w * 0.8f, h * 0.42f))
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.09f
+        drawLine(tint, Offset(w * 0.22f, h * 0.16f), Offset(w * 0.22f, h * 0.84f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.50f, h * 0.16f), Offset(w * 0.50f, h * 0.84f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.78f, h * 0.16f), Offset(w * 0.78f, h * 0.84f), sw, StrokeCap.Round)
+        drawCircle(SheetGlassBg, w * 0.11f, Offset(w * 0.22f, h * 0.36f))
+        drawCircle(tint, w * 0.11f, Offset(w * 0.22f, h * 0.36f), style = Stroke(sw))
+        drawCircle(SheetGlassBg, w * 0.11f, Offset(w * 0.50f, h * 0.64f))
+        drawCircle(tint, w * 0.11f, Offset(w * 0.50f, h * 0.64f), style = Stroke(sw))
+        drawCircle(SheetGlassBg, w * 0.11f, Offset(w * 0.78f, h * 0.42f))
+        drawCircle(tint, w * 0.11f, Offset(w * 0.78f, h * 0.42f), style = Stroke(sw))
     }
 }
+
+/* Clean, minimalist Thumb Up matching the uniform stroke style of other icons */
 @Composable private fun HeartOutlineIcon(tint: Color, filled: Boolean, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
-
-        // Bagian pergelangan tangan (kiri)
-        val cuff = Path().apply {
-            moveTo(w * 0.14f, h * 0.46f)
-            lineTo(w * 0.27f, h * 0.46f)
-            lineTo(w * 0.27f, h * 0.85f)
-            lineTo(w * 0.14f, h * 0.85f)
-            close()
-        }
-
-        // Bagian telapak & jempol
+        val stroke = Stroke(width = w * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val thumb = Path().apply {
-            moveTo(w * 0.35f, h * 0.46f)
-            lineTo(w * 0.50f, h * 0.18f)
-            cubicTo(w * 0.53f, h * 0.12f, w * 0.62f, h * 0.14f, w * 0.62f, h * 0.23f)
-            lineTo(w * 0.59f, h * 0.42f)
-            lineTo(w * 0.80f, h * 0.42f)
-            cubicTo(w * 0.88f, h * 0.42f, w * 0.90f, h * 0.49f, w * 0.87f, h * 0.57f)
-            lineTo(w * 0.81f, h * 0.78f)
-            cubicTo(w * 0.79f, h * 0.83f, w * 0.75f, h * 0.85f, w * 0.69f, h * 0.85f)
-            lineTo(w * 0.35f, h * 0.85f)
+            moveTo(w * 0.30f, h * 0.46f)
+            lineTo(w * 0.47f, h * 0.17f)
+            cubicTo(w * 0.50f, h * 0.12f, w * 0.59f, h * 0.14f, w * 0.58f, h * 0.23f)
+            lineTo(w * 0.55f, h * 0.42f)
+            lineTo(w * 0.77f, h * 0.42f)
+            cubicTo(w * 0.85f, h * 0.42f, w * 0.87f, h * 0.49f, w * 0.84f, h * 0.57f)
+            lineTo(w * 0.79f, h * 0.76f)
+            cubicTo(w * 0.77f, h * 0.81f, w * 0.73f, h * 0.83f, w * 0.66f, h * 0.83f)
+            lineTo(w * 0.30f, h * 0.83f)
             close()
         }
-
+        val cuffLineX = w * 0.16f
         if (filled) {
-            drawPath(cuff, tint)
+            drawRoundRect(tint, Offset(cuffLineX - w * 0.045f, h * 0.46f), Size(w * 0.09f, h * 0.37f), CornerRadius(w * 0.04f))
             drawPath(thumb, tint)
         } else {
-            drawPath(cuff, tint, style = stroke)
+            drawLine(tint, Offset(cuffLineX, h * 0.46f), Offset(cuffLineX, h * 0.83f), w * 0.085f, StrokeCap.Round)
             drawPath(thumb, tint, style = stroke)
         }
     }
 }
+
 @Composable private fun PlusIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.12f
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.10f
         drawLine(tint, Offset(w * 0.5f, h * 0.18f), Offset(w * 0.5f, h * 0.82f), sw, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.18f, h * 0.5f), Offset(w * 0.82f, h * 0.5f), sw, StrokeCap.Round)
     }
 }
+
+@Composable private fun CloseIcon(tint: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.11f
+        drawLine(tint, Offset(w * 0.22f, h * 0.22f), Offset(w * 0.78f, h * 0.78f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.22f, h * 0.78f), sw, StrokeCap.Round)
+    }
+}
+
+@Composable private fun CheckIcon(tint: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height
+        val path = Path().apply {
+            moveTo(w * 0.18f, h * 0.54f)
+            lineTo(w * 0.40f, h * 0.76f)
+            lineTo(w * 0.84f, h * 0.26f)
+        }
+        drawPath(path, tint, style = Stroke(w * 0.16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable private fun SelectAllIcon(tint: Color, checked: Boolean, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        drawRoundRect(tint, Offset(w * 0.16f, h * 0.16f), Size(w * 0.68f, h * 0.68f), CornerRadius(w * 0.18f), style = Stroke(sw))
+        if (checked) {
+            val path = Path().apply {
+                moveTo(w * 0.30f, h * 0.52f)
+                lineTo(w * 0.45f, h * 0.66f)
+                lineTo(w * 0.72f, h * 0.34f)
+            }
+            drawPath(path, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
 @Composable private fun ChevronDownIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        drawPath(Path().apply { moveTo(w * 0.2f, h * 0.35f); lineTo(w * 0.5f, h * 0.68f); lineTo(w * 0.8f, h * 0.35f) }, tint, style = Stroke(w * 0.13f, cap = StrokeCap.Round))
+        drawPath(Path().apply { moveTo(w * 0.2f, h * 0.35f); lineTo(w * 0.5f, h * 0.68f); lineTo(w * 0.8f, h * 0.35f) }, tint, style = Stroke(w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
+
 @Composable private fun ChevronLeftIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        drawPath(Path().apply { moveTo(w * 0.65f, h * 0.2f); lineTo(w * 0.32f, h * 0.5f); lineTo(w * 0.65f, h * 0.8f) }, tint, style = Stroke(w * 0.13f, cap = StrokeCap.Round))
+        drawPath(Path().apply { moveTo(w * 0.65f, h * 0.2f); lineTo(w * 0.32f, h * 0.5f); lineTo(w * 0.65f, h * 0.8f) }, tint, style = Stroke(w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
+
 @Composable private fun MoreDotsIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val cx = this.size.width / 2f; val r = this.size.width * 0.1f
+        val cx = this.size.width / 2f; val r = this.size.width * 0.10f
         drawCircle(tint, r, Offset(cx, this.size.height * 0.22f))
         drawCircle(tint, r, Offset(cx, this.size.height * 0.5f))
         drawCircle(tint, r, Offset(cx, this.size.height * 0.78f))
     }
 }
+
 @Composable private fun DragHandleIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.11f
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.10f
         drawLine(tint, Offset(w * 0.18f, h * 0.32f), Offset(w * 0.82f, h * 0.32f), sw, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.18f, h * 0.52f), Offset(w * 0.82f, h * 0.52f), sw, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.18f, h * 0.72f), Offset(w * 0.82f, h * 0.72f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun LyricsMinimalIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.11f
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.10f
         drawLine(tint, Offset(w * 0.18f, h * 0.34f), Offset(w * 0.82f, h * 0.34f), sw, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.18f, h * 0.64f), Offset(w * 0.58f, h * 0.64f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun QueueMinimalIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.1f
-        drawLine(tint, Offset(w * 0.14f, h * 0.26f), Offset(w * 0.86f, h * 0.26f), sw, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.14f, h * 0.50f), Offset(w * 0.86f, h * 0.50f), sw, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.14f, h * 0.74f), Offset(w * 0.62f, h * 0.74f), sw, StrokeCap.Round)
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        drawLine(tint, Offset(w * 0.16f, h * 0.28f), Offset(w * 0.84f, h * 0.28f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.84f, h * 0.50f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.16f, h * 0.72f), Offset(w * 0.60f, h * 0.72f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun SortIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.12f
-        drawLine(tint, Offset(w * 0.14f, h * 0.26f), Offset(w * 0.86f, h * 0.26f), sw, StrokeCap.Round)
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.10f
+        drawLine(tint, Offset(w * 0.14f, h * 0.28f), Offset(w * 0.86f, h * 0.28f), sw, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.26f, h * 0.50f), Offset(w * 0.74f, h * 0.50f), sw, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.38f, h * 0.74f), Offset(w * 0.62f, h * 0.74f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.38f, h * 0.72f), Offset(w * 0.62f, h * 0.72f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun UserIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height
-        drawCircle(tint, w * 0.2f, Offset(w * 0.5f, h * 0.32f))
-        drawArc(tint, 180f, 180f, true, Offset(w * 0.16f, h * 0.56f), Size(w * 0.68f, h * 0.56f))
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        drawCircle(tint, w * 0.18f, Offset(w * 0.5f, h * 0.30f), style = Stroke(sw))
+        drawArc(tint, 180f, 180f, false, Offset(w * 0.18f, h * 0.54f), Size(w * 0.64f, h * 0.54f), style = Stroke(sw, cap = StrokeCap.Round))
     }
 }
+
 @Composable private fun DiscIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        drawCircle(tint, w * 0.4f, style = Stroke(w * 0.11f))
-        drawCircle(tint, w * 0.12f)
+        val w = this.size.width; val sw = w * 0.095f
+        drawCircle(tint, w * 0.38f, style = Stroke(sw))
+        drawCircle(tint, w * 0.11f, style = Stroke(sw))
     }
 }
+
 @Composable private fun ShareIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.1f
-        drawLine(tint, Offset(w * 0.25f, h * 0.5f), Offset(w * 0.75f, h * 0.22f), sw, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.25f, h * 0.5f), Offset(w * 0.75f, h * 0.78f), sw, StrokeCap.Round)
-        drawCircle(tint, w * 0.12f, Offset(w * 0.25f, h * 0.5f))
-        drawCircle(tint, w * 0.12f, Offset(w * 0.75f, h * 0.22f))
-        drawCircle(tint, w * 0.12f, Offset(w * 0.75f, h * 0.78f))
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        drawLine(tint, Offset(w * 0.34f, h * 0.44f), Offset(w * 0.66f, h * 0.27f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.34f, h * 0.56f), Offset(w * 0.66f, h * 0.73f), sw, StrokeCap.Round)
+        drawCircle(tint, w * 0.11f, Offset(w * 0.24f, h * 0.5f), style = Stroke(sw))
+        drawCircle(tint, w * 0.11f, Offset(w * 0.76f, h * 0.22f), style = Stroke(sw))
+        drawCircle(tint, w * 0.11f, Offset(w * 0.76f, h * 0.78f), style = Stroke(sw))
     }
 }
+
 @Composable private fun InfoIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height
-        drawCircle(tint, w * 0.42f, style = Stroke(w * 0.1f))
-        drawCircle(tint, w * 0.07f, Offset(w * 0.5f, h * 0.3f))
-        drawLine(tint, Offset(w * 0.5f, h * 0.46f), Offset(w * 0.5f, h * 0.74f), w * 0.11f, StrokeCap.Round)
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        drawCircle(tint, w * 0.38f, style = Stroke(sw))
+        drawCircle(tint, w * 0.06f, Offset(w * 0.5f, h * 0.32f))
+        drawLine(tint, Offset(w * 0.5f, h * 0.47f), Offset(w * 0.5f, h * 0.70f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun SleepTimerIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height
-        val stroke = w * 0.1f
-        drawCircle(tint, w * 0.36f, Offset(w * 0.5f, h * 0.56f), style = Stroke(stroke))
-        drawLine(tint, Offset(w * 0.5f, h * 0.56f), Offset(w * 0.5f, h * 0.36f), stroke, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.5f, h * 0.56f), Offset(w * 0.65f, h * 0.62f), stroke, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.36f, h * 0.12f), Offset(w * 0.64f, h * 0.12f), stroke, StrokeCap.Round)
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
+        drawCircle(tint, w * 0.34f, Offset(w * 0.5f, h * 0.56f), style = Stroke(sw))
+        drawLine(tint, Offset(w * 0.5f, h * 0.56f), Offset(w * 0.5f, h * 0.38f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.5f, h * 0.56f), Offset(w * 0.64f, h * 0.62f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.38f, h * 0.14f), Offset(w * 0.62f, h * 0.14f), sw, StrokeCap.Round)
     }
 }
+
 @Composable private fun TrashIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height; val sw = w * 0.1f
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
         drawLine(tint, Offset(w * 0.18f, h * 0.26f), Offset(w * 0.82f, h * 0.26f), sw, StrokeCap.Round)
         drawLine(tint, Offset(w * 0.38f, h * 0.16f), Offset(w * 0.62f, h * 0.16f), sw, StrokeCap.Round)
-        drawRoundRect(tint, Offset(w * 0.26f, h * 0.3f), Size(w * 0.48f, h * 0.56f), CornerRadius(w * 0.08f), style = Stroke(sw))
+        drawRoundRect(tint, Offset(w * 0.26f, h * 0.30f), Size(w * 0.48f, h * 0.54f), CornerRadius(w * 0.08f), style = Stroke(sw))
     }
 }
+
 @Composable private fun EditIcon(tint: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val w = this.size.width; val h = this.size.height
-        drawLine(tint, Offset(w * 0.22f, h * 0.78f), Offset(w * 0.76f, h * 0.24f), w * 0.14f, StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.34f, h * 0.8f), w * 0.1f, StrokeCap.Round)
+        val w = this.size.width; val h = this.size.height; val sw = w * 0.10f
+        drawLine(tint, Offset(w * 0.24f, h * 0.76f), Offset(w * 0.76f, h * 0.24f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.18f, h * 0.82f), Offset(w * 0.34f, h * 0.78f), sw, StrokeCap.Round)
     }
 }
+'''
+
+with open("MainActivity.kt", "w", encoding="utf-8") as f:
+    f.write(kotlin_code)
+
+print(f"Saved MainActivity.kt ({len(kotlin_code.splitlines())} lines, {len(kotlin_code)} bytes)")
