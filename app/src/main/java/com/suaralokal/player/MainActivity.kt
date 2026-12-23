@@ -136,8 +136,8 @@ private fun applyThemePalette(
             BgMatte = Color(0xFF0E1012)
             SurfaceSolid = Color(0xFF171A1F)
             SurfaceElevated = Color(0xFF20242B)
-            GlassFill = Color(0xCC181C22)
-            SheetGlassBg = Color(0xEC16191F)
+            GlassFill = Color(0xFF181C22)
+            SheetGlassBg = Color(0xFF16191F)
             GlassBorder = Color.White.copy(alpha = 0.14f)
             TextPrimary = Color(0xFFF2F4F3)
             TextMuted = Color(0xFF8E969A)
@@ -146,8 +146,8 @@ private fun applyThemePalette(
             BgMatte = Color(0xFF000000)
             SurfaceSolid = Color(0xFF0E0F12)
             SurfaceElevated = Color(0xFF181A1F)
-            GlassFill = Color(0xCC0D0E11)
-            SheetGlassBg = Color(0xED0B0C0F)
+            GlassFill = Color(0xFF0D0E11)
+            SheetGlassBg = Color(0xFF0B0C0F)
             GlassBorder = Color.White.copy(alpha = 0.12f)
             TextPrimary = Color(0xFFF5F7F6)
             TextMuted = Color(0xFF858C91)
@@ -156,8 +156,8 @@ private fun applyThemePalette(
             BgMatte = Color(0xFFF5F6F8)
             SurfaceSolid = Color(0xFFFFFFFF)
             SurfaceElevated = Color(0xFFECEFF3)
-            GlassFill = Color(0xD9FFFFFF)
-            SheetGlassBg = Color(0xF0F7F8FA)
+            GlassFill = Color(0xFFFFFFFF)
+            SheetGlassBg = Color(0xFFF7F8FA)
             GlassBorder = Color.Black.copy(alpha = 0.10f)
             TextPrimary = Color(0xFF14171A)
             TextMuted = Color(0xFF636B73)
@@ -448,6 +448,7 @@ private fun MusicAppRoot(
     var activeTab by remember { mutableStateOf(AppTab.HOME) }
     var showSettings by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
+    var isLibraryMultiSelect by remember { mutableStateOf(false) }
     var expandedShelf by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
     var selectedArtist by remember { mutableStateOf<ArtistGroup?>(null) }
     var selectedAlbum by remember { mutableStateOf<AlbumGroup?>(null) }
@@ -863,7 +864,8 @@ private fun MusicAppRoot(
                     onOpenActionSheet = { actionSheetSong = it },
                     onAlbumClick = { selectedAlbum = it },
                     onArtistClick = { selectedArtist = it },
-                    onFolderClick = { selectedFolder = it }
+                    onFolderClick = { selectedFolder = it },
+                    onMultiSelectChange = { isLibraryMultiSelect = it }
                 )
 
                 AppTab.PLAYLISTS -> PlaylistsScreen(
@@ -952,17 +954,37 @@ private fun MusicAppRoot(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            currentSong?.let { song ->
-                MiniPlayerBar(
-                    song = song,
-                    controller = controller,
-                    isPlaying = isPlaying,
-                    onClick = { showNowPlaying = true },
-                    onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    onNext = { controller?.seekToNext() }
-                )
+            AnimatedVisibility(
+                visible = !isLibraryMultiSelect,
+                enter = slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    initialOffsetY = { it }
+                ) + fadeIn(tween(180)),
+                exit = slideOutVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    targetOffsetY = { it }
+                ) + fadeOut(tween(150))
+            ) {
+                Column {
+                    currentSong?.let { song ->
+                        MiniPlayerBar(
+                            song = song,
+                            controller = controller,
+                            isPlaying = isPlaying,
+                            onClick = { showNowPlaying = true },
+                            onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                            onNext = { controller?.seekToNext() }
+                        )
+                    }
+                    BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
+                }
             }
-            BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
         }
 
         AnimatedVisibility(
@@ -1407,7 +1429,8 @@ private fun LibraryScreen(
     onOpenActionSheet: (Song) -> Unit,
     onAlbumClick: (AlbumGroup) -> Unit,
     onArtistClick: (ArtistGroup) -> Unit,
-    onFolderClick: (FolderGroup) -> Unit
+    onFolderClick: (FolderGroup) -> Unit,
+    onMultiSelectChange: (Boolean) -> Unit
 ) {
     var filter by remember { mutableStateOf(LibraryFilter.SONGS) }
     var songSort by remember { mutableStateOf(SongSortOption.NAME) }
@@ -1420,7 +1443,9 @@ private fun LibraryScreen(
     var draggingLetter by remember { mutableStateOf<String?>(null) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val isSelecting = selectedIds.isNotEmpty()
-
+    LaunchedEffect(isSelecting) {
+    onMultiSelectChange(isSelecting)
+}
     val sortedSongs = remember(songs, songSort, songAsc, playCounts) {
         val base = when (songSort) {
             SongSortOption.NAME -> songs.sortedBy { it.title.lowercase() }
@@ -1474,47 +1499,64 @@ private fun LibraryScreen(
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(GlassFill)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(24.dp)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                listOf(
-                    LibraryFilter.SONGS to "Songs",
-                    LibraryFilter.ARTISTS to "Artists",
-                    LibraryFilter.ALBUMS to "Albums",
-                    LibraryFilter.FOLDERS to "Folders"
-                ).forEach { (tab, label) ->
-                    val active = filter == tab
-                    val dotScale by animateFloatAsState(
-                        targetValue = if (active) 1f else 0f,
-                        animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
-                        label = "LibDot"
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                LibraryFilter.SONGS to "Songs",
+                LibraryFilter.ARTISTS to "Artists",
+                LibraryFilter.ALBUMS to "Albums",
+                LibraryFilter.FOLDERS to "Folders"
+            ).forEach { (tab, label) ->
+                val active = filter == tab
+                val bgColor by animateColorAsState(
+    targetValue = if (active) TextPrimary else GlassFill,
+    animationSpec = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    ),
+    label = "LibTabBg"
+)
+val borderColor by animateColorAsState(
+    targetValue = if (active) TextPrimary else GlassBorder,
+    animationSpec = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    ),
+    label = "LibTabBorder"
+)
+val textColor by animateColorAsState(
+    targetValue = if (active) BgMatte else TextMuted,
+    animationSpec = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    ),
+    label = "LibTabText"
+)
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(bgColor)
+                        .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+                        .bounceClick { filter = tab },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = textColor,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
                     )
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight().bounceClick {
-                            filter = tab
-                            selectedIds = emptySet()
-                        },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            label,
-                            color = if (active) AccentMint else TextMuted,
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Box(modifier = Modifier.size(4.dp).scale(dotScale).clip(CircleShape).background(AccentMint))
-                    }
                 }
             }
+        }
 
             val countText = when (filter) {
                 LibraryFilter.SONGS -> "${sortedSongs.size} songs"
@@ -1797,6 +1839,7 @@ private fun LibraryScreen(
     if (showSortSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2039,6 +2082,7 @@ private fun PlaylistsScreen(
     if (showExportChoice) {
         ModalBottomSheet(
             onDismissRequest = { showExportChoice = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2062,6 +2106,7 @@ private fun PlaylistsScreen(
     if (showCreate) {
         ModalBottomSheet(
             onDismissRequest = { showCreate = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2254,6 +2299,7 @@ private fun PlaylistDetailFullScreen(
     songToRemove?.let { s ->
         ModalBottomSheet(
             onDismissRequest = { songToRemove = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2275,6 +2321,7 @@ private fun PlaylistDetailFullScreen(
     if (showMenu) {
         ModalBottomSheet(
             onDismissRequest = { showMenu = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2296,6 +2343,7 @@ private fun PlaylistDetailFullScreen(
     if (showSortSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2316,6 +2364,7 @@ private fun PlaylistDetailFullScreen(
     if (showAddSongs) {
         ModalBottomSheet(
             onDismissRequest = { showAddSongs = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2345,6 +2394,7 @@ private fun PlaylistDetailFullScreen(
     if (showRename) {
         ModalBottomSheet(
             onDismissRequest = { showRename = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2507,6 +2557,7 @@ private fun ArtistDetailFullScreen(
     if (showSortSheet) {
         ModalBottomSheet(
             onDismissRequest = { showSortSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = SheetGlassBg,
             tonalElevation = 0.dp,
         ) {
@@ -2736,6 +2787,7 @@ private fun FullSongListSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
     ) {
@@ -3089,9 +3141,11 @@ private fun NowPlayingFullScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(sourceName, color = TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                         if (sleepTimerActive) {
-                            Text("⏰", fontSize = 12.sp, modifier = Modifier.noRippleClickable(onOpenSleepTimer))
+                            Box(modifier = Modifier.noRippleClickable(onOpenSleepTimer)) {
+                                SleepTimerIcon(TextPrimary, 14.dp)
+                            }
                         }
-                    }
+                        }
                     Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(TextPrimary, 16.dp)
                     }
@@ -3397,6 +3451,7 @@ private fun SongActionSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
     ) {
@@ -3431,8 +3486,7 @@ private fun SongActionSheet(
                 ConceptMenuRow("Go to album", TextPrimary, icon = { DiscIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToAlbum() }
                 ConceptMenuRow("Go to artist", TextPrimary, icon = { UserIcon(AccentMint, 18.dp) }) { onDismiss(); onGoToArtist() }
                 ConceptMenuRow("Track info", TextPrimary, icon = { InfoIcon(AccentMint, 18.dp) }) { onDismiss(); onTrackInfo() }
-                ConceptMenuRow("Sleep timer", TextPrimary, icon = { Text("⏰", fontSize = 15.sp) }) { onDismiss(); onSleepTimer() }
-                ConceptMenuRow("Equalizer & Settings", TextPrimary, icon = { SettingsFillIcon(TextMuted, 17.dp) }) { onDismiss(); onSettings() }
+                ConceptMenuRow("Sleep timer", TextPrimary, icon = { SleepTimerIcon(TextPrimary, 18.dp) }) { onDismiss(); onSleepTimer() }                ConceptMenuRow("Equalizer & Settings", TextPrimary, icon = { SettingsFillIcon(TextMuted, 17.dp) }) { onDismiss(); onSettings() }
                 ConceptMenuRow("Share file", TextPrimary, icon = { ShareIcon(TextPrimary, 18.dp) }) { onDismiss(); onShare() }
                 ConceptMenuRow("Delete from device", Color(0xFFFF6B6B), FontWeight.Medium, { TrashIcon(Color(0xFFFF6B6B), 18.dp) }) { onDismiss(); onDelete() }
             }
@@ -3468,6 +3522,7 @@ private fun SleepTimerSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
     ) {
@@ -3518,6 +3573,7 @@ private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
     ) {
@@ -3562,6 +3618,7 @@ private fun DeleteConfirmSheet(songs: List<Song>, onDismiss: () -> Unit, onConfi
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
     ) {
@@ -3589,6 +3646,7 @@ private fun AddToPlaylistSheet(
     var newPlName by remember { mutableStateOf("") }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
     ) {
@@ -3658,6 +3716,7 @@ private fun SettingsEqualizerSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetGlassBg,
         tonalElevation = 0.dp,
     ) {
@@ -3910,16 +3969,38 @@ private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
 @Composable private fun HeartOutlineIcon(tint: Color, filled: Boolean, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
-        val path = Path().apply {
-            moveTo(w * 0.5f, h * 0.84f)
-            cubicTo(w * 0.14f, h * 0.58f, w * 0.1f, h * 0.24f, w * 0.31f, h * 0.20f)
-            cubicTo(w * 0.42f, h * 0.18f, w * 0.48f, h * 0.28f, w * 0.5f, h * 0.35f)
-            cubicTo(w * 0.52f, h * 0.28f, w * 0.58f, h * 0.18f, w * 0.69f, h * 0.20f)
-            cubicTo(w * 0.9f, h * 0.24f, w * 0.86f, h * 0.58f, w * 0.5f, h * 0.84f)
+        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        // Bagian pergelangan tangan (kiri)
+        val cuff = Path().apply {
+            moveTo(w * 0.14f, h * 0.46f)
+            lineTo(w * 0.27f, h * 0.46f)
+            lineTo(w * 0.27f, h * 0.85f)
+            lineTo(w * 0.14f, h * 0.85f)
             close()
         }
-        if (filled) drawPath(path, tint)
-        else drawPath(path, tint, style = Stroke(width = w * 0.11f, cap = StrokeCap.Round))
+
+        // Bagian telapak & jempol
+        val thumb = Path().apply {
+            moveTo(w * 0.35f, h * 0.46f)
+            lineTo(w * 0.50f, h * 0.18f)
+            cubicTo(w * 0.53f, h * 0.12f, w * 0.62f, h * 0.14f, w * 0.62f, h * 0.23f)
+            lineTo(w * 0.59f, h * 0.42f)
+            lineTo(w * 0.80f, h * 0.42f)
+            cubicTo(w * 0.88f, h * 0.42f, w * 0.90f, h * 0.49f, w * 0.87f, h * 0.57f)
+            lineTo(w * 0.81f, h * 0.78f)
+            cubicTo(w * 0.79f, h * 0.83f, w * 0.75f, h * 0.85f, w * 0.69f, h * 0.85f)
+            lineTo(w * 0.35f, h * 0.85f)
+            close()
+        }
+
+        if (filled) {
+            drawPath(cuff, tint)
+            drawPath(thumb, tint)
+        } else {
+            drawPath(cuff, tint, style = stroke)
+            drawPath(thumb, tint, style = stroke)
+        }
     }
 }
 @Composable private fun PlusIcon(tint: Color, size: Dp) {
@@ -4010,6 +4091,16 @@ private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
         drawCircle(tint, w * 0.42f, style = Stroke(w * 0.1f))
         drawCircle(tint, w * 0.07f, Offset(w * 0.5f, h * 0.3f))
         drawLine(tint, Offset(w * 0.5f, h * 0.46f), Offset(w * 0.5f, h * 0.74f), w * 0.11f, StrokeCap.Round)
+    }
+}
+@Composable private fun SleepTimerIcon(tint: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height
+        val stroke = w * 0.1f
+        drawCircle(tint, w * 0.36f, Offset(w * 0.5f, h * 0.56f), style = Stroke(stroke))
+        drawLine(tint, Offset(w * 0.5f, h * 0.56f), Offset(w * 0.5f, h * 0.36f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.5f, h * 0.56f), Offset(w * 0.65f, h * 0.62f), stroke, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.36f, h * 0.12f), Offset(w * 0.64f, h * 0.12f), stroke, StrokeCap.Round)
     }
 }
 @Composable private fun TrashIcon(tint: Color, size: Dp) {
