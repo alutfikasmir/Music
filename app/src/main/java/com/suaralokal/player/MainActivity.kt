@@ -853,6 +853,7 @@ private fun MusicAppRoot(
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = (if (currentSong != null) 158.dp else 88.dp) + navBottomInset
+    val detailBottomInset = (if (currentSong != null) 92.dp else 24.dp) + navBottomInset
 
     Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
         AnimatedContent(
@@ -887,6 +888,9 @@ private fun MusicAppRoot(
                     onArtistClick = { openArtistByName(it) },
                     onOpenMixPage = { mix ->
                         selectedPlaylist = CustomPlaylist(id = "__today_mix__", name = mix.title, songIds = mix.songs.map { it.id })
+                    },
+                    onPlayMix = { mix ->
+                        if (mix.songs.isNotEmpty()) playQueue(mix.songs, 0, mix.title, shuffle = false)
                     },
                     onOpenFullList = { title, fullList -> expandedShelf = Pair(title, fullList) }
                 )
@@ -989,29 +993,6 @@ private fun MusicAppRoot(
             }
         }
 
-        // Floating MiniPlayer & BottomNavBar with balanced spacing
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            currentSong?.let { song ->
-                MiniPlayerBar(
-                    song = song,
-                    controller = controller,
-                    isPlaying = isPlaying,
-                    onClick = { showNowPlaying = true },
-                    onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
-                    onNext = { controller?.seekToNext() }
-                )
-            }
-            BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
-        }
-
         AnimatedVisibility(
             visible = selectedPlaylist != null,
             enter = slideInVertically(MotionTween) { it } + FadeInTween,
@@ -1033,7 +1014,7 @@ private fun MusicAppRoot(
                     allSongs = songs,
                     currentSongId = currentSong?.id,
                     isReadOnly = isSpecial,
-                    bottomPadding = bottomInset,
+                    bottomPadding = detailBottomInset,
                     onBack = { selectedPlaylist = null },
                     onPlayAll = { if (plSongs.isNotEmpty()) playQueue(plSongs, 0, livePl.name, shuffle = false) },
                     onShuffleAll = { if (plSongs.isNotEmpty()) playQueue(plSongs, 0, livePl.name, shuffle = true) },
@@ -1044,35 +1025,37 @@ private fun MusicAppRoot(
                     },
                     onRemoveSong = { songId ->
                         if (!isSpecial) {
-                            playlists = playlists.map {
-                                if (it.id == livePl.id) it.copy(songIds = it.songIds.filterNot { id -> id == songId }) else it
-                            }
+                            playlists = LocalStore.removeSongFromPlaylist(context, livePl.id, songId)
                             statusMessage = "Removed from ${livePl.name}"
                         }
                     },
                     onMoveSong = { from, to ->
                         if (!isSpecial && from != to) {
-                            playlists = playlists.map {
-                                if (it.id == livePl.id) {
-                                    val mutable = it.songIds.toMutableList()
-                                    if (from in mutable.indices && to in mutable.indices) {
-                                        val moved = mutable.removeAt(from)
-                                        mutable.add(to, moved)
-                                    }
-                                    it.copy(songIds = mutable)
-                                } else it
+                            val current = playlists.find { it.id == livePl.id }
+                            if (current != null) {
+                                val mutable = current.songIds.toMutableList()
+                                if (from in mutable.indices && to in mutable.indices) {
+                                    val moved = mutable.removeAt(from)
+                                    mutable.add(to, moved)
+                                    playlists = LocalStore.reorderPlaylistSongs(context, livePl.id, mutable)
+                                }
                             }
                         }
                     },
                     onRename = { newName ->
                         if (!isSpecial && newName.isNotBlank()) {
-                            playlists = playlists.map { if (it.id == livePl.id) it.copy(name = newName.trim()) else it }
-                            selectedPlaylist = livePl.copy(name = newName.trim())
+                            val trimmed = newName.trim()
+                            val updated = playlists.map { if (it.id == livePl.id) it.copy(name = trimmed) else it }
+                            playlists = updated
+                            LocalStore.savePlaylists(context, updated)
+                            selectedPlaylist = livePl.copy(name = trimmed)
                         }
                     },
                     onDeletePlaylist = {
                         if (!isSpecial) {
-                            playlists = playlists.filterNot { it.id == livePl.id }
+                            val updated = playlists.filterNot { it.id == livePl.id }
+                            playlists = updated
+                            LocalStore.savePlaylists(context, updated)
                             selectedPlaylist = null
                         }
                     }
@@ -1089,7 +1072,7 @@ private fun MusicAppRoot(
                 ArtistDetailFullScreen(
                     artist = artist,
                     currentSongId = currentSong?.id,
-                    bottomPadding = bottomInset,
+                    bottomPadding = detailBottomInset,
                     onBack = { selectedArtist = null },
                     onPlayAll = { list -> playQueue(list, 0, artist.name, shuffle = false); selectedArtist = null },
                     onShuffleAll = { list -> playQueue(list, 0, artist.name, shuffle = true); selectedArtist = null },
@@ -1109,13 +1092,43 @@ private fun MusicAppRoot(
                 AlbumDetailFullScreen(
                     album = album,
                     currentSongId = currentSong?.id,
-                    bottomPadding = bottomInset,
+                    bottomPadding = detailBottomInset,
                     onBack = { selectedAlbum = null },
                     onPlayAll = { playQueue(album.songs, 0, album.name, shuffle = false); selectedAlbum = null },
                     onShuffleAll = { playQueue(album.songs, 0, album.name, shuffle = true); selectedAlbum = null },
                     onSongClick = { idx -> playQueue(album.songs, idx, album.name, shuffle = false); selectedAlbum = null },
                     onSongMoreClick = { actionSheetSong = it }
                 )
+            }
+        }
+
+        val isDetailOpen = selectedPlaylist != null || selectedArtist != null || selectedAlbum != null
+        // Floating MiniPlayer (always visible including detail pages) & BottomNavBar (main tabs only)
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            currentSong?.let { song ->
+                MiniPlayerBar(
+                    song = song,
+                    controller = controller,
+                    isPlaying = isPlaying,
+                    onClick = { showNowPlaying = true },
+                    onPlayPause = { controller?.let { if (it.isPlaying) it.pause() else it.play() } },
+                    onNext = { controller?.seekToNext() }
+                )
+            }
+            AnimatedVisibility(
+                visible = !isDetailOpen,
+                enter = FadeInTween + slideInVertically { it / 2 },
+                exit = FadeOutTween + slideOutVertically { it / 2 }
+            ) {
+                BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
             }
         }
 
@@ -1318,6 +1331,7 @@ private fun HomeScreen(
     onSongLongClick: (Song) -> Unit,
     onArtistClick: (String) -> Unit,
     onOpenMixPage: (MixPlaylist) -> Unit,
+    onPlayMix: (MixPlaylist) -> Unit,
     onOpenFullList: (String, List<Song>) -> Unit
 ) {
     LazyColumn(
@@ -1337,10 +1351,11 @@ private fun HomeScreen(
                         Text("$totalSongs songs", color = TextMuted, fontSize = 14.sp)
                     }
                     Box(
-                        modifier = Modifier.size(44.dp).clip(CircleShape)
+                        modifier = Modifier.size(44.dp)
+                            .bounceClick(onSettingsClick)
+                            .clip(CircleShape)
                             .background(GlassFill)
-                            .border(1.dp, GlassBorder, CircleShape)
-                            .bounceClick(onSettingsClick),
+                            .border(1.dp, GlassBorder, CircleShape),
                         contentAlignment = Alignment.Center
                     ) { SettingsOutlineIcon(tint = TextPrimary, size = 20.dp) }
                 }
@@ -1348,17 +1363,19 @@ private fun HomeScreen(
                 Spacer(Modifier.height(20.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(AccentMint)
-                            .bounceClick(onShuffleAll),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                            .bounceClick(onShuffleAll)
+                            .clip(RoundedCornerShape(50)).background(AccentMint),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         ShuffleIcon(tint = OnAccent, size = 18.dp); Spacer(Modifier.width(8.dp))
                         Text("Shuffle", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                     Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50))
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
-                            .bounceClick(onPlayNow),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                            .bounceClick(onPlayNow)
+                            .clip(RoundedCornerShape(50))
+                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         PlayOutlineIcon(tint = TextPrimary, size = 17.dp); Spacer(Modifier.width(8.dp))
@@ -1373,9 +1390,11 @@ private fun HomeScreen(
                 Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Today's Mix", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        modifier = Modifier.fillMaxWidth()
+                            .bounceClick { onOpenMixPage(mix) }
+                            .clip(RoundedCornerShape(18.dp))
                             .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(18.dp))
-                            .bounceClick { onOpenMixPage(mix) }.padding(14.dp),
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         AlbumArtBox(uri = mix.songs.firstOrNull()?.albumArtUri, size = 64.dp, radius = 14.dp)
@@ -1383,7 +1402,13 @@ private fun HomeScreen(
                             Text(mix.title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Text(mix.subtitle, color = TextMuted, fontSize = 13.sp)
                         }
-                        Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(AccentMint), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier.size(44.dp)
+                                .bounceClick { onPlayMix(mix) }
+                                .clip(CircleShape)
+                                .background(AccentMint),
+                            contentAlignment = Alignment.Center
+                        ) {
                             PlayFillIcon(tint = OnAccent, size = 16.dp)
                         }
                     }
@@ -1628,10 +1653,10 @@ private fun LibraryScreen(
                         Text(countText, color = TextMuted, fontSize = 14.sp)
                         Row(
                             modifier = Modifier
+                                .bounceClick { showSortSheet = true }
                                 .clip(RoundedCornerShape(50))
                                 .background(GlassFill)
                                 .border(1.dp, GlassBorder, RoundedCornerShape(50))
-                                .bounceClick { showSortSheet = true }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -1966,10 +1991,12 @@ private fun LibraryScreen(
 @Composable
 private fun SortOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+        modifier = Modifier.fillMaxWidth()
+            .bounceClick(onClick)
+            .clip(RoundedCornerShape(14.dp))
             .background(if (selected) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
             .border(1.dp, if (selected) TextPrimary.copy(alpha = 0.25f) else Color.Transparent, RoundedCornerShape(14.dp))
-            .bounceClick(onClick).padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1991,17 +2018,19 @@ private fun AscDescToggle(isAsc: Boolean, onChange: (Boolean) -> Unit) {
             .background(SurfaceElevated).padding(4.dp)
     ) {
         Box(
-            modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+            modifier = Modifier.weight(1f).fillMaxHeight()
+                .bounceClick { onChange(true) }
+                .clip(RoundedCornerShape(50))
                 .background(if (isAsc) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
-                .border(1.dp, if (isAsc) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(50))
-                .bounceClick { onChange(true) },
+                .border(1.dp, if (isAsc) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(50)),
             contentAlignment = Alignment.Center
         ) { Text("↑ Ascending", color = if (isAsc) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
         Box(
-            modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50))
+            modifier = Modifier.weight(1f).fillMaxHeight()
+                .bounceClick { onChange(false) }
+                .clip(RoundedCornerShape(50))
                 .background(if (!isAsc) TextPrimary.copy(alpha = 0.08f) else Color.Transparent)
-                .border(1.dp, if (!isAsc) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(50))
-                .bounceClick { onChange(false) },
+                .border(1.dp, if (!isAsc) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(50)),
             contentAlignment = Alignment.Center
         ) { Text("↓ Descending", color = if (!isAsc) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
     }
@@ -2209,7 +2238,7 @@ private fun PlaylistsScreen(
             tonalElevation = 0.dp
         ) {
             GlassFloatingSheet {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("New playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = newName, onValueChange = { newName = it }, singleLine = true,
@@ -2223,15 +2252,16 @@ private fun PlaylistsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick { showCreate = false }, contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.weight(1f).height(46.dp).bounceClick { showCreate = false }.clip(RoundedCornerShape(14.dp)).background(SurfaceElevated), contentAlignment = Alignment.Center) {
                         Text("Cancel", color = TextMuted, fontSize = 15.sp)
                     }
                     Box(
-                        modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(AccentMint)
+                        modifier = Modifier.weight(1f).height(46.dp)
                             .bounceClick {
                                 if (newName.isNotBlank()) { onCreatePlaylist(newName.trim()); newName = "" }
                                 showCreate = false
-                            },
+                            }
+                            .clip(RoundedCornerShape(14.dp)).background(AccentMint),
                         contentAlignment = Alignment.Center
                     ) { Text("Create", color = OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
@@ -2239,6 +2269,21 @@ private fun PlaylistsScreen(
                     }
         }
     }
+}
+
+
+@Composable
+private fun StatusBarTopScrim(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsTopHeight(WindowInsets.statusBars)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(BgMatte.copy(alpha = 0.92f), BgMatte.copy(alpha = 0.55f), Color.Transparent)
+                )
+            )
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2296,8 +2341,9 @@ private fun PlaylistDetailFullScreen(
     val totalMins = (totalDurationMs % 3600000L) / 60000L
     val durationLabel = if (totalHrs > 0) "$totalHrs h $totalMins min" else "$totalMins min"
 
+    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte)) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
     ) {
         item(key = "pl_header") {
@@ -2314,10 +2360,10 @@ private fun PlaylistDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onBack), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).bounceClick(onBack).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                         ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
                     }
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick { showMenu = true }, contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).bounceClick { showMenu = true }.clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(tint = TextPrimary, size = 16.dp)
                     }
                 }
@@ -2332,16 +2378,17 @@ private fun PlaylistDetailFullScreen(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(AccentMint).bounceClick(onPlayAll),
+                        modifier = Modifier.weight(1f).height(48.dp).bounceClick(onPlayAll).clip(RoundedCornerShape(50)).background(AccentMint),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(8.dp))
                         Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                     Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50))
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
-                            .bounceClick(onShuffleAll),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                            .bounceClick(onShuffleAll)
+                            .clip(RoundedCornerShape(50))
+                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
@@ -2352,7 +2399,7 @@ private fun PlaylistDetailFullScreen(
             }
         }
 
-        items(displayedSongs.size, key = { "pld_${displayedSongs[it].id}" }) { idx ->
+        items(displayedSongs.size, key = { idx -> "pld_${idx}_${displayedSongs[idx].id}" }) { idx ->
             val s = displayedSongs[idx]
             val isActive = s.id == currentSongId
             val isDragging = draggingIdx == idx
@@ -2429,6 +2476,8 @@ private fun PlaylistDetailFullScreen(
                 }
             }
         }
+    }
+    StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
 
     songToRemove?.let { s ->
@@ -2554,7 +2603,7 @@ private fun PlaylistDetailFullScreen(
             tonalElevation = 0.dp
         ) {
             GlassFloatingSheet {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Rename playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = renameText, onValueChange = { renameText = it }, singleLine = true,
@@ -2566,10 +2615,10 @@ private fun PlaylistDetailFullScreen(
                     )
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick { showRename = false }, contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.weight(1f).height(46.dp).bounceClick { showRename = false }.clip(RoundedCornerShape(14.dp)).background(SurfaceElevated), contentAlignment = Alignment.Center) {
                         Text("Cancel", color = TextMuted, fontSize = 15.sp)
                     }
-                    Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(AccentMint).bounceClick { onRename(renameText); showRename = false }, contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.weight(1f).height(46.dp).bounceClick { onRename(renameText); showRename = false }.clip(RoundedCornerShape(14.dp)).background(AccentMint), contentAlignment = Alignment.Center) {
                         Text("Save", color = OnAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
@@ -2606,8 +2655,9 @@ private fun ArtistDetailFullScreen(
         if (sortAsc) base else base.reversed()
     }
 
+    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte)) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
     ) {
         item(key = "artist_hero") {
@@ -2635,17 +2685,18 @@ private fun ArtistDetailFullScreen(
                     Spacer(Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
-                            modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50)).background(AccentMint)
-                                .bounceClick { onPlayAll(sortedSongs) },
+                            modifier = Modifier.weight(1f).height(46.dp).bounceClick { onPlayAll(sortedSongs) }
+                                .clip(RoundedCornerShape(50)).background(AccentMint),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                         ) {
                             PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(6.dp))
                             Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         }
                         Row(
-                            modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(50))
-                                .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
-                                .bounceClick { onShuffleAll(sortedSongs) },
+                            modifier = Modifier.weight(1f).height(46.dp)
+                                .bounceClick { onShuffleAll(sortedSongs) }
+                                .clip(RoundedCornerShape(50))
+                                .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50)),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                         ) {
                             ShuffleIcon(tint = TextPrimary, size = 15.dp); Spacer(Modifier.width(6.dp))
@@ -2679,8 +2730,8 @@ private fun ArtistDetailFullScreen(
             ) {
                 Text("Songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Row(
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
-                        .bounceClick { showSortSheet = true }.padding(horizontal = 14.dp, vertical = 7.dp),
+                    modifier = Modifier.bounceClick { showSortSheet = true }.clip(RoundedCornerShape(50)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SortIcon(tint = TextPrimary, size = 14.dp)
@@ -2708,6 +2759,8 @@ private fun ArtistDetailFullScreen(
                 }
             }
         }
+    }
+    StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
 
     if (showSortSheet) {
@@ -2743,8 +2796,9 @@ private fun AlbumDetailFullScreen(
     onSongMoreClick: (Song) -> Unit
 ) {
     var dragY by remember { mutableFloatStateOf(0f) }
+    Box(modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte)) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize().offset { IntOffset(0, dragY.roundToInt()) }.background(BgMatte),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
     ) {
         item(key = "alb_hero") {
@@ -2761,7 +2815,7 @@ private fun AlbumDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onBack), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).bounceClick(onBack).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                         ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
                     }
                 }
@@ -2773,16 +2827,17 @@ private fun AlbumDetailFullScreen(
                 Spacer(Modifier.height(16.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50)).background(AccentMint).bounceClick(onPlayAll),
+                        modifier = Modifier.weight(1f).height(48.dp).bounceClick(onPlayAll).clip(RoundedCornerShape(50)).background(AccentMint),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(8.dp))
                         Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                     Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(50))
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50))
-                            .bounceClick(onShuffleAll),
+                        modifier = Modifier.weight(1f).height(48.dp)
+                            .bounceClick(onShuffleAll)
+                            .clip(RoundedCornerShape(50))
+                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(50)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
@@ -2812,6 +2867,8 @@ private fun AlbumDetailFullScreen(
                 }
             }
         }
+    }
+    StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -2853,9 +2910,10 @@ private fun SongShelfLimited(
             if (totalCount > 5) {
                 item(key = "${title}_all") {
                     Column(
-                        modifier = Modifier.width(114.dp).height(132.dp).clip(RoundedCornerShape(14.dp))
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                            .bounceClick(onViewAll),
+                        modifier = Modifier.width(114.dp).height(132.dp)
+                            .bounceClick(onViewAll)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                     ) {
                         NextFillIcon(tint = TextPrimary, size = 24.dp); Spacer(Modifier.height(8.dp))
@@ -3046,9 +3104,10 @@ private fun SearchScreen(
                     if (!showAllSongs && matchedSongs.size > 8) {
                         item(key = "ss_more") {
                             Box(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(44.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                                    .bounceClick { showAllSongs = true },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(44.dp)
+                                    .bounceClick { showAllSongs = true }
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp)),
                                 contentAlignment = Alignment.Center
                             ) { Text("Show more (${matchedSongs.size - 8})", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
@@ -3084,10 +3143,10 @@ private fun MiniPlayerBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(62.dp)
+            .bounceClick(onClick)
             .clip(RoundedCornerShape(31.dp))
             .background(GlassFill)
             .border(1.dp, GlassBorder, RoundedCornerShape(31.dp))
-            .bounceClick(onClick)
             .padding(start = 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -3248,7 +3307,7 @@ private fun NowPlayingFullScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(42.dp).bounceClick(onDismiss).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                         ChevronDownIcon(TextPrimary, 18.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3259,7 +3318,7 @@ private fun NowPlayingFullScreen(
                             }
                         }
                     }
-                    Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(42.dp).bounceClick(onOpenMoreSheet).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(TextPrimary, 16.dp)
                     }
                 }
@@ -3360,37 +3419,49 @@ private fun NowPlayingFullScreen(
                             Text(song.album, color = TextMuted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onAlbumClick))
                         }
                     }
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).bounceClick(onToggleFavorite).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                         HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).bounceClick(onAddToPlaylistClick).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                         PlusIcon(TextPrimary, 17.dp)
                     }
                 }
             }
 
             Spacer(Modifier.height(18.dp))
-            val progress = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+            var isDraggingSlider by remember(song.id) { mutableStateOf(false) }
+            var sliderDragValue by remember(song.id) { mutableFloatStateOf(0f) }
+            val playbackProgress = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+            val shownProgress = if (isDraggingSlider) sliderDragValue else playbackProgress
+            val shownPositionMs = if (isDraggingSlider) (sliderDragValue * durationMs).toLong() else positionMs
             Slider(
-                value = progress, onValueChange = { onSeek((it * durationMs).toLong()) },
+                value = shownProgress,
+                onValueChange = {
+                    isDraggingSlider = true
+                    sliderDragValue = it
+                },
+                onValueChangeFinished = {
+                    onSeek((sliderDragValue * durationMs).toLong())
+                    isDraggingSlider = false
+                },
                 colors = SliderDefaults.colors(thumbColor = TextPrimary, activeTrackColor = TextPrimary, inactiveTrackColor = TextMuted.copy(alpha = 0.28f)),
                 modifier = Modifier.fillMaxWidth().height(20.dp)
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime(positionMs), color = TextMuted, fontSize = 12.sp)
-                Text("-${formatTime((durationMs - positionMs).coerceAtLeast(0L))}", color = TextMuted, fontSize = 12.sp)
+                Text(formatTime(shownPositionMs), color = TextMuted, fontSize = 12.sp)
+                Text("-${formatTime((durationMs - shownPositionMs).coerceAtLeast(0L))}", color = TextMuted, fontSize = 12.sp)
             }
 
             Spacer(Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Box(modifier = Modifier.size(54.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onPrev), contentAlignment = Alignment.Center) { PrevFillIcon(TextPrimary, 20.dp) }
+                Box(modifier = Modifier.size(54.dp).bounceClick(onPrev).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) { PrevFillIcon(TextPrimary, 20.dp) }
                 Spacer(Modifier.width(24.dp))
-                Box(modifier = Modifier.size(72.dp).clip(CircleShape).background(SurfaceElevated).border(1.dp, GlassBorder, CircleShape).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(72.dp).bounceClick(onPlayPause).clip(CircleShape).background(SurfaceElevated).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
                     if (isPlaying) PauseFillIcon(TextPrimary, 26.dp) else PlayFillIcon(TextPrimary, 24.dp)
                 }
                 Spacer(Modifier.width(24.dp))
-                Box(modifier = Modifier.size(54.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onNext), contentAlignment = Alignment.Center) { NextFillIcon(TextPrimary, 20.dp) }
+                Box(modifier = Modifier.size(54.dp).bounceClick(onNext).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) { NextFillIcon(TextPrimary, 20.dp) }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -3480,7 +3551,7 @@ private fun NowPlayingFullScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 18.dp)
                 ) {
-                    items(queue.size, key = { "q_${queue[it].id}" }) { idx ->
+                    items(queue.size, key = { idx -> "q_${idx}_${queue[idx].id}" }) { idx ->
                         val qSong = queue[idx]
                         val current = qSong.id == song.id
                         val isDragging = draggingQueueIdx == idx
@@ -3829,8 +3900,8 @@ private fun DeleteConfirmSheet(songs: List<Song>, onDismiss: () -> Unit, onConfi
             Text("Delete permanently?", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(message, color = TextMuted, fontSize = 15.sp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).bounceClick(onDismiss), contentAlignment = Alignment.Center) { Text("Cancel", color = TextMuted, fontSize = 15.sp) }
-                Box(modifier = Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(14.dp)).background(DangerRed).bounceClick(onConfirm), contentAlignment = Alignment.Center) { Text("Delete", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
+                Box(modifier = Modifier.weight(1f).height(46.dp).bounceClick(onDismiss).clip(RoundedCornerShape(14.dp)).background(SurfaceElevated), contentAlignment = Alignment.Center) { Text("Cancel", color = TextMuted, fontSize = 15.sp) }
+                Box(modifier = Modifier.weight(1f).height(46.dp).bounceClick(onConfirm).clip(RoundedCornerShape(14.dp)).background(DangerRed), contentAlignment = Alignment.Center) { Text("Delete", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
                 }
@@ -3857,7 +3928,7 @@ private fun AddToPlaylistSheet(
         tonalElevation = 0.dp
     ) {
             GlassFloatingSheet {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (count == 1) "Add to playlist" else "Add $count songs to playlist", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -3943,10 +4014,11 @@ private fun SettingsEqualizerSheet(
                         listOf(ThemeMode.DARK to "Dark", ThemeMode.AMOLED to "AMOLED", ThemeMode.LIGHT to "Light").forEach { (mode, label) ->
                             val selected = themeMode == mode
                             Box(
-                                modifier = Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier.weight(1f).height(40.dp)
+                                    .bounceClick { onThemeModeChange(mode) }
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(if (selected) TextPrimary.copy(alpha = 0.08f) else SurfaceElevated)
-                                    .border(1.dp, if (selected) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(12.dp))
-                                    .bounceClick { onThemeModeChange(mode) },
+                                    .border(1.dp, if (selected) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(12.dp)),
                                 contentAlignment = Alignment.Center
                             ) { Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
@@ -4043,9 +4115,10 @@ private fun SettingsEqualizerSheet(
             }
 
             Box(
-                modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp))
-                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
-                    .bounceClick { onRescan(); onDismiss() },
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .bounceClick { onRescan(); onDismiss() }
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) { Text("Rescan local library", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
         }
