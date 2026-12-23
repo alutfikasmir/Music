@@ -422,7 +422,7 @@ fun buildFolderGroups(songs: List<Song>): List<FolderGroup> =
 fun buildTodayMix(songs: List<Song>): MixPlaylist? {
     if (songs.size < 3) return null
     val picked = songs.shuffled().take(25)
-    return MixPlaylist(
+    return MixPlaylist(id = "today_mix",
         title = "Today's Mix",
         subtitle = "${picked.size} tracks picked for you",
         songs = picked
