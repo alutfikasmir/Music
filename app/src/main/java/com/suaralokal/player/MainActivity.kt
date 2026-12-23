@@ -3,8 +3,12 @@ package com.suaralokal.player
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -32,6 +36,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -57,6 +63,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -64,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -73,9 +82,13 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil.compose.AsyncImage
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 private var BgMatte by mutableStateOf(Color(0xFF0E1012))
 private var SurfaceSolid by mutableStateOf(Color(0xFF171A1F))
@@ -90,15 +103,10 @@ private fun applyThemePalette(
     mode: ThemeMode,
     useDynamic: Boolean,
     preset: AccentPreset,
-    context: android.content.Context
+    artworkAccent: Color?
 ) {
-    val isLight = mode == ThemeMode.LIGHT
-    val dynamicScheme = if (useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (isLight) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
-    } else null
-
-    val accent = dynamicScheme?.primary ?: Color(preset.colorHex)
-    val onAcc = dynamicScheme?.onPrimary ?: Color(0xFF0B1410)
+    val accent = if (useDynamic && artworkAccent != null) artworkAccent else Color(preset.colorHex)
+    val onAcc = if (accent.luminance() > 0.45f) Color(0xFF0B1410) else Color(0xFFF5F7F6)
 
     when (mode) {
         ThemeMode.DARK -> {
@@ -130,6 +138,54 @@ private fun applyThemePalette(
     OnAccent = onAcc
 }
 
+private suspend fun extractDominantColor(context: Context, uri: Uri?): Color? = withContext(Dispatchers.IO) {
+    if (uri == null) return@withContext null
+    runCatching {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+        val bmp: Bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, opts)
+        } ?: return@withContext null
+
+        val w = bmp.width
+        val h = bmp.height
+        val step = (minOf(w, h) / 14).coerceAtLeast(1)
+        var rSum = 0L
+        var gSum = 0L
+        var bSum = 0L
+        var count = 0L
+
+        var y = 0
+        while (y < h) {
+            var x = 0
+            while (x < w) {
+                val p = bmp.getPixel(x, y)
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                val maxC = maxOf(r, g, b)
+                val minC = minOf(r, g, b)
+                // Skip overly dark/white/muddy pixels to get vibrant album accent
+                if (maxC in 45..245 && (maxC - minC) >= 18) {
+                    rSum += r
+                    gSum += g
+                    bSum += b
+                    count++
+                }
+                x += step
+            }
+            y += step
+        }
+        bmp.recycle()
+        if (count == 0L) null
+        else {
+            val r = (rSum / count).toInt().coerceIn(70, 235)
+            val g = (gSum / count).toInt().coerceIn(70, 235)
+            val b = (bSum / count).toInt().coerceIn(70, 235)
+            Color(r, g, b)
+        }
+    }.getOrNull()
+}
+
 private val SystemTypography = Typography(
     headlineLarge = Typography().headlineLarge.copy(fontFamily = FontFamily.Default),
     headlineMedium = Typography().headlineMedium.copy(fontFamily = FontFamily.Default),
@@ -158,8 +214,9 @@ class MainActivity : ComponentActivity() {
             var themeMode by remember { mutableStateOf(LocalStore.getThemeMode(context)) }
             var useDynamicColor by remember { mutableStateOf(LocalStore.getUseDynamicColor(context)) }
             var accentPreset by remember { mutableStateOf(LocalStore.getAccentPreset(context)) }
+            var artworkAccent by remember { mutableStateOf<Color?>(null) }
 
-            applyThemePalette(themeMode, useDynamicColor, accentPreset, context)
+            applyThemePalette(themeMode, useDynamicColor, accentPreset, artworkAccent)
 
             val scheme = if (themeMode == ThemeMode.LIGHT) {
                 lightColorScheme(
@@ -194,6 +251,7 @@ class MainActivity : ComponentActivity() {
                         themeMode = themeMode,
                         useDynamicColor = useDynamicColor,
                         accentPreset = accentPreset,
+                        onArtworkAccentChange = { artworkAccent = it },
                         onThemeModeChange = {
                             themeMode = it
                             LocalStore.setThemeMode(context, it)
@@ -234,12 +292,14 @@ class MainActivity : ComponentActivity() {
 
 private enum class AppTab(val index: Int) { HOME(0), LIBRARY(1), PLAYLISTS(2), SEARCH(3) }
 private enum class LibraryFilter { SONGS, ALBUMS, ARTISTS }
+private enum class SongSortOption(val label: String) { NAME("Name"), DATE("Date"), PLAYS("Plays") }
 
 @Composable
 private fun MusicAppRoot(
     themeMode: ThemeMode,
     useDynamicColor: Boolean,
     accentPreset: AccentPreset,
+    onArtworkAccentChange: (Color?) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onAccentPresetChange: (AccentPreset) -> Unit
@@ -290,6 +350,26 @@ private fun MusicAppRoot(
     var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
     var eqEnabled by remember { mutableStateOf(EqualizerController.isEnabled) }
     var pendingDeleteSong by remember { mutableStateOf<Song?>(null) }
+    var infoSong by remember { mutableStateOf<Song?>(null) }
+    var addPlaylistSong by remember { mutableStateOf<Song?>(null) }
+    var confirmDeleteSong by remember { mutableStateOf<Song?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(statusMessage) {
+        if (statusMessage != null) {
+            delay(1800)
+            statusMessage = null
+        }
+    }
+
+    // Extract dominant color from currently playing album art for Dynamic Theme
+    LaunchedEffect(currentSong?.albumArtUri, useDynamicColor) {
+        if (useDynamicColor && currentSong?.albumArtUri != null) {
+            onArtworkAccentChange(extractDominantColor(context, currentSong?.albumArtUri))
+        } else {
+            onArtworkAccentChange(null)
+        }
+    }
 
     LaunchedEffect(hasPermission) {
         if (hasPermission) songs = loadDeviceSongs(context)
@@ -326,9 +406,7 @@ private fun MusicAppRoot(
             runCatching {
                 val pi = MediaStore.createDeleteRequest(context.contentResolver, listOf(song.uri))
                 deleteSenderLauncher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-            }.onFailure {
-                pendingDeleteSong = null
-            }
+            }.onFailure { pendingDeleteSong = null }
         } else {
             val deleted = runCatching {
                 context.contentResolver.delete(song.uri, null, null) > 0 ||
@@ -349,6 +427,41 @@ private fun MusicAppRoot(
             }
             context.startActivity(Intent.createChooser(intent, "Share track"))
         }
+    }
+
+    fun playNextSong(song: Song) {
+        val ctrl = controller ?: return
+        val item = MediaItem.Builder().setMediaId(song.id.toString()).setUri(song.uri).build()
+        if (activeQueue.isEmpty() || ctrl.mediaItemCount == 0) {
+            activeQueue = listOf(song)
+            ctrl.setMediaItem(item)
+            ctrl.prepare()
+            ctrl.play()
+            currentSong = song
+        } else {
+            val insertIdx = (ctrl.currentMediaItemIndex + 1).coerceIn(0, ctrl.mediaItemCount)
+            ctrl.addMediaItem(insertIdx, item)
+            val updated = activeQueue.toMutableList()
+            updated.add(insertIdx.coerceIn(0, updated.size), song)
+            activeQueue = updated
+        }
+        statusMessage = "Playing next: ${song.title}"
+    }
+
+    fun addToQueueSong(song: Song) {
+        val ctrl = controller ?: return
+        val item = MediaItem.Builder().setMediaId(song.id.toString()).setUri(song.uri).build()
+        if (activeQueue.isEmpty() || ctrl.mediaItemCount == 0) {
+            activeQueue = listOf(song)
+            ctrl.setMediaItem(item)
+            ctrl.prepare()
+            ctrl.play()
+            currentSong = song
+        } else {
+            ctrl.addMediaItem(item)
+            activeQueue = activeQueue + song
+        }
+        statusMessage = "Added to queue: ${song.title}"
     }
 
     DisposableEffect(context) {
@@ -387,7 +500,6 @@ private fun MusicAppRoot(
                 durationMs = dur
                 isPlaying = ctrl.isPlaying
 
-                // Smooth crossfade volume ramp
                 if (crossfadeSec > 0 && dur > 0L && ctrl.isPlaying) {
                     val fadeMs = crossfadeSec * 1000L
                     val remaining = (dur - pos).coerceAtLeast(0L)
@@ -569,13 +681,22 @@ private fun MusicAppRoot(
                     songs = songs,
                     albums = albums,
                     artists = artists,
+                    playCounts = playCounts,
                     favoriteIds = favoriteIds,
                     currentSongId = currentSong?.id,
                     bottomPadding = bottomInset,
                     onSongClick = { list, idx, src -> playQueue(list, idx, src, shuffle = false) },
+                    onPlayNext = { playNextSong(it) },
+                    onAddToQueue = { addToQueueSong(it) },
                     onToggleFavorite = { songId -> favoriteIds = LocalStore.toggleFavorite(context, songId) },
+                    onAddToPlaylist = { addPlaylistSong = it },
+                    onShareSong = { shareSong(it) },
+                    onTrackInfo = { infoSong = it },
+                    onDeleteRequest = { confirmDeleteSong = it },
                     onAlbumClick = { selectedAlbum = it },
-                    onArtistClick = { selectedArtist = it }
+                    onArtistClick = { selectedArtist = it },
+                    onOpenArtistByName = { openArtistByName(it) },
+                    onOpenAlbumByName = { openAlbumByName(it) }
                 )
 
                 AppTab.PLAYLISTS -> PlaylistsScreen(
@@ -595,14 +716,41 @@ private fun MusicAppRoot(
                     query = searchQuery,
                     onQueryChange = { searchQuery = it },
                     songs = songs,
+                    albums = albums,
+                    artists = artists,
                     currentSongId = currentSong?.id,
                     bottomPadding = bottomInset,
                     onSongClick = { list, idx -> playQueue(list, idx, "Search", shuffle = false) },
-                    onArtistClick = { openArtistByName(it) }
+                    onAlbumClick = { selectedAlbum = it },
+                    onArtistClick = { selectedArtist = it },
+                    onArtistNameClick = { openArtistByName(it) }
                 )
             }
         }
 
+        // Transient action toast
+        AnimatedVisibility(
+            visible = statusMessage != null,
+            enter = fadeIn() + slideInVertically { -it / 2 },
+            exit = fadeOut() + slideOutVertically { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 42.dp)
+        ) {
+            statusMessage?.let { msg ->
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(SurfaceElevated)
+                        .border(1.dp, AccentMint.copy(alpha = 0.5f), RoundedCornerShape(50))
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                ) {
+                    Text(msg, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+
+        // Balanced full-width mini player & bottom navigation bar
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -710,6 +858,38 @@ private fun MusicAppRoot(
                 )
             }
         }
+    }
+
+    infoSong?.let { song ->
+        TrackInfoDialog(song = song, onDismiss = { infoSong = null })
+    }
+
+    confirmDeleteSong?.let { song ->
+        DeleteConfirmDialog(
+            song = song,
+            onDismiss = { confirmDeleteSong = null },
+            onConfirm = {
+                confirmDeleteSong = null
+                deleteSongPermanently(song)
+            }
+        )
+    }
+
+    addPlaylistSong?.let { song ->
+        AddToPlaylistDialog(
+            playlists = playlists,
+            onDismiss = { addPlaylistSong = null },
+            onAddToExisting = { plId ->
+                playlists = LocalStore.addSongToPlaylist(context, plId, song.id)
+                addPlaylistSong = null
+                statusMessage = "Added to playlist"
+            },
+            onCreateAndAdd = { name ->
+                playlists = LocalStore.createPlaylist(context, name, listOf(song.id))
+                addPlaylistSong = null
+                statusMessage = "Created \"$name\""
+            }
+        )
     }
 
     selectedAlbum?.let { album ->
@@ -977,15 +1157,40 @@ private fun LibraryScreen(
     songs: List<Song>,
     albums: List<AlbumGroup>,
     artists: List<ArtistGroup>,
+    playCounts: Map<Long, Int>,
     favoriteIds: Set<Long>,
     currentSongId: Long?,
     bottomPadding: Dp,
     onSongClick: (List<Song>, Int, String) -> Unit,
+    onPlayNext: (Song) -> Unit,
+    onAddToQueue: (Song) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onShareSong: (Song) -> Unit,
+    onTrackInfo: (Song) -> Unit,
+    onDeleteRequest: (Song) -> Unit,
     onAlbumClick: (AlbumGroup) -> Unit,
-    onArtistClick: (ArtistGroup) -> Unit
+    onArtistClick: (ArtistGroup) -> Unit,
+    onOpenArtistByName: (String) -> Unit,
+    onOpenAlbumByName: (String) -> Unit
 ) {
     var filter by remember { mutableStateOf(LibraryFilter.SONGS) }
+    var sortOption by remember { mutableStateOf(SongSortOption.NAME) }
+    var sortAscending by remember { mutableStateOf(true) }
+    var menuSong by remember { mutableStateOf<Song?>(null) }
+
+    val sortedSongs = remember(songs, sortOption, sortAscending, playCounts) {
+        val base = when (sortOption) {
+            SongSortOption.NAME -> songs.sortedBy { it.title.lowercase() }
+            SongSortOption.DATE -> songs.sortedBy { it.dateAdded }
+            SongSortOption.PLAYS -> songs.sortedBy { playCounts[it.id] ?: 0 }
+        }
+        if (sortAscending) base else base.reversed()
+    }
+
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val alphabet = remember { ('A'..'Z').map { it.toString() } + "#" }
 
     Column(modifier = Modifier.fillMaxSize().padding(top = 28.dp)) {
         Text(
@@ -995,7 +1200,7 @@ private fun LibraryScreen(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 20.dp)
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -1025,7 +1230,42 @@ private fun LibraryScreen(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        if (filter == LibraryFilter.SONGS) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SongSortOption.values().forEach { opt ->
+                    val active = sortOption == opt
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) SurfaceElevated else Color.Transparent)
+                            .border(1.dp, if (active) AccentMint.copy(alpha = 0.6f) else GlassBorder, RoundedCornerShape(10.dp))
+                            .noRippleClickable {
+                                if (sortOption == opt) sortAscending = !sortAscending
+                                else {
+                                    sortOption = opt
+                                    sortAscending = opt == SongSortOption.NAME
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        val arrow = if (active) (if (sortAscending) " ↑" else " ↓") else ""
+                        Text(
+                            "${opt.label}$arrow",
+                            color = if (active) AccentMint else TextMuted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         AnimatedContent(
             targetState = filter,
@@ -1034,45 +1274,71 @@ private fun LibraryScreen(
         ) { activeFilter ->
             when (activeFilter) {
                 LibraryFilter.SONGS -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottomPadding),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(songs.size, key = { songs[it].id }) { idx ->
-                            val song = songs[idx]
-                            val isActive = song.id == currentSongId
-                            val isFav = favoriteIds.contains(song.id)
-                            Row(
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = if (sortOption == SongSortOption.NAME) 34.dp else 20.dp,
+                                bottom = bottomPadding
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(sortedSongs.size, key = { sortedSongs[it].id }) { idx ->
+                                val song = sortedSongs[idx]
+                                val isActive = song.id == currentSongId
+                                SwipeableSongRow(
+                                    song = song,
+                                    isActive = isActive,
+                                    onClick = { onSongClick(sortedSongs, idx, "Library") },
+                                    onSwipeRightPlayNext = { onPlayNext(song) },
+                                    onSwipeLeftAddQueue = { onAddToQueue(song) },
+                                    onMoreClick = { menuSong = song }
+                                )
+                            }
+                        }
+
+                        // Alphabet fast-scroller on the right edge when sorted by Name
+                        if (sortOption == SongSortOption.NAME && sortedSongs.isNotEmpty()) {
+                            Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (isActive) SurfaceElevated else SurfaceSolid)
-                                    .border(1.dp, if (isActive) AccentMint.copy(alpha = 0.55f) else GlassBorder, RoundedCornerShape(14.dp))
-                                    .noRippleClickable { onSongClick(songs, idx, "Library") }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .align(Alignment.CenterEnd)
+                                    .padding(end = 4.dp, bottom = bottomPadding / 2)
+                                    .pointerInput(sortedSongs) {
+                                        detectVerticalDragGestures { change, _ ->
+                                            change.consume()
+                                            val frac = (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 0.999f)
+                                            val letterIdx = (frac * alphabet.size).toInt().coerceIn(0, alphabet.lastIndex)
+                                            val ch = alphabet[letterIdx]
+                                            val target = sortedSongs.indexOfFirst { s ->
+                                                val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
+                                                if (ch == "#") !first.isLetter() else first.toString() == ch
+                                            }
+                                            if (target >= 0) {
+                                                scope.launch { listState.scrollToItem(target) }
+                                            }
+                                        }
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
-                                AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
-                                Column(modifier = Modifier.weight(1f)) {
+                                alphabet.forEach { ch ->
                                     Text(
-                                        song.title,
-                                        color = if (isActive) AccentMint else TextPrimary,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = ch,
+                                        color = TextMuted.copy(alpha = 0.78f),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .noRippleClickable {
+                                                val target = sortedSongs.indexOfFirst { s ->
+                                                    val first = s.title.firstOrNull()?.uppercaseChar() ?: '#'
+                                                    if (ch == "#") !first.isLetter() else first.toString() == ch
+                                                }
+                                                if (target >= 0) scope.launch { listState.scrollToItem(target) }
+                                            }
+                                            .padding(horizontal = 3.dp)
                                     )
-                                    Text(song.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .noRippleClickable { onToggleFavorite(song.id) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    HeartFillIcon(tint = if (isFav) AccentMint else TextMuted.copy(alpha = 0.5f), size = 16.dp)
                                 }
                             }
                         }
@@ -1134,6 +1400,147 @@ private fun LibraryScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    menuSong?.let { song ->
+        val isFav = favoriteIds.contains(song.id)
+        AlertDialog(
+            onDismissRequest = { menuSong = null },
+            containerColor = SurfaceSolid,
+            title = { Text(song.title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Play next", color = AccentMint, fontWeight = FontWeight.Medium, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onPlayNext(song)
+                    }.padding(vertical = 3.dp))
+                    Text("Add to queue", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onAddToQueue(song)
+                    }.padding(vertical = 3.dp))
+                    Text(if (isFav) "Remove from favorites" else "Add to favorites", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onToggleFavorite(song.id)
+                    }.padding(vertical = 3.dp))
+                    Text("Add to playlist", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onAddToPlaylist(song)
+                    }.padding(vertical = 3.dp))
+                    HorizontalDivider(color = GlassBorder)
+                    Text("Go to artist (${song.artist})", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onOpenArtistByName(song.artist)
+                    }.padding(vertical = 3.dp))
+                    Text("Go to album (${song.album})", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onOpenAlbumByName(song.album)
+                    }.padding(vertical = 3.dp))
+                    Text("Share", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onShareSong(song)
+                    }.padding(vertical = 3.dp))
+                    Text("Track info", color = TextPrimary, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onTrackInfo(song)
+                    }.padding(vertical = 3.dp))
+                    HorizontalDivider(color = GlassBorder)
+                    Text("Delete permanently", color = Color(0xFFFF6B6B), fontWeight = FontWeight.Medium, modifier = Modifier.noRippleClickable {
+                        menuSong = null; onDeleteRequest(song)
+                    }.padding(vertical = 3.dp))
+                }
+            },
+            confirmButton = {
+                Text("Close", color = TextMuted, modifier = Modifier.noRippleClickable { menuSong = null }.padding(8.dp))
+            }
+        )
+    }
+}
+
+@Composable
+private fun SwipeableSongRow(
+    song: Song,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    onSwipeRightPlayNext: () -> Unit,
+    onSwipeLeftAddQueue: () -> Unit,
+    onMoreClick: () -> Unit
+) {
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val animatedOffset by animateFloatAsState(
+        targetValue = dragOffset,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "SwipeRow"
+    )
+    val threshold = 130f
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                when {
+                    animatedOffset > 20f -> AccentMint.copy(alpha = 0.25f)
+                    animatedOffset < -20f -> SurfaceElevated
+                    else -> Color.Transparent
+                }
+            )
+    ) {
+        if (animatedOffset > 25f) {
+            Text(
+                "Play next",
+                color = AccentMint,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp)
+            )
+        } else if (animatedOffset < -25f) {
+            Text(
+                "Queue +",
+                color = TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isActive) SurfaceElevated else SurfaceSolid)
+                .border(1.dp, if (isActive) AccentMint.copy(alpha = 0.55f) else GlassBorder, RoundedCornerShape(14.dp))
+                .pointerInput(song.id) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (dragOffset >= threshold) onSwipeRightPlayNext()
+                            else if (dragOffset <= -threshold) onSwipeLeftAddQueue()
+                            dragOffset = 0f
+                        },
+                        onDragCancel = { dragOffset = 0f },
+                        onHorizontalDrag = { _, delta ->
+                            dragOffset = (dragOffset + delta).coerceIn(-180f, 180f)
+                        }
+                    )
+                }
+                .noRippleClickable(onClick)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    song.title,
+                    color = if (isActive) AccentMint else TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(song.artist, color = TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .noRippleClickable(onMoreClick),
+                contentAlignment = Alignment.Center
+            ) {
+                MoreDotsIcon(tint = TextMuted, size = 14.dp)
             }
         }
     }
@@ -1674,13 +2081,29 @@ private fun SearchScreen(
     query: String,
     onQueryChange: (String) -> Unit,
     songs: List<Song>,
+    albums: List<AlbumGroup>,
+    artists: List<ArtistGroup>,
     currentSongId: Long?,
     bottomPadding: Dp,
     onSongClick: (List<Song>, Int) -> Unit,
-    onArtistClick: (String) -> Unit
+    onAlbumClick: (AlbumGroup) -> Unit,
+    onArtistClick: (ArtistGroup) -> Unit,
+    onArtistNameClick: (String) -> Unit
 ) {
     val trimmed = query.trim()
-    val filtered = remember(trimmed, songs) {
+    var showAllSongs by remember(trimmed) { mutableStateOf(false) }
+
+    val matchedArtists = remember(trimmed, artists) {
+        if (trimmed.isEmpty()) emptyList()
+        else artists.filter { it.name.contains(trimmed, ignoreCase = true) }
+    }
+    val matchedAlbums = remember(trimmed, albums) {
+        if (trimmed.isEmpty()) emptyList()
+        else albums.filter {
+            it.name.contains(trimmed, ignoreCase = true) || it.artist.contains(trimmed, ignoreCase = true)
+        }
+    }
+    val matchedSongs = remember(trimmed, songs) {
         if (trimmed.isEmpty()) emptyList()
         else songs.filter {
             it.title.contains(trimmed, ignoreCase = true) ||
@@ -1718,52 +2141,126 @@ private fun SearchScreen(
 
         if (trimmed.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
-                Text("Start typing to search your library", color = TextMuted, fontSize = 14.sp)
+                Text("Start typing to search songs, albums & artists", color = TextMuted, fontSize = 14.sp)
             }
-        } else if (filtered.isEmpty()) {
+        } else if (matchedSongs.isEmpty() && matchedAlbums.isEmpty() && matchedArtists.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding), contentAlignment = Alignment.Center) {
                 Text("No results for \"$trimmed\"", color = TextMuted, fontSize = 14.sp)
             }
         } else {
+            val visibleSongs = if (showAllSongs) matchedSongs else matchedSongs.take(8)
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(filtered.size, key = { "srch_${filtered[it].id}" }) { idx ->
-                    val song = filtered[idx]
-                    val active = song.id == currentSongId
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (active) SurfaceElevated else SurfaceSolid)
-                            .border(1.dp, if (active) AccentMint.copy(alpha = 0.55f) else GlassBorder, RoundedCornerShape(14.dp))
-                            .noRippleClickable { onSongClick(filtered, idx) }
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                song.title,
-                                color = if (active) AccentMint else TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                song.artist,
-                                color = TextMuted,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.noRippleClickable { onArtistClick(song.artist) }
-                            )
+                if (matchedArtists.isNotEmpty()) {
+                    item(key = "srch_artists") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Artists", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(matchedArtists, key = { "sa_${it.name}" }) { art ->
+                                    Column(
+                                        modifier = Modifier.width(86.dp).noRippleClickable { onArtistClick(art) },
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        AlbumArtBox(uri = art.artUri, size = 76.dp, radius = 38.dp)
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(art.name, color = TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
                         }
-                        Text(formatTime(song.durationMs), color = TextMuted, fontSize = 12.sp)
+                    }
+                }
+
+                if (matchedAlbums.isNotEmpty()) {
+                    item(key = "srch_albums") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Albums", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(matchedAlbums, key = { "sal_${it.name}_${it.artist}" }) { alb ->
+                                    Column(modifier = Modifier.width(104.dp).noRippleClickable { onAlbumClick(alb) }) {
+                                        AlbumArtBox(uri = alb.artUri, size = 104.dp, radius = 12.dp)
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(alb.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(alb.artist, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (matchedSongs.isNotEmpty()) {
+                    item(key = "srch_songs_hdr") {
+                        Text(
+                            "Songs (${matchedSongs.size})",
+                            color = TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 20.dp)
+                        )
+                    }
+                    items(visibleSongs.size, key = { "srch_${visibleSongs[it].id}" }) { idx ->
+                        val song = visibleSongs[idx]
+                        val active = song.id == currentSongId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) SurfaceElevated else SurfaceSolid)
+                                .border(1.dp, if (active) AccentMint.copy(alpha = 0.55f) else GlassBorder, RoundedCornerShape(14.dp))
+                                .noRippleClickable { onSongClick(matchedSongs, idx) }
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            AlbumArtBox(uri = song.albumArtUri, size = 46.dp, radius = 10.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    song.title,
+                                    color = if (active) AccentMint else TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    song.artist,
+                                    color = TextMuted,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.noRippleClickable { onArtistNameClick(song.artist) }
+                                )
+                            }
+                            Text(formatTime(song.durationMs), color = TextMuted, fontSize = 12.sp)
+                        }
+                    }
+
+                    if (!showAllSongs && matchedSongs.size > 8) {
+                        item(key = "srch_show_more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp)
+                                    .height(42.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(SurfaceSolid)
+                                    .border(1.dp, GlassBorder, RoundedCornerShape(14.dp))
+                                    .noRippleClickable { showAllSongs = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "Tampilkan selengkapnya (${matchedSongs.size - 8})",
+                                    color = AccentMint,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1868,7 +2365,7 @@ private fun BottomNavBar(
 ) {
     Row(
         modifier = Modifier
-            .width(276.dp)
+            .fillMaxWidth()
             .height(62.dp)
             .clip(RoundedCornerShape(31.dp))
             .background(SurfaceSolid)
@@ -1905,7 +2402,7 @@ private fun NavIconItem(
     )
     Column(
         modifier = Modifier
-            .width(56.dp)
+            .width(64.dp)
             .fillMaxHeight()
             .scale(scale)
             .noRippleClickable(onClick),
@@ -1960,7 +2457,8 @@ private fun NowPlayingFullScreen(
     var showTrackInfo by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var newPlName by remember { mutableStateOf("") }
+    var npDragY by remember { mutableFloatStateOf(0f) }
+    var upNextDragY by remember { mutableFloatStateOf(0f) }
 
     val synced = remember(lyrics) { lyrics.any { it.timeMs > 0L } }
     val activeLyricIndex = remember(positionMs, lyrics) {
@@ -1973,15 +2471,35 @@ private fun NowPlayingFullScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .offset { IntOffset(0, npDragY.roundToInt()) }
+            .background(BgMatte)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 24.dp, vertical = 22.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Drag down on top bar to dismiss Now Playing
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (npDragY > 140f) onDismiss()
+                                npDragY = 0f
+                            },
+                            onDragCancel = { npDragY = 0f },
+                            onVerticalDrag = { _, delta ->
+                                npDragY = (npDragY + delta).coerceAtLeast(0f)
+                            }
+                        )
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -2270,6 +2788,7 @@ private fun NowPlayingFullScreen(
             }
         }
 
+        // Docked "Up next" with dedicated drag-to-dismiss header (never triggers song tap)
         AnimatedVisibility(
             visible = showUpNext,
             enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
@@ -2280,50 +2799,68 @@ private fun NowPlayingFullScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.76f)
+                    .offset { IntOffset(0, upNextDragY.roundToInt()) }
                     .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .background(SurfaceSolid)
                     .border(1.dp, GlassBorder, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(38.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(TextMuted.copy(alpha = 0.4f))
-                        .noRippleClickable { showUpNext = false }
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (upNextDragY > 120f) showUpNext = false
+                                    upNextDragY = 0f
+                                },
+                                onDragCancel = { upNextDragY = 0f },
+                                onVerticalDrag = { change, delta ->
+                                    change.consume()
+                                    upNextDragY = (upNextDragY + delta).coerceAtLeast(0f)
+                                }
+                            )
+                        }
                 ) {
-                    Column {
-                        Text("Up next", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("${queue.size} songs", color = TextMuted, fontSize = 13.sp)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(42.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(TextMuted.copy(alpha = 0.45f))
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Up next", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text("${queue.size} songs", color = TextMuted, fontSize = 13.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                "Clear queue",
+                                color = AccentMint,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.noRippleClickable {
+                                    onClearQueue()
+                                    showUpNext = false
+                                }
+                            )
+                            Text(
+                                "Close",
+                                color = TextMuted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.noRippleClickable { showUpNext = false }
+                            )
+                        }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            "Clear queue",
-                            color = AccentMint,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.noRippleClickable {
-                                onClearQueue()
-                                showUpNext = false
-                            }
-                        )
-                        Text(
-                            "Close",
-                            color = TextMuted,
-                            fontSize = 13.sp,
-                            modifier = Modifier.noRippleClickable { showUpNext = false }
-                        )
-                    }
+                    Spacer(Modifier.height(12.dp))
                 }
-                Spacer(Modifier.height(14.dp))
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -2337,7 +2874,10 @@ private fun NowPlayingFullScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (current) AccentMint.copy(alpha = 0.14f) else Color.Transparent)
-                                .noRippleClickable { onQueueSongClick(idx) }
+                                .clickable(
+                                    indication = null,
+                                    interactionSource = remember { MutableInteractionSource() }
+                                ) { onQueueSongClick(idx) }
                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -2407,126 +2947,149 @@ private fun NowPlayingFullScreen(
     }
 
     if (showTrackInfo) {
-        val file = song.filePath?.let { File(it) }
-        val ext = file?.extension?.uppercase()?.ifBlank { "Unknown" } ?: "Unknown"
-        val sizeStr = file?.takeIf { it.exists() }?.length()?.let { formatFileSize(it) } ?: "Unknown"
-        AlertDialog(
-            onDismissRequest = { showTrackInfo = false },
-            containerColor = SurfaceSolid,
-            title = { Text("Track info", color = TextPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InfoRow("Title", song.title)
-                    InfoRow("Artist", song.artist)
-                    InfoRow("Album", song.album)
-                    InfoRow("Duration", formatTime(song.durationMs))
-                    InfoRow("Format", ext)
-                    InfoRow("File size", sizeStr)
-                    InfoRow("Path", song.filePath ?: "Unavailable")
-                }
-            },
-            confirmButton = {
-                Text("Close", color = AccentMint, modifier = Modifier.noRippleClickable { showTrackInfo = false }.padding(8.dp))
-            }
-        )
+        TrackInfoDialog(song = song, onDismiss = { showTrackInfo = false })
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            containerColor = SurfaceSolid,
-            title = { Text("Delete permanently?", color = TextPrimary) },
-            text = {
-                Text(
-                    "\"${song.title}\" will be permanently removed from your device.",
-                    color = TextMuted,
-                    fontSize = 14.sp
-                )
-            },
-            confirmButton = {
-                Text(
-                    "Delete",
-                    color = Color(0xFFFF6B6B),
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.noRippleClickable {
-                        showDeleteConfirm = false
-                        onDeleteSong()
-                    }.padding(8.dp)
-                )
-            },
-            dismissButton = {
-                Text(
-                    "Cancel",
-                    color = TextMuted,
-                    modifier = Modifier.noRippleClickable { showDeleteConfirm = false }.padding(8.dp)
-                )
+        DeleteConfirmDialog(
+            song = song,
+            onDismiss = { showDeleteConfirm = false },
+            onConfirm = {
+                showDeleteConfirm = false
+                onDeleteSong()
             }
         )
     }
 
     if (showAddDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            containerColor = SurfaceSolid,
-            title = { Text("Add to playlist", color = TextPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = newPlName,
-                            onValueChange = { newPlName = it },
-                            singleLine = true,
-                            placeholder = { Text("Create new playlist", color = TextMuted, fontSize = 13.sp) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(AccentMint)
-                                .noRippleClickable {
-                                    if (newPlName.isNotBlank()) {
-                                        onCreatePlaylistAndAdd(newPlName)
-                                        newPlName = ""
-                                        showAddDialog = false
-                                    }
-                                }
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("Add", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                    }
-
-                    if (playlists.isNotEmpty()) {
-                        HorizontalDivider(color = GlassBorder)
-                        LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
-                            items(playlists, key = { it.id }) { pl ->
-                                Text(
-                                    text = pl.name,
-                                    color = TextPrimary,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .noRippleClickable {
-                                            onAddToPlaylist(pl.id)
-                                            showAddDialog = false
-                                        }
-                                        .padding(vertical = 10.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+        AddToPlaylistDialog(
+            playlists = playlists,
+            onDismiss = { showAddDialog = false },
+            onAddToExisting = {
+                onAddToPlaylist(it)
+                showAddDialog = false
             },
-            confirmButton = {
-                Text("Close", color = TextMuted, modifier = Modifier.noRippleClickable { showAddDialog = false }.padding(8.dp))
+            onCreateAndAdd = {
+                onCreatePlaylistAndAdd(it)
+                showAddDialog = false
             }
         )
     }
+}
+
+@Composable
+private fun TrackInfoDialog(song: Song, onDismiss: () -> Unit) {
+    val file = song.filePath?.let { File(it) }
+    val ext = file?.extension?.uppercase()?.ifBlank { "Unknown" } ?: "Unknown"
+    val sizeStr = file?.takeIf { it.exists() }?.length()?.let { formatFileSize(it) } ?: "Unknown"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceSolid,
+        title = { Text("Track info", color = TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoRow("Title", song.title)
+                InfoRow("Artist", song.artist)
+                InfoRow("Album", song.album)
+                InfoRow("Duration", formatTime(song.durationMs))
+                InfoRow("Format", ext)
+                InfoRow("File size", sizeStr)
+                InfoRow("Path", song.filePath ?: "Unavailable")
+            }
+        },
+        confirmButton = {
+            Text("Close", color = AccentMint, modifier = Modifier.noRippleClickable(onDismiss).padding(8.dp))
+        }
+    )
+}
+
+@Composable
+private fun DeleteConfirmDialog(song: Song, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceSolid,
+        title = { Text("Delete permanently?", color = TextPrimary) },
+        text = {
+            Text(
+                "\"${song.title}\" will be permanently removed from your device.",
+                color = TextMuted,
+                fontSize = 14.sp
+            )
+        },
+        confirmButton = {
+            Text("Delete", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold, modifier = Modifier.noRippleClickable(onConfirm).padding(8.dp))
+        },
+        dismissButton = {
+            Text("Cancel", color = TextMuted, modifier = Modifier.noRippleClickable(onDismiss).padding(8.dp))
+        }
+    )
+}
+
+@Composable
+private fun AddToPlaylistDialog(
+    playlists: List<CustomPlaylist>,
+    onDismiss: () -> Unit,
+    onAddToExisting: (String) -> Unit,
+    onCreateAndAdd: (String) -> Unit
+) {
+    var newPlName by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceSolid,
+        title = { Text("Add to playlist", color = TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newPlName,
+                        onValueChange = { newPlName = it },
+                        singleLine = true,
+                        placeholder = { Text("Create new playlist", color = TextMuted, fontSize = 13.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AccentMint)
+                            .noRippleClickable {
+                                if (newPlName.isNotBlank()) {
+                                    onCreateAndAdd(newPlName)
+                                    newPlName = ""
+                                }
+                            }
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Add", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
+
+                if (playlists.isNotEmpty()) {
+                    HorizontalDivider(color = GlassBorder)
+                    LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                        items(playlists, key = { it.id }) { pl ->
+                            Text(
+                                text = pl.name,
+                                color = TextPrimary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .noRippleClickable { onAddToExisting(pl.id) }
+                                    .padding(vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Text("Close", color = TextMuted, modifier = Modifier.noRippleClickable(onDismiss).padding(8.dp))
+        }
+    )
 }
 
 @Composable
@@ -2568,7 +3131,6 @@ private fun SettingsEqualizerSheet(
         ) {
             Text("Settings", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
 
-            // Theme Section
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -2614,7 +3176,7 @@ private fun SettingsEqualizerSheet(
                     ) {
                         Column {
                             Text("Dynamic color", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            Text("Material You (Android 12+)", color = TextMuted, fontSize = 11.sp)
+                            Text("Follow playing song cover", color = TextMuted, fontSize = 11.sp)
                         }
                         Switch(
                             checked = useDynamicColor,
@@ -2650,7 +3212,6 @@ private fun SettingsEqualizerSheet(
                 }
             }
 
-            // Crossfade Section
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -2681,7 +3242,6 @@ private fun SettingsEqualizerSheet(
                 }
             }
 
-            // Equalizer Section
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -2777,7 +3337,7 @@ private fun SettingsEqualizerSheet(
 }
 
 @Composable
-private fun AlbumArtBox(uri: android.net.Uri?, size: Dp, radius: Dp) {
+private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp) {
     Box(
         modifier = Modifier
             .size(size)
