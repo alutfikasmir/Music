@@ -1,5 +1,7 @@
 package com.suaralokal.player
-
+import android.media.MediaMetadataRetriever
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.alpha
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
