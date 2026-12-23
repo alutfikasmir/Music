@@ -10,66 +10,6 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-enum class ThemeMode { DARK, AMOLED, LIGHT }
-
-enum class AccentPreset(val colorHex: Long) {
-    MINT(0xFF82D1B2),
-    SKY(0xFF7CB8FF),
-    CORAL(0xFFFF8F7A),
-    AMBER(0xFFF2C166),
-    LAVENDER(0xFFB39DFF),
-    ROSE(0xFFF48FB1)
-}
-
-data class Song(
-    val id: Long,
-    val title: String,
-    val artist: String,
-    val album: String,
-    val durationMs: Long,
-    val uri: Uri,
-    val albumArtUri: Uri?,
-    val dateAdded: Long,
-    val filePath: String?
-)
-
-data class AlbumGroup(
-    val name: String,
-    val artist: String,
-    val artUri: Uri?,
-    val songs: List<Song>
-)
-
-data class ArtistGroup(
-    val name: String,
-    val artUri: Uri?,
-    val albums: List<AlbumGroup>,
-    val songs: List<Song>
-)
-
-data class FolderGroup(
-    val name: String,
-    val path: String,
-    val songs: List<Song>
-)
-
-data class CustomPlaylist(
-    val id: String,
-    val name: String,
-    val songIds: List<Long>
-)
-
-data class MixPlaylist(
-    val title: String,
-    val subtitle: String,
-    val songs: List<Song>
-)
-
-data class LyricLine(
-    val timeMs: Long,
-    val text: String
-)
-
 data class LastSession(
     val songId: Long,
     val positionMs: Long,
