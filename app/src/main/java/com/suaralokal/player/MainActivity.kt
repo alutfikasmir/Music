@@ -463,14 +463,14 @@ private fun activeCardRadius(): Dp = when {
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
     VinylEnabled -> 14.dp
-    ExpressiveEnabled -> 16.dp
+    ExpressiveEnabled -> 20.dp
     else -> AppRadius.card
 }
 private fun activeSheetRadius(): Dp = when {
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
     VinylEnabled -> 18.dp
-    ExpressiveEnabled -> 30.dp
+    ExpressiveEnabled -> 28.dp
     else -> AppRadius.sheet
 }
 private fun activeDockRadius(): Dp = when {
@@ -505,6 +505,41 @@ private class ExpressiveOrganicShape(
         for (i in 0..steps) {
             val theta = (i.toFloat() / steps) * 2.0 * Math.PI
             val r = baseR * (1.0 + amplitude * kotlin.math.cos(lobes * theta))
+            val x = cx + (r * kotlin.math.cos(theta)).toFloat()
+            val y = cy + (r * kotlin.math.sin(theta)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
+// M3E morphing shape: blends a superellipse "squircle" (t = 0) into a 9-lobe cookie (t = 1)
+private class M3eMorphShape(
+    private val t: Float,
+    private val lobes: Int = 9,
+    private val amplitude: Float = 0.06f
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline {
+        val path = Path()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val half = minOf(size.width, size.height) / 2f
+        val tt = t.toDouble().coerceIn(0.0, 1.0)
+        val steps = 120
+        val exp = 5.0
+        val squircleNorm = 0.96 / 1.149 // superellipse n=5 reaches 1.149 on the diagonal
+        for (i in 0..steps) {
+            val theta = (i.toDouble() / steps) * 2.0 * Math.PI
+            val c = abs(kotlin.math.cos(theta))
+            val s = abs(kotlin.math.sin(theta))
+            val squircle = squircleNorm / Math.pow(Math.pow(c, exp) + Math.pow(s, exp), 1.0 / exp)
+            val cookie = 0.86 * (1.0 + amplitude * kotlin.math.cos(lobes * theta))
+            val r = (squircle * (1.0 - tt) + cookie * tt) * half
             val x = cx + (r * kotlin.math.cos(theta)).toFloat()
             val y = cy + (r * kotlin.math.sin(theta)).toFloat()
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
@@ -1088,9 +1123,10 @@ private suspend fun extractDominantColor(context: Context, uri: Uri?): Color? = 
     }.getOrNull()
 }
 
-private fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
+private fun Modifier.bounceClick(onClick: () -> Unit, onPressChange: ((Boolean) -> Unit)? = null): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    if (onPressChange != null) LaunchedEffect(pressed) { onPressChange(pressed) }
     val scale by animateFloatAsState(
         targetValue = when {
             !pressed -> 1f
@@ -1104,7 +1140,7 @@ private fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
             SwissEnabled -> tween(durationMillis = 65, easing = LinearEasing)
             CassetteEnabled -> tween(durationMillis = 80, easing = FastOutSlowInEasing)
             VinylEnabled -> spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
-            ExpressiveEnabled -> spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+            ExpressiveEnabled -> spring(dampingRatio = 0.8f, stiffness = 380f)
             else -> spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
         },
         label = "BounceScale"
@@ -6317,14 +6353,14 @@ private fun NowPlayingFullScreen(
     var isNpDragging by isNpDraggingState
     val animatedNpDragY by animateFloatAsState(
         targetValue = npDragY,
-        animationSpec = if (isNpDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (isNpDragging) spring(stiffness = Spring.StiffnessHigh) else if (ExpressiveEnabled) spring(dampingRatio = 0.8f, stiffness = 380f) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "NpDragY"
     )
     var upNextDragY by remember { mutableFloatStateOf(0f) }
     var isUpNextDragging by remember { mutableStateOf(false) }
     val animatedUpNextDragY by animateFloatAsState(
         targetValue = upNextDragY,
-        animationSpec = if (isUpNextDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (isUpNextDragging) spring(stiffness = Spring.StiffnessHigh) else if (ExpressiveEnabled) spring(dampingRatio = 0.8f, stiffness = 380f) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "UpNextDragY"
     )
 
@@ -7368,10 +7404,22 @@ private fun NowPlayingFullScreen(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
                 label = "M3ePlayMorph"
             )
+            var playPressed by remember { mutableStateOf(false) }
+            val playPressMorph by animateFloatAsState(
+                targetValue = if (playPressed) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                label = "M3ePlayPressMorph"
+            )
+            val playShownCorner = androidx.compose.ui.unit.lerp(playBtnCorner, 16.dp, playPressMorph)
             val coverScale by animateFloatAsState(
                 targetValue = if (isPlaying) 1f else 0.93f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
                 label = "M3eCoverScale"
+            )
+            val coverMorph by animateFloatAsState(
+                targetValue = if (isPlaying) 1f else 0f,
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                label = "M3eCoverMorph"
             )
 
             Box(
@@ -7479,10 +7527,7 @@ private fun NowPlayingFullScreen(
                         label = "M3eArtLyrics"
                     ) { lyricsMode ->
                         if (!lyricsMode) {
-                            val artShape = remember(isPlaying) {
-                                if (isPlaying) ExpressiveOrganicShape(lobes = 4, amplitude = 0.05f)
-                                else RoundedCornerShape(34.dp)
-                            }
+                            val artShape = remember(coverMorph) { M3eMorphShape(coverMorph) }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.86f)
@@ -7742,9 +7787,9 @@ private fun NowPlayingFullScreen(
                             modifier = Modifier
                                 .weight(1.35f)
                                 .height(84.dp)
-                                .clip(RoundedCornerShape(playBtnCorner))
+                                .clip(RoundedCornerShape(playShownCorner))
                                 .background(AccentMint)
-                                .bounceClick(onPlayPause),
+                                .bounceClick(onPlayPause, onPressChange = { playPressed = it }),
                             contentAlignment = Alignment.Center
                         ) {
                             AnimatedContent(
