@@ -403,6 +403,7 @@ private val AppTypography = Typography().let { base ->
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        request90HzRefreshRate()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -460,6 +461,35 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        request90HzRefreshRate()
+    }
+
+    private fun request90HzRefreshRate() {
+        val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+
+        val currentMode = currentDisplay.mode
+        val targetMode = currentDisplay.supportedModes
+            .filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            .minByOrNull { abs(it.refreshRate - 90f) }
+
+        window.attributes = window.attributes.apply {
+            if (targetMode != null) {
+                preferredDisplayModeId = targetMode.modeId
+            }
+            preferredRefreshRate = 90f
         }
     }
 }
