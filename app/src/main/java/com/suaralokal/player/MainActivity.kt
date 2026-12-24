@@ -6081,6 +6081,946 @@ private fun NowPlayingFullScreen(
             }
             .background(BgMatte, npShape)
     ) {
+        if (SwissEnabled) {
+            val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
+            val totalInQueue = queue.size.coerceAtLeast(1)
+            val formatBadge = remember(song.filePath) {
+                val ext = song.filePath?.substringAfterLast('.', "")?.uppercase().orEmpty()
+                when {
+                    ext.isNotBlank() && ext.length <= 4 -> "$ext · HI"
+                    else -> "OFFLINE"
+                }
+            }
+            val previewItems = remember(queue, activePosInQueue) {
+                if (queue.isEmpty()) listOf(song)
+                else {
+                    val start = activePosInQueue.coerceIn(0, queue.lastIndex)
+                    queue.subList(start, (start + 3).coerceAtMost(queue.size))
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .pointerInput(showLyrics) {
+                        if (!showLyrics) {
+                            detectVerticalDragGestures(
+                                onDragStart = { isNpDragging = true },
+                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                                onDragCancel = { isNpDragging = false; npDragY = 0f },
+                                onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                            )
+                        }
+                    }
+            ) {
+                // 1. Swiss Top Status Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .border(1.dp, GlassBorder, RoundedCornerShape(0.dp))
+                                .bounceClick(onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ChevronDownIcon(TextPrimary, 18.dp)
+                        }
+                        Text(
+                            text = "NOW PLAYING",
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.2.sp
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .background(AccentMint)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = formatBadge,
+                                color = OnAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .border(1.dp, GlassBorder, RoundedCornerShape(0.dp))
+                                .bounceClick(onOpenMoreSheet),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            MoreDotsIcon(TextPrimary, 16.dp)
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+
+                // 2. Swiss Sharp Square Cover / Lyrics Container
+                var coverDragX by remember(song.id) { mutableFloatStateOf(0f) }
+                val coverAnimX by animateFloatAsState(
+                    targetValue = coverDragX,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                    label = "SwissCoverSwipeX"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = showLyrics,
+                        transitionSpec = { FadeInTween togetherWith FadeOutTween },
+                        label = "SwissArtLyrics"
+                    ) { lyricsMode ->
+                        if (!lyricsMode) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                                    .widthIn(max = 320.dp)
+                                    .graphicsLayer {
+                                        translationX = coverAnimX
+                                        alpha = 1f - (abs(coverAnimX) / 900f).coerceIn(0f, 0.28f)
+                                    }
+                                    .border(1.dp, TextPrimary, RoundedCornerShape(0.dp))
+                                    .background(SurfaceSolid)
+                                    .pointerInput(song.id) {
+                                        val skipThreshold = 72.dp.toPx()
+                                        val maxCoverDrag = 110.dp.toPx()
+                                        detectHorizontalDragGestures(
+                                            onDragEnd = {
+                                                if (coverDragX < -skipThreshold) {
+                                                    qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onNext()
+                                                } else if (coverDragX > skipThreshold) {
+                                                    qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onPrev()
+                                                }
+                                                coverDragX = 0f
+                                            },
+                                            onDragCancel = { coverDragX = 0f },
+                                            onHorizontalDrag = { _, delta ->
+                                                coverDragX = (coverDragX + delta).coerceIn(-maxCoverDrag, maxCoverDrag)
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (song.albumArtUri != null) {
+                                    AsyncImage(
+                                        model = rememberArtworkRequest(song.albumArtUri),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    // Brutalist geometric placeholder inspired by Swiss reference
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(0.62f)
+                                                .background(Color(0xFF111111)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(72.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFFF4F3EF)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color(0xFF111111))
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(0.38f)
+                                                .background(AccentMint)
+                                                .padding(14.dp),
+                                            contentAlignment = Alignment.BottomStart
+                                        ) {
+                                            Text(
+                                                text = song.title.take(12).uppercase(),
+                                                color = OnAccent,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Black,
+                                                letterSpacing = (-0.5).sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .border(1.dp, TextPrimary, RoundedCornerShape(0.dp))
+                                    .background(SurfaceSolid),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (lyrics.isEmpty()) {
+                                    Text("NO LYRICS FOUND.", color = TextMuted, fontSize = 13.sp, letterSpacing = 1.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+                                } else {
+                                    val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        items(lyrics.size, key = { "sw_ly_$it" }) { idx ->
+                                            val isCurr = synced && idx == cIdx
+                                            Text(
+                                                text = lyrics[idx].text.uppercase(),
+                                                color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.5f else 0.9f),
+                                                fontSize = if (isCurr) 18.sp else 14.sp,
+                                                fontWeight = if (isCurr) FontWeight.Black else FontWeight.Medium,
+                                                letterSpacing = if (isCurr) (-0.3).sp else 0.4.sp,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+
+                // 3. Swiss Track Info Band
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = song.title.uppercase(),
+                            color = TextPrimary,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.6).sp,
+                            maxLines = 1,
+                            modifier = Modifier.basicMarquee()
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${song.artist} — ${song.album}".uppercase(),
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            letterSpacing = 0.8.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.noRippleClickable(onArtistClick)
+                        )
+                    }
+                    Text(
+                        text = String.format("%02d/%02d", activePosInQueue + 1, totalInQueue),
+                        color = AccentMint,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                    )
+                }
+                HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+
+                // 4. Swiss Sharp Hollow Rectangular Seekbar Band
+                var isDraggingSlider by remember(song.id) { mutableStateOf(false) }
+                var sliderDragValue by remember(song.id) { mutableFloatStateOf(0f) }
+                val playbackProgress = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                val shownProgress = if (isDraggingSlider) sliderDragValue else playbackProgress
+                val shownPositionMs = if (isDraggingSlider) (sliderDragValue * durationMs).toLong() else positionMs
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp)
+                            .pointerInput(song.id, durationMs) {
+                                detectTapGestures { offset ->
+                                    val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSeek((frac * durationMs).toLong())
+                                }
+                            }
+                            .pointerInput(song.id, durationMs) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { offset ->
+                                        isDraggingSlider = true
+                                        sliderDragValue = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    },
+                                    onDragEnd = {
+                                        onSeek((sliderDragValue * durationMs).toLong())
+                                        isDraggingSlider = false
+                                    },
+                                    onDragCancel = { isDraggingSlider = false },
+                                    onHorizontalDrag = { change, _ ->
+                                        change.consume()
+                                        sliderDragValue = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .border(1.dp, TextPrimary, RoundedCornerShape(0.dp))
+                                .padding(2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(shownProgress.coerceIn(0f, 1f))
+                                    .background(AccentMint)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = formatTime(shownPositionMs),
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        )
+                        Text(
+                            text = formatTime(durationMs),
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+
+                // 5. Swiss 3-Cell Full-Bleed Transport Controls Band
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(BgMatte)
+                            .bounceClick(onPrev),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PrevFillIcon(TextPrimary, 24.dp)
+                    }
+                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(GlassBorder))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(TextPrimary)
+                            .bounceClick(onPlayPause),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isPlaying) PauseFillIcon(BgMatte, 24.dp) else PlayFillIcon(BgMatte, 24.dp)
+                    }
+                    Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(GlassBorder))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(BgMatte)
+                            .bounceClick(onNext),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NextFillIcon(TextPrimary, 24.dp)
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+
+                // 6. Swiss Up Next / Catalog Inline Band + Compact Controls
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "UP NEXT / CATALOG",
+                        color = TextPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                        modifier = Modifier.noRippleClickable { showUpNext = true }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.noRippleClickable(onToggleFavorite)) {
+                            HeartOutlineIcon(if (isFavorite) AccentMint else TextMuted, isFavorite, 16.dp)
+                        }
+                        Box(modifier = Modifier.noRippleClickable(onToggleShuffle)) {
+                            ShuffleIcon(if (isShuffle) AccentMint else TextMuted, 16.dp)
+                        }
+                        Box(modifier = Modifier.noRippleClickable(onToggleRepeat)) {
+                            RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, 16.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                        }
+                        Box(modifier = Modifier.noRippleClickable { showLyrics = !showLyrics }) {
+                            LyricsMinimalIcon(if (showLyrics) AccentMint else TextMuted, 16.dp)
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+
+                previewItems.forEachIndexed { offset, item ->
+                    val globalIdx = activePosInQueue + offset
+                    val isCurrentRow = offset == 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isCurrentRow) TextPrimary else BgMatte)
+                            .noRippleClickable {
+                                if (isCurrentRow) showUpNext = true
+                                else if (globalIdx in queue.indices) onQueueSongClick(globalIdx)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = String.format("%02d", globalIdx + 1),
+                                color = if (isCurrentRow) AccentMint else TextMuted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                text = item.title.uppercase(),
+                                color = if (isCurrentRow) BgMatte else TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isCurrentRow) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = formatTime(item.durationMs),
+                            color = if (isCurrentRow) BgMatte else TextMuted,
+                            fontSize = 12.sp,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+                }
+            }
+        } else if (VinylEnabled) {
+            val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
+            val previewItems = remember(queue, activePosInQueue) {
+                if (queue.isEmpty()) listOf(song)
+                else {
+                    val start = activePosInQueue.coerceIn(0, queue.lastIndex)
+                    queue.subList(start, (start + 3).coerceAtMost(queue.size))
+                }
+            }
+            val vinylTransition = rememberInfiniteTransition(label = "VinylTurntableSpin")
+            val vinylAngle by vinylTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 12000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "VinylTurntableAngle"
+            )
+            val armAngle by animateFloatAsState(
+                targetValue = if (isPlaying) 24f else 0f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
+                label = "TonearmSwing"
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 10.dp)
+                    .pointerInput(showLyrics) {
+                        if (!showLyrics) {
+                            detectVerticalDragGestures(
+                                onDragStart = { isNpDragging = true },
+                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                                onDragCancel = { isNpDragging = false; npDragY = 0f },
+                                onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                            )
+                        }
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // 1. Minimal Analog Top Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Box(modifier = Modifier.size(38.dp).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
+                        ChevronDownIcon(TextMuted, 20.dp)
+                    }
+                    Text(
+                        text = "HI-FI  33⅓  RPM",
+                        color = AccentMint.copy(alpha = 0.85f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.0.sp
+                    )
+                    Box(modifier = Modifier.size(38.dp).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
+                        MoreDotsIcon(TextMuted, 18.dp)
+                    }
+                }
+
+                Spacer(Modifier.weight(0.6f))
+
+                // 2. Vinyl Turntable & Animated Tonearm / Lyrics
+                AnimatedContent(
+                    targetState = showLyrics,
+                    transitionSpec = { FadeInTween togetherWith FadeOutTween },
+                    label = "VinylArtLyrics"
+                ) { lyricsMode ->
+                    if (!lyricsMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.86f)
+                                .widthIn(max = 310.dp)
+                                .aspectRatio(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // Spinning vinyl disc
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize(0.92f)
+                                    .graphicsLayer { rotationZ = if (isPlaying) vinylAngle else 0f }
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF141210))
+                                    .border(1.5.dp, GlassBorder, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val maxR = size.minDimension / 2f
+                                    val grooveStep = maxR * 0.045f
+                                    var r = maxR * 0.44f
+                                    while (r < maxR * 0.96f) {
+                                        drawCircle(
+                                            color = Color(0xFFFFFFFF).copy(alpha = 0.045f),
+                                            radius = r,
+                                            style = Stroke(width = 0.9.dp.toPx())
+                                        )
+                                        r += grooveStep
+                                    }
+                                    drawArc(
+                                        color = Color(0xFFD49A45).copy(alpha = 0.10f),
+                                        startAngle = -60f,
+                                        sweepAngle = 50f,
+                                        useCenter = false,
+                                        style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
+                                    )
+                                }
+                                // Warm amber center label
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize(0.39f)
+                                        .clip(CircleShape)
+                                        .background(AccentMint)
+                                        .border(2.dp, Color(0xFF1A1613).copy(alpha = 0.35f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (song.albumArtUri != null) {
+                                        AsyncImage(
+                                            model = rememberArtworkRequest(song.albumArtUri),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.88f }
+                                        )
+                                    } else {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = song.artist.take(10).uppercase(),
+                                                color = OnAccent,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.8.sp,
+                                                maxLines = 1
+                                            )
+                                            Spacer(Modifier.height(10.dp))
+                                            Text(
+                                                text = "SIDE A",
+                                                color = OnAccent.copy(alpha = 0.8f),
+                                                fontSize = 7.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                letterSpacing = 1.sp
+                                            )
+                                        }
+                                    }
+                                    // Center spindle hole
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF141210))
+                                    )
+                                }
+                            }
+                            // Articulated classic brass/ivory tonearm
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        transformOrigin = TransformOrigin(0.90f, 0.10f)
+                                        rotationZ = armAngle
+                                    }
+                            ) {
+                                val pivot = Offset(size.width * 0.90f, size.height * 0.10f)
+                                val elbow = Offset(size.width * 0.74f, size.height * 0.34f)
+                                val headshell = Offset(size.width * 0.67f, size.height * 0.42f)
+
+                                // Pivot ring & center nut
+                                drawCircle(color = AccentMint, radius = 13.dp.toPx(), center = pivot)
+                                drawCircle(color = Color(0xFF1A1613), radius = 6.dp.toPx(), center = pivot)
+                                // Tonearm shaft
+                                drawLine(
+                                    color = Color(0xFFE6DEC8),
+                                    start = pivot,
+                                    end = elbow,
+                                    strokeWidth = 3.8.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                                // Angled headshell cartridge
+                                drawLine(
+                                    color = AccentMint,
+                                    start = elbow,
+                                    end = headshell,
+                                    strokeWidth = 8.dp.toPx(),
+                                    cap = StrokeCap.Butt
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.88f)
+                                .widthIn(max = 310.dp)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(SurfaceSolid)
+                                .border(1.dp, GlassBorder, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (lyrics.isEmpty()) {
+                                Text("No lyrics found for this record.", color = TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
+                            } else {
+                                val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(lyrics.size, key = { "vn_ly_$it" }) { idx ->
+                                        val isCurr = synced && idx == cIdx
+                                        Text(
+                                            text = lyrics[idx].text,
+                                            color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.55f else 0.9f),
+                                            fontSize = if (isCurr) 18.sp else 14.sp,
+                                            fontFamily = FontFamily.Serif,
+                                            fontWeight = if (isCurr) FontWeight.Bold else FontWeight.Normal,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.weight(0.6f))
+
+                // 3. Centered Classic Vinyl Sleeve Typography
+                Text(
+                    text = song.album.uppercase(),
+                    color = AccentMint,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 2.2.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.noRippleClickable(onAlbumClick)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = song.title,
+                    color = TextPrimary,
+                    fontSize = 29.sp,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth().basicMarquee()
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = song.artist,
+                    color = TextMuted,
+                    fontSize = 14.sp,
+                    fontFamily = FontFamily.Serif,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.noRippleClickable(onArtistClick)
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                // 4. Amplifier Fader Seekbar
+                var isDraggingSlider by remember(song.id) { mutableStateOf(false) }
+                var sliderDragValue by remember(song.id) { mutableFloatStateOf(0f) }
+                val playbackProgress = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                val shownProgress = if (isDraggingSlider) sliderDragValue else playbackProgress
+                val shownPositionMs = if (isDraggingSlider) (sliderDragValue * durationMs).toLong() else positionMs
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(34.dp)
+                        .pointerInput(song.id, durationMs) {
+                            detectTapGestures { offset ->
+                                val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSeek((frac * durationMs).toLong())
+                            }
+                        }
+                        .pointerInput(song.id, durationMs) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { offset ->
+                                    isDraggingSlider = true
+                                    sliderDragValue = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                onDragEnd = {
+                                    onSeek((sliderDragValue * durationMs).toLong())
+                                    isDraggingSlider = false
+                                },
+                                onDragCancel = { isDraggingSlider = false },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    sliderDragValue = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
+                        val cy = size.height / 2f
+                        val trackW = size.width
+                        val trackH = 5.dp.toPx()
+                        val activeW = (shownProgress.coerceIn(0f, 1f) * trackW)
+
+                        // Recessed track
+                        drawRoundRect(
+                            color = GlassBorder,
+                            topLeft = Offset(0f, cy - trackH / 2f),
+                            size = Size(trackW, trackH),
+                            cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                        )
+                        // Active warm brass fill
+                        if (activeW > 0f) {
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(AccentMint.copy(alpha = 0.7f), AccentMint)
+                                ),
+                                topLeft = Offset(0f, cy - trackH / 2f),
+                                size = Size(activeW, trackH),
+                                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                            )
+                        }
+                        // Rectangular analog amplifier fader thumb
+                        val thumbW = 11.dp.toPx()
+                        val thumbH = 22.dp.toPx()
+                        val tx = activeW.coerceIn(thumbW / 2f, (trackW - thumbW / 2f).coerceAtLeast(thumbW / 2f))
+                        drawRoundRect(
+                            color = Color(0xFFEAE3D5),
+                            topLeft = Offset(tx - thumbW / 2f, cy - thumbH / 2f),
+                            size = Size(thumbW, thumbH),
+                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        )
+                        // Dark center notch on fader thumb
+                        drawLine(
+                            color = Color(0xFF1A1613),
+                            start = Offset(tx - thumbW * 0.30f, cy),
+                            end = Offset(tx + thumbW * 0.30f, cy),
+                            strokeWidth = 1.8.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        text = formatTime(shownPositionMs),
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                    )
+                    Text(
+                        text = formatTime(durationMs),
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // 5. Classic Round Brass Transport Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceSolid)
+                            .border(1.dp, GlassBorder, CircleShape)
+                            .bounceClick(onPrev),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PrevFillIcon(TextPrimary, 20.dp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(blendColors(AccentMint, Color.White, 0.2f), AccentMint)
+                                )
+                            )
+                            .bounceClick(onPlayPause),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isPlaying) PauseFillIcon(OnAccent, 26.dp) else PlayFillIcon(OnAccent, 26.dp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(SurfaceSolid)
+                            .border(1.dp, GlassBorder, CircleShape)
+                            .bounceClick(onNext),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NextFillIcon(TextPrimary, 20.dp)
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                // Compact utility strip (Favorite / Shuffle / Repeat / Lyrics / Queue)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.size(34.dp).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                        HeartOutlineIcon(if (isFavorite) AccentMint else TextMuted, isFavorite, 18.dp)
+                    }
+                    Box(modifier = Modifier.size(34.dp).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
+                        ShuffleIcon(if (isShuffle) AccentMint else TextMuted, 18.dp)
+                    }
+                    Box(modifier = Modifier.size(34.dp).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
+                        RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                    }
+                    Box(modifier = Modifier.size(34.dp).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) {
+                        LyricsMinimalIcon(if (showLyrics) AccentMint else TextMuted, 18.dp)
+                    }
+                    Box(modifier = Modifier.size(34.dp).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) {
+                        QueueMinimalIcon(if (showUpNext) AccentMint else TextMuted, 18.dp)
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(thickness = 1.dp, color = GlassBorder)
+
+                // 6. Side A Vinyl Tracklist Preview
+                previewItems.forEachIndexed { offset, item ->
+                    val globalIdx = activePosInQueue + offset
+                    val isCurrentRow = offset == 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .noRippleClickable {
+                                if (isCurrentRow) showUpNext = true
+                                else if (globalIdx in queue.indices) onQueueSongClick(globalIdx)
+                            }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "A${globalIdx + 1}.  ${item.title}",
+                            color = if (isCurrentRow) AccentMint else TextMuted,
+                            fontSize = 13.sp,
+                            fontWeight = if (isCurrentRow) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 12.dp)
+                        )
+                        Text(
+                            text = formatTime(item.durationMs),
+                            color = if (isCurrentRow) AccentMint else TextMuted.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                }
+            }
+        } else {
+
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -6763,6 +7703,8 @@ private fun NowPlayingFullScreen(
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) { QueueMinimalIcon(queueTint, 21.dp) }
                 }
             }
+        }
+
         }
 
         // Glass Up Next Panel with dimmed scrim above
