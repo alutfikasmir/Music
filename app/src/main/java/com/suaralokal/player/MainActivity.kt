@@ -11488,6 +11488,13 @@ private fun BoxScope.DefaultNowPlaying(
 
 }
 
+private fun formatBraunTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    return "${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}"
+}
+
 @Composable
 private fun BraunButton(
     size: Dp,
@@ -11517,7 +11524,7 @@ private fun BraunTickSeekbar(progress: Float, onDrag: (Float) -> Unit, onDone: (
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(52.dp)
             .pointerInput(Unit) {
                 detectTapGestures {
                     drag((it.x / size.width).coerceIn(0f, 1f))
@@ -11543,48 +11550,40 @@ private fun BraunTickSeekbar(progress: Float, onDrag: (Float) -> Unit, onDone: (
             val x = i * gap
             val isMajor = i % 5 == 0
             val halfH = when {
-                isMajor -> 10.dp.toPx()
-                i % 2 == 0 -> 6.dp.toPx()
-                else -> 4.dp.toPx()
+                isMajor -> 12.dp.toPx()
+                i % 2 == 0 -> 7.5.dp.toPx()
+                else -> 4.5.dp.toPx()
             }
             val color = if (x <= activeX) past else future
             val stroke = if (isMajor) 1.5.dp.toPx() else 1.dp.toPx()
             drawLine(color, Offset(x, centerY - halfH), Offset(x, centerY + halfH), stroke)
         }
-        // Playhead vertikal tinggi
         drawLine(head, Offset(activeX, 2.dp.toPx()), Offset(activeX, this.size.height - 2.dp.toPx()), 2.5.dp.toPx())
     }
 }
 
 @Composable
-private fun BraunSwitch(
-    active: Boolean,
-    onClick: () -> Unit,
-    icon: (@Composable (Color) -> Unit)? = null
-) {
+private fun BraunSwitch(active: Boolean, onClick: () -> Unit) {
     val trackColor = if (active) AccentMint else SurfaceElevated
     val knobAlign = if (active) Alignment.CenterEnd else Alignment.CenterStart
     Box(
         Modifier
-            .width(56.dp)
-            .height(30.dp)
+            .width(66.dp)
+            .height(34.dp)
             .clip(CircleShape)
             .background(trackColor)
             .border(1.dp, if (active) AccentMint else GlassBorder, CircleShape)
             .bounceClick(onClick)
-            .padding(3.dp),
+            .padding(4.dp),
         contentAlignment = knobAlign
     ) {
         Box(
             Modifier
-                .size(22.dp)
+                .size(26.dp)
                 .clip(CircleShape)
                 .background(if (active) OnAccent else SurfaceSolid)
-                .border(1.dp, if (active) Color.Transparent else GlassBorder, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            icon?.invoke(if (active) AccentMint else TextPrimary)
-        }
+                .border(1.dp, if (active) Color.Transparent else GlassBorder, CircleShape)
+        )
     }
 }
 
@@ -11605,7 +11604,10 @@ private fun BraunNowPlaying(
     var seek by remember(song.id) { mutableStateOf<Float?>(null) }
     val progress = seek ?: if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val shownMs = seek?.let { (it * durationMs).toLong() } ?: positionMs
-    val tnum = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+    val tnum = LocalTextStyle.current.copy(
+        fontFamily = FontFamily.Monospace,
+        fontFeatureSettings = "tnum"
+    )
     val format = song.filePath?.substringAfterLast('.', "")?.uppercase()?.takeIf { it.length in 1..4 } ?: "AUDIO"
 
     Column(
@@ -11624,24 +11626,24 @@ private fun BraunNowPlaying(
                 )
             }
     ) {
-        // 1. Top bar (minimal tanpa lingkaran border)
-        Box(Modifier.fillMaxWidth().height(44.dp)) {
+        // 1. Top bar
+        Box(Modifier.fillMaxWidth().height(48.dp)) {
             Box(Modifier.align(Alignment.CenterStart)) {
-                BraunButton(40.dp, onDismiss) { ChevronDownIcon(TextPrimary, 18.dp) }
+                BraunButton(44.dp, onDismiss) { ChevronDownIcon(TextPrimary, 20.dp) }
             }
             Text(
                 sourceName,
                 color = TextPrimary,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 88.dp)
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 92.dp)
             )
-            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                BraunButton(40.dp, { showUpNext = true }) { QueueMinimalIcon(TextPrimary, 18.dp) }
-                BraunButton(40.dp, onOpenMoreSheet) { MoreDotsIcon(TextPrimary, 18.dp) }
+            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                BraunButton(44.dp, { showUpNext = true }) { QueueMinimalIcon(TextPrimary, 20.dp) }
+                BraunButton(44.dp, onOpenMoreSheet) { MoreDotsIcon(TextPrimary, 20.dp) }
             }
         }
 
@@ -11652,7 +11654,7 @@ private fun BraunNowPlaying(
         ) {
             Box(
                 Modifier
-                    .size(100.dp)
+                    .size(104.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(SurfaceElevated)
                     .border(1.dp, GlassBorder, RoundedCornerShape(8.dp)),
@@ -11661,18 +11663,18 @@ private fun BraunNowPlaying(
                 DiscIcon(TextMuted, 28.dp)
                 song.albumArtUri?.let {
                     AsyncImage(
-                        model = rememberArtworkRequest(it, targetSize = 100.dp),
+                        model = rememberArtworkRequest(it, targetSize = 104.dp),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Column(Modifier.weight(1f).padding(start = 18.dp)) {
                 Text(
                     song.title,
                     color = TextPrimary,
-                    fontSize = 20.sp,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -11680,7 +11682,7 @@ private fun BraunNowPlaying(
                 Text(
                     song.artist,
                     color = TextMuted,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
@@ -11688,11 +11690,10 @@ private fun BraunNowPlaying(
             }
         }
 
-        // 3. Area kosong / lirik ringkas dengan grid divider halus
-        HorizontalDivider(Modifier.padding(top = 28.dp), 1.dp, GlassBorder.copy(alpha = 0.5f))
+        // 3. Area kosong / lirik ringkas
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.Center
         ) {
             if (showLyrics) {
                 val first = if (synced) activeLyricIndex else 0
@@ -11703,84 +11704,105 @@ private fun BraunNowPlaying(
                         color = if (i == 0 && synced) TextPrimary else TextMuted,
                         fontSize = 17.sp,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 5.dp)
                     )
                 }
             }
         }
 
-        // 4. Readout waktu besar
+        // 4. Readout waktu besar rata tengah (persis referensi)
+        HorizontalDivider(thickness = 1.dp, color = GlassBorder.copy(alpha = 0.6f))
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            verticalAlignment = Alignment.Bottom
+            Modifier.fillMaxWidth().padding(vertical = 26.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(formatTime(shownMs), color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Light, style = tnum)
-            Text(" / " + formatTime(durationMs), color = TextMuted, fontSize = 40.sp, fontWeight = FontWeight.Light, style = tnum)
+            Text(
+                formatBraunTime(shownMs),
+                color = TextPrimary,
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-1).sp,
+                style = tnum
+            )
+            Text(
+                " / ",
+                color = TextMuted,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Light,
+                style = tnum
+            )
+            Text(
+                formatBraunTime(durationMs),
+                color = TextMuted,
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-1).sp,
+                style = tnum
+            )
         }
+        HorizontalDivider(thickness = 1.dp, color = GlassBorder.copy(alpha = 0.6f))
 
         // 5. Tick seekbar
+        Spacer(Modifier.height(20.dp))
         BraunTickSeekbar(progress, { seek = it }) {
             seek?.let { onSeek((it * durationMs).toLong()) }
             seek = null
         }
-        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(shownMs), color = TextMuted, fontSize = 11.sp, style = tnum)
-            Text(formatTime(durationMs), color = TextMuted, fontSize = 11.sp, style = tnum)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatBraunTime(shownMs), color = TextMuted, fontSize = 12.sp, style = tnum)
+            Text(formatBraunTime(durationMs), color = TextMuted, fontSize = 12.sp, style = tnum)
         }
 
-        // 6. Kontrol utama
+        // 6. Kontrol utama (besar dan lega)
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 24.dp),
+            Modifier.fillMaxWidth().padding(vertical = 32.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Shuffle berbentuk pill tipis seperti di preview
             Box(
                 Modifier
-                    .width(58.dp)
-                    .height(34.dp)
+                    .width(74.dp)
+                    .height(44.dp)
                     .clip(CircleShape)
                     .background(if (isShuffle) AccentMint.copy(alpha = 0.14f) else SurfaceSolid)
                     .border(1.dp, if (isShuffle) AccentMint else GlassBorder, CircleShape)
                     .bounceClick(onToggleShuffle),
                 contentAlignment = Alignment.Center
             ) {
-                ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 16.dp)
+                ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 20.dp)
             }
-            BraunButton(48.dp, onPrev) { PrevFillIcon(TextPrimary, 20.dp) }
-            BraunButton(64.dp, onPlayPause, fill = AccentMint) {
-                if (isPlaying) PauseFillIcon(OnAccent, 24.dp) else PlayFillIcon(OnAccent, 24.dp)
+            BraunButton(54.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
+            BraunButton(78.dp, onPlayPause, fill = AccentMint) {
+                if (isPlaying) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
             }
-            BraunButton(48.dp, onNext) { NextFillIcon(TextPrimary, 20.dp) }
-            BraunButton(44.dp, onToggleRepeat) {
-                RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextPrimary, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
+            BraunButton(54.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
+            BraunButton(48.dp, onToggleRepeat) {
+                RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
             }
         }
 
-        // 7. Baris status hardware (toggle switch fisik + chip format)
+        // 7. Baris status hardware (polos & proporsional)
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BraunSwitch(isFavorite, onToggleFavorite) { color ->
-                HeartOutlineIcon(color, isFavorite, 12.dp)
-            }
+            BraunSwitch(isFavorite, onToggleFavorite)
             Text(
                 format,
                 color = TextMuted,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.sp,
+                letterSpacing = 1.2.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
                     .background(SurfaceElevated)
                     .border(1.dp, GlassBorder, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 18.dp, vertical = 8.dp)
             )
-            BraunSwitch(showLyrics, { showLyrics = !showLyrics }) { color ->
-                LyricsMinimalIcon(color, 12.dp)
-            }
+            BraunSwitch(showLyrics) { showLyrics = !showLyrics }
         }
     }
 }
