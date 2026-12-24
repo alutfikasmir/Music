@@ -1394,7 +1394,7 @@ class MainActivity : ComponentActivity() {
             var uiStyleMode by remember { mutableStateOf(loadUiStyleMode(context)) }
             var artworkAccent by remember { mutableStateOf<Color?>(null) }
 
-            SideEffect {
+            remember(themeMode, useDynamicColor, artworkAccent, uiStyleMode) {
                 applyThemePalette(themeMode, useDynamicColor, artworkAccent, uiStyleMode)
             }
 
