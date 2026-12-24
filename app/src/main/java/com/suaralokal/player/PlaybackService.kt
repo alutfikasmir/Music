@@ -97,6 +97,7 @@ class PlaybackService : MediaSessionService() {
         return ExoPlayer.Builder(this)
             .setAudioAttributes(audioAttributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(handleAudioFocus)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
     }
 
