@@ -75,7 +75,14 @@ object EqualizerController {
 
 object CrossfadeConfig {
     @Volatile
+    var onChanged: (() -> Unit)? = null
+
+    @Volatile
     var seconds: Int = 0
+        set(value) {
+            field = value
+            onChanged?.invoke()
+        }
 }
 
 class PlaybackService : MediaSessionService() {
@@ -85,6 +92,7 @@ class PlaybackService : MediaSessionService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var isCrossfading = false
+    private var isCrossfadeLoopRunning = false
     private var crossfadeStartMs = 0L
     private var crossfadeDurationMs = 0L
 
@@ -101,14 +109,47 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
+    private fun startCrossfadeLoop() {
+        if (isCrossfadeLoopRunning) return
+        if (CrossfadeConfig.seconds <= 0) return
+        if (!activePlayer.isPlaying && !isCrossfading) return
+        isCrossfadeLoopRunning = true
+        handler.post(crossfadeRunnable)
+    }
+
+    private fun stopCrossfadeLoop() {
+        isCrossfadeLoopRunning = false
+        handler.removeCallbacks(crossfadeRunnable)
+    }
+
+    private fun syncCrossfadeLoop() {
+        handler.post {
+            if (!::activePlayer.isInitialized) return@post
+            if (CrossfadeConfig.seconds > 0 && (activePlayer.isPlaying || isCrossfading)) {
+                startCrossfadeLoop()
+            } else {
+                if (isCrossfading) cancelCrossfade()
+                if (activePlayer.volume != 1f) activePlayer.volume = 1f
+                stopCrossfadeLoop()
+            }
+        }
+    }
+
     private val sessionListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             EqualizerController.attachToSession(audioSessionId)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying && isCrossfading && activePlayer.playbackState != Player.STATE_ENDED) {
-                cancelCrossfade()
+            if (isPlaying) {
+                startCrossfadeLoop()
+            } else {
+                if (isCrossfading && activePlayer.playbackState != Player.STATE_ENDED) {
+                    cancelCrossfade()
+                }
+                if (!isCrossfading) {
+                    stopCrossfadeLoop()
+                }
             }
         }
 
@@ -125,19 +166,23 @@ class PlaybackService : MediaSessionService() {
             if (sec <= 0) {
                 if (isCrossfading) cancelCrossfade()
                 if (activePlayer.volume != 1f) activePlayer.volume = 1f
-                handler.postDelayed(this, 300)
+                stopCrossfadeLoop()
                 return
             }
 
             if (isCrossfading) {
                 if (!activePlayer.isPlaying && activePlayer.playbackState == Player.STATE_ENDED) {
                     finishCrossfadeSwap()
-                    handler.postDelayed(this, 150)
+                    if (activePlayer.isPlaying) {
+                        handler.postDelayed(this, 150)
+                    } else {
+                        stopCrossfadeLoop()
+                    }
                     return
                 }
                 if (!activePlayer.isPlaying) {
                     cancelCrossfade()
-                    handler.postDelayed(this, 200)
+                    stopCrossfadeLoop()
                     return
                 }
                 val elapsed = System.currentTimeMillis() - crossfadeStartMs
@@ -154,12 +199,17 @@ class PlaybackService : MediaSessionService() {
                 return
             }
 
+            if (!activePlayer.isPlaying) {
+                stopCrossfadeLoop()
+                return
+            }
+
             val dur = activePlayer.duration
             val pos = activePlayer.currentPosition
             val hasNext = activePlayer.hasNextMediaItem()
             val validDuration = dur != C.TIME_UNSET && dur > 2000L
 
-            if (activePlayer.isPlaying && hasNext && validDuration && activePlayer.repeatMode != Player.REPEAT_MODE_ONE) {
+            if (hasNext && validDuration && activePlayer.repeatMode != Player.REPEAT_MODE_ONE) {
                 val fadeMs = (sec * 1000L).coerceAtMost(dur / 2L)
                 if (fadeMs > 300L && pos >= (dur - fadeMs)) {
                     startCrossfade(fadeMs)
@@ -249,7 +299,8 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(sessionIntent)
             .build()
 
-        handler.post(crossfadeRunnable)
+        CrossfadeConfig.onChanged = { syncCrossfadeLoop() }
+        syncCrossfadeLoop()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -257,6 +308,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        CrossfadeConfig.onChanged = null
+        stopCrossfadeLoop()
         handler.removeCallbacksAndMessages(null)
         activePlayer.removeListener(sessionListener)
         standbyPlayer.removeListener(sessionListener)
