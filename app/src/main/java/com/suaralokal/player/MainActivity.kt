@@ -184,7 +184,7 @@ private fun activeHeaderFontFamily(): FontFamily = when {
     else -> InterFontFamily
 }
 private fun activeButtonShape(): androidx.compose.ui.graphics.Shape = when {
-    ZineEnabled -> RoundedCornerShape(4.dp)
+    ZineEnabled -> RoundedCornerShape(0.dp)
     BraunEnabled -> CircleShape
     SwissEnabled -> RoundedCornerShape(0.dp)
     CassetteEnabled -> RoundedCornerShape(6.dp)
@@ -423,14 +423,14 @@ private val DangerRed = Color(0xFFFF6B6B)
 private val SheetScrim = Color.Black.copy(alpha = 0.62f)
 private object AppRadius {
     val thumbSm: Dp get() = when {
-        ZineEnabled -> 2.dp
+        ZineEnabled -> 0.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 4.dp
         VinylEnabled -> 8.dp
         else -> 10.dp
     }
     val thumbMd: Dp get() = when {
-        ZineEnabled -> 4.dp
+        ZineEnabled -> 0.dp
         BraunEnabled -> 8.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -438,7 +438,7 @@ private object AppRadius {
         else -> 14.dp
     }
     val thumbLg: Dp get() = when {
-        ZineEnabled -> 4.dp
+        ZineEnabled -> 0.dp
         BraunEnabled -> 8.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -446,7 +446,7 @@ private object AppRadius {
         else -> 24.dp
     }
     val control: Dp get() = when {
-        ZineEnabled -> 4.dp
+        ZineEnabled -> 0.dp
         BraunEnabled -> 14.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -454,7 +454,7 @@ private object AppRadius {
         else -> 14.dp
     }
     val card: Dp get() = when {
-        ZineEnabled -> 4.dp
+        ZineEnabled -> 0.dp
         BraunEnabled -> 16.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -462,14 +462,14 @@ private object AppRadius {
         else -> 18.dp
     }
     val sheet: Dp get() = when {
-        ZineEnabled -> 4.dp
+        ZineEnabled -> 0.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
         VinylEnabled -> 18.dp
         else -> 28.dp
     }
     val dock: Dp get() = when {
-        ZineEnabled -> 4.dp
+        ZineEnabled -> 0.dp
         BraunEnabled -> 18.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -477,7 +477,7 @@ private object AppRadius {
         else -> 30.dp
     }
     val dockInner: Dp get() = when {
-        ZineEnabled -> 2.dp
+        ZineEnabled -> 0.dp
         BraunEnabled -> 14.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 4.dp
@@ -485,7 +485,7 @@ private object AppRadius {
         else -> 23.dp
     }
     val pill: Int get() = when {
-        ZineEnabled -> 8
+        ZineEnabled -> 0
         SwissEnabled -> 0
         CassetteEnabled -> 6
         VinylEnabled -> 24
@@ -493,7 +493,7 @@ private object AppRadius {
     }
 }
 private fun activeCardRadius(): Dp = when {
-    ZineEnabled -> 4.dp
+    ZineEnabled -> 0.dp
     BraunEnabled -> 16.dp
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
@@ -502,7 +502,7 @@ private fun activeCardRadius(): Dp = when {
     else -> AppRadius.card
 }
 private fun activeSheetRadius(): Dp = when {
-    ZineEnabled -> 4.dp
+    ZineEnabled -> 0.dp
     BraunEnabled -> 16.dp
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
@@ -511,7 +511,7 @@ private fun activeSheetRadius(): Dp = when {
     else -> AppRadius.sheet
 }
 private fun activeDockRadius(): Dp = when {
-    ZineEnabled -> 4.dp
+    ZineEnabled -> 0.dp
     BraunEnabled -> 18.dp
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
@@ -520,7 +520,7 @@ private fun activeDockRadius(): Dp = when {
     else -> AppRadius.dock
 }
 private fun activeControlShape(): androidx.compose.ui.graphics.Shape = when {
-    ZineEnabled -> RoundedCornerShape(4.dp)
+    ZineEnabled -> RoundedCornerShape(0.dp)
     BraunEnabled -> RoundedCornerShape(12.dp)
     SwissEnabled -> RoundedCornerShape(0.dp)
     CassetteEnabled -> RoundedCornerShape(6.dp)
@@ -6548,7 +6548,7 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                             .clip(RoundedCornerShape(0.dp))
                             .background(AccentMint)
                         ZineEnabled -> it
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(0.dp))
                             .background(AccentMint)
                         BraunEnabled -> it
                             .clip(RoundedCornerShape(14.dp))
@@ -11890,7 +11890,9 @@ private fun BraunNowPlaying(
 
 private fun formatZineTime(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    return "${totalSec / 60L}:${(totalSec % 60L).toString().padStart(2, '0')}"
+    val min = (totalSec / 60L).toString().padStart(2, '0')
+    val sec = (totalSec % 60L).toString().padStart(2, '0')
+    return "$min:$sec"
 }
 
 // Bintik toner khas mesin fotokopi. Posisi dihitung sekali per ukuran layar.
@@ -11903,40 +11905,37 @@ private fun Modifier.tonerGrain(ink: Color): Modifier = drawWithCache {
     }
 }
 
-// Tombol bersudut tegas dengan bayangan cetak solid.
-// Isi tombol harus buram agar bayangan tidak tembus ke ikon.
+// Tombol kotak datar khas zine cetak
 @Composable
 private fun ZineButton(
-    width: Dp,
-    height: Dp,
     onClick: () -> Unit,
-    fill: Color = BgMatte,
-    hasShadow: Boolean = true,
+    modifier: Modifier,
+    fill: Color = Color.Transparent,
+    borderWidth: Dp = 2.dp,
     content: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(4.dp)
-    Box(Modifier.size(width, height).bounceClick(onClick)) {
-        if (hasShadow) {
-            Box(Modifier.matchParentSize().offset(x = 3.dp, y = 3.dp).background(TextPrimary, shape))
-        }
-        Box(
-            Modifier.matchParentSize().background(fill, shape).border(2.dp, TextPrimary, shape),
-            contentAlignment = Alignment.Center
-        ) { content() }
-    }
+    Box(
+        modifier = modifier
+            .bounceClick(onClick) // lebih dulu, agar kotak dan garis ikut mengecil saat ditekan
+            .background(fill)
+            .then(if (borderWidth > 0.dp) Modifier.border(borderWidth, TextPrimary) else Modifier),
+        contentAlignment = Alignment.Center
+    ) { content() }
 }
 
+// Seekbar balok solid dengan border tebal & playhead vertikal
 @Composable
-private fun ZineTickSeekbar(progress: Float, onDrag: (Float) -> Unit, onDone: () -> Unit) {
+private fun ZineBarSeekbar(progress: Float, onDrag: (Float) -> Unit, onDone: () -> Unit) {
     val drag by rememberUpdatedState(onDrag)
     val done by rememberUpdatedState(onDone)
-    val past = AccentMint
+    val fill = AccentMint
     val ink = TextPrimary
+    val trackBg = BgMatte
 
     Canvas(
         Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(34.dp)
             .pointerInput(Unit) {
                 detectTapGestures {
                     drag((it.x / size.width).coerceIn(0f, 1f))
@@ -11953,27 +11952,22 @@ private fun ZineTickSeekbar(progress: Float, onDrag: (Float) -> Unit, onDone: ()
                 }
             }
     ) {
-        val count = (this.size.width / 5.dp.toPx()).toInt().coerceAtLeast(10)
-        val gap = this.size.width / (count - 1)
-        val activeX = progress.coerceIn(0f, 1f) * this.size.width
-        val centerY = this.size.height / 2f
+        val outline = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+        val barH = 12.dp.toPx()
+        val barTop = (this.size.height - barH) / 2f
+        val activeW = progress.coerceIn(0f, 1f) * this.size.width
 
-        repeat(count) { i ->
-            val x = i * gap
-            val halfH = if (i % 5 == 0) 11.dp.toPx() else 6.dp.toPx()
-            val played = x <= activeX
-            drawLine(
-                if (played) past else ink,
-                Offset(x, centerY - halfH),
-                Offset(x, centerY + halfH),
-                if (played) 2.5.dp.toPx() else 1.dp.toPx()
-            )
-        }
-        drawRect(
-            color = ink,
-            topLeft = Offset(activeX - 3.dp.toPx(), centerY - 16.dp.toPx()),
-            size = Size(6.dp.toPx(), 32.dp.toPx())
+        drawRect(trackBg, Offset(0f, barTop), Size(this.size.width, barH))
+        drawRect(fill, Offset(0f, barTop), Size(activeW, barH))
+        drawRect(ink, Offset(0f, barTop), Size(this.size.width, barH), style = outline)
+
+        val thumb = Size(9.dp.toPx(), 26.dp.toPx())
+        val thumbAt = Offset(
+            (activeW - thumb.width / 2f).coerceIn(0f, this.size.width - thumb.width),
+            (this.size.height - thumb.height) / 2f
         )
+        drawRect(fill, thumbAt, thumb)
+        drawRect(ink, thumbAt, thumb, style = outline)
     }
 }
 
@@ -11997,7 +11991,7 @@ private fun ZineNowPlaying(
     val tnum = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum")
     val format = song.filePath?.substringAfterLast('.', "")?.uppercase()?.takeIf { it.length in 1..4 } ?: "AUDIO"
     val repeatOn = repeatMode != Player.REPEAT_MODE_OFF
-    val tint = AccentMint.copy(alpha = 0.18f).compositeOver(BgMatte)
+    val tint = AccentMint.copy(alpha = 0.16f).compositeOver(BgMatte)
 
     // Grayscale kontras tinggi seperti hasil fotokopi
     val photocopyFilter = remember {
@@ -12025,7 +12019,6 @@ private fun ZineNowPlaying(
             .tonerGrain(TextPrimary)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { isNpDragging = true },
@@ -12035,155 +12028,176 @@ private fun ZineNowPlaying(
                 )
             }
     ) {
-        // 1. Top bar
-        Box(Modifier.fillMaxWidth().height(48.dp)) {
-            Box(Modifier.align(Alignment.CenterStart)) {
-                ZineButton(40.dp, 40.dp, onDismiss, hasShadow = false) { ChevronDownIcon(TextPrimary, 20.dp) }
+        // 1. Top bar + divider penuh
+        Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp)) {
+            ZineButton(onDismiss, Modifier.align(Alignment.CenterStart).size(40.dp), borderWidth = 0.dp) {
+                ChevronDownIcon(TextPrimary, 22.dp)
             }
             Text(
                 sourceName,
                 color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 92.dp)
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 88.dp)
             )
-            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ZineButton(40.dp, 40.dp, { showUpNext = true }, hasShadow = false) { QueueMinimalIcon(TextPrimary, 20.dp) }
-                ZineButton(40.dp, 40.dp, onOpenMoreSheet, hasShadow = false) { MoreDotsIcon(TextPrimary, 20.dp) }
+            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ZineButton({ showUpNext = true }, Modifier.size(40.dp), borderWidth = 0.dp) {
+                    QueueMinimalIcon(TextPrimary, 22.dp)
+                }
+                ZineButton(onOpenMoreSheet, Modifier.size(40.dp), borderWidth = 0.dp) {
+                    MoreDotsIcon(TextPrimary, 22.dp)
+                }
             }
         }
+        HorizontalDivider(thickness = 1.5.dp, color = TextPrimary)
 
-        // 2. Header lagu
-        Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(108.dp)
-                    .background(BgMatte)
-                    .border(2.dp, TextPrimary, RoundedCornerShape(4.dp))
-                    .padding(5.dp),
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 18.dp)
+        ) {
+            // 2. Cover (tumpukan kertas zine) atau lirik
+            BoxWithConstraints(
+                Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                DiscIcon(TextPrimary, 28.dp)
-                song.albumArtUri?.let {
-                    AsyncImage(
-                        model = rememberArtworkRequest(it, targetSize = 108.dp),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        colorFilter = photocopyFilter,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                if (!showLyrics) {
+                    // Sisi mengikuti ruang tersempit agar cover tidak meluber di layar pendek
+                    val side = minOf(maxWidth * 0.92f, maxHeight - 8.dp).coerceAtLeast(0.dp)
+                    Box(Modifier.size(side)) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { rotationZ = -2.2f }
+                                .offset(x = (-2).dp, y = 4.dp)
+                                .background(BgMatte)
+                                .border(1.5.dp, TextPrimary.copy(alpha = 0.65f))
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(BgMatte)
+                                .border(1.5.dp, TextPrimary)
+                                .padding(10.dp)
+                                .background(TextPrimary.copy(alpha = 0.08f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            DiscIcon(TextPrimary, 56.dp)
+                            song.albumArtUri?.let {
+                                AsyncImage(
+                                    model = rememberArtworkRequest(it, targetSize = 180.dp),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    colorFilter = photocopyFilter,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().clipToBounds()) {
+                        if (lyrics.isEmpty()) {
+                            Text("Lirik tidak tersedia", color = TextMuted, fontFamily = FontFamily.Monospace)
+                        }
+                        lyrics.drop(if (synced) activeLyricIndex else 0).take(6).forEachIndexed { i, line ->
+                            val current = i == 0 && synced
+                            Text(
+                                line.text,
+                                color = if (current) OnAccent else TextPrimary,
+                                fontSize = 18.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .padding(vertical = 4.dp)
+                                    .background(if (current) AccentMint else Color.Transparent)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 18.dp)) {
-                Text(
-                    song.title,
-                    color = TextPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Black,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    song.artist,
-                    color = TextMuted,
-                    fontSize = 15.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
-                )
-            }
-        }
 
-        // 3. Area tengah: lirik
-        Column(
-            Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.Center
-        ) {
-            if (showLyrics) {
-                if (lyrics.isEmpty()) Text("Lirik tidak tersedia", color = TextMuted, fontFamily = FontFamily.Monospace)
-                lyrics.drop(if (synced) activeLyricIndex else 0).take(4).forEachIndexed { i, line ->
-                    val current = i == 0 && synced
-                    Text(
-                        line.text,
-                        color = if (current) OnAccent else TextPrimary,
-                        fontSize = 16.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(vertical = 3.dp)
-                            .background(if (current) AccentMint else Color.Transparent)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
-        }
+            Spacer(Modifier.height(20.dp))
 
-        // 4. Waktu besar
-        HorizontalDivider(thickness = 2.dp, color = TextPrimary)
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 18.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(formatZineTime(shownMs), color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Black, style = tnum, maxLines = 1)
-            Text(" / ", color = TextPrimary, fontSize = 32.sp, style = tnum, maxLines = 1)
-            Text(formatZineTime(durationMs), color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Black, style = tnum, maxLines = 1)
-        }
-        HorizontalDivider(thickness = 2.dp, color = TextPrimary)
-
-        // 5. Seekbar
-        Spacer(Modifier.height(14.dp))
-        ZineTickSeekbar(progress, { seek = it }) {
-            seek?.let { onSeek((it * durationMs).toLong()) }
-            seek = null
-        }
-
-        // 6. Kontrol utama
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 24.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ZineButton(56.dp, 44.dp, onToggleShuffle, fill = if (isShuffle) tint else BgMatte) {
-                ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 20.dp)
-            }
-            ZineButton(54.dp, 54.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
-            ZineButton(78.dp, 78.dp, onPlayPause, fill = AccentMint) {
-                if (isPlaying) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
-            }
-            ZineButton(54.dp, 54.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
-            ZineButton(56.dp, 44.dp, onToggleRepeat, fill = if (repeatOn) tint else BgMatte) {
-                RepeatIcon(if (repeatOn) AccentMint else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
-            }
-        }
-
-        // 7. Baris bawah
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ZineButton(66.dp, 38.dp, onToggleFavorite) {
-                HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp)
-            }
+            // 3. Judul besar uppercase + artis rata kiri
             Text(
-                format,
+                song.title.uppercase(),
                 color = TextPrimary,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                modifier = Modifier.border(2.dp, TextPrimary, RoundedCornerShape(4.dp)).padding(horizontal = 14.dp, vertical = 10.dp)
+                fontSize = 38.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.5).sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            ZineButton(66.dp, 38.dp, { showLyrics = !showLyrics }, fill = if (showLyrics) tint else BgMatte) {
-                LyricsMinimalIcon(if (showLyrics) AccentMint else TextPrimary, 18.dp)
+            Text(
+                song.artist,
+                color = TextPrimary.copy(alpha = 0.85f),
+                fontSize = 17.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp).noRippleClickable(onArtistClick)
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            // 4. Seekbar balok + waktu
+            ZineBarSeekbar(progress, { seek = it }) {
+                seek?.let { onSeek((it * durationMs).toLong()) }
+                seek = null
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatZineTime(shownMs), color = TextPrimary, fontSize = 13.sp, style = tnum)
+                Text(formatZineTime(durationMs), color = TextPrimary, fontSize = 13.sp, style = tnum)
+            }
+
+            // 5. Lima kotak sejajar; lebarnya berbagi ruang sesuai layar
+            Row(
+                Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val cell = Modifier.weight(1f).height(46.dp)
+                ZineButton(onToggleShuffle, cell, fill = if (isShuffle) tint else Color.Transparent) {
+                    ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 20.dp)
+                }
+                ZineButton(onPrev, cell) { PrevFillIcon(TextPrimary, 22.dp) }
+                ZineButton(onPlayPause, Modifier.weight(1.5f).height(46.dp), fill = AccentMint) {
+                    if (isPlaying) PauseFillIcon(OnAccent, 24.dp) else PlayFillIcon(OnAccent, 24.dp)
+                }
+                ZineButton(onNext, cell) { NextFillIcon(TextPrimary, 22.dp) }
+                ZineButton(onToggleRepeat, cell, fill = if (repeatOn) tint else Color.Transparent) {
+                    RepeatIcon(if (repeatOn) AccentMint else TextPrimary, 20.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                }
+            }
+
+            // 6. Baris bawah
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ZineButton(onToggleFavorite, Modifier.size(40.dp, 36.dp), borderWidth = 0.dp) {
+                    HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 20.dp)
+                }
+                Text(
+                    format,
+                    color = TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier
+                        .border(1.dp, TextPrimary.copy(alpha = 0.5f))
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+                ZineButton({ showLyrics = !showLyrics }, Modifier.size(40.dp, 36.dp), borderWidth = 0.dp) {
+                    LyricsMinimalIcon(if (showLyrics) AccentMint else TextPrimary, 20.dp)
+                }
             }
         }
     }
