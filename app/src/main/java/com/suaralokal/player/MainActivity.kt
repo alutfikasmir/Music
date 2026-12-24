@@ -156,6 +156,7 @@ private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
 private var ExpressiveEnabled by mutableStateOf(false)
 private var NeuEnabled by mutableStateOf(false)
+private var AmoledEnabled by mutableStateOf(false)
 private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
 private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
 private var NeuGradientLight by mutableStateOf(Color(0xFF31363C))
@@ -173,11 +174,11 @@ private var TertiaryAccent by mutableStateOf(Color(0xFFF2F2F2))
 private var OnTertiary by mutableStateOf(Color(0xFF0A0A0B))
 private var TertiaryContainer by mutableStateOf(Color(0xFF1E2024))
 private var OnTertiaryContainer by mutableStateOf(Color(0xFFF5F5F5))
-private val GlassBorderWidth = 0.5.dp
+private var GlassBorderWidth by mutableStateOf(0.5.dp)
 private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.085f))
 private var GlassBorderTop by mutableStateOf(Color.White.copy(alpha = 0.14f))
 private var GlassBorderBottom by mutableStateOf(Color.White.copy(alpha = 0.04f))
-private fun activeBorderWidth(): Dp = if (ExpressiveEnabled) 0.dp else GlassBorderWidth
+private fun activeBorderWidth(): Dp = if (AmoledEnabled) 1.dp else if (ExpressiveEnabled) 0.dp else GlassBorderWidth
 private fun glassBorderBrush(): Brush = Brush.verticalGradient(
     colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
 )
@@ -212,6 +213,19 @@ private fun Modifier.neumorphicSurface(
     borderWidth: Dp = 1.dp
 ): Modifier {
     val shape = RoundedCornerShape(cornerRadius)
+    if (AmoledEnabled) {
+        val amoledFill = when (type) {
+            NeuSurfaceType.FLAT -> Color(0xFF121212)
+            NeuSurfaceType.CONVEX -> Color(0xFF1C1C1E)
+            NeuSurfaceType.CONCAVE -> Color(0xFF141414)
+            NeuSurfaceType.PRESSED -> Color(0xFF0D0D0D)
+        }
+        val amoledBorderColor = if (accentBorder) NeuAccentBorder.copy(alpha = 0.65f) else Color(0xFF262626)
+        return this
+            .clip(shape)
+            .background(amoledFill, shape)
+            .border(1.dp, amoledBorderColor, shape)
+    }
     val outerShadowMod = if (type != NeuSurfaceType.PRESSED) {
         this.drawBehind {
             val offsetPx = offset.toPx()
@@ -322,6 +336,20 @@ private fun shiftColorHue(base: Color, hueShiftDeg: Float, satScale: Float = 1f,
     hsv[2] = (hsv[2] * valScale).coerceIn(0.22f, 0.98f)
     return Color(AndroidColor.HSVToColor(hsv))
 }
+private fun desaturateForAmoled(base: Color, maxSat: Float = 0.38f, targetVal: Float = 0.84f): Color {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(
+        AndroidColor.rgb(
+            (base.red * 255f).roundToInt().coerceIn(0, 255),
+            (base.green * 255f).roundToInt().coerceIn(0, 255),
+            (base.blue * 255f).roundToInt().coerceIn(0, 255)
+        ),
+        hsv
+    )
+    hsv[1] = hsv[1].coerceAtMost(maxSat)
+    hsv[2] = hsv[2].coerceIn(0.68f, targetVal)
+    return Color(AndroidColor.HSVToColor(hsv))
+}
 private fun blendColors(a: Color, b: Color, ratioB: Float): Color {
     val r = ratioB.coerceIn(0f, 1f)
     return Color(
@@ -393,7 +421,7 @@ private fun GlassFloatingSheet(
                 val shape = RoundedCornerShape(activeSheetRadius())
                 m.clip(shape)
                     .background(if (ExpressiveEnabled) SheetGlassBg else SheetGlassBg.copy(alpha = 0.96f))
-                    .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), shape) }
+                    .let { if (ExpressiveEnabled && !AmoledEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), shape) }
             }
     ) {
         Box(
@@ -421,9 +449,50 @@ private fun applyThemePalette(
 ) {
     ExpressiveEnabled = uiStyleMode == UiStyleMode.M3_EXPRESSIVE
     NeuEnabled = uiStyleMode == UiStyleMode.NEUMORPHISM
+    AmoledEnabled = mode == ThemeMode.AMOLED
     val isLight = mode == ThemeMode.LIGHT
+    val isAmoled = mode == ThemeMode.AMOLED
+    GlassBorderWidth = if (isAmoled) 1.dp else 0.5.dp
 
     if (uiStyleMode == UiStyleMode.NEUMORPHISM) {
+        if (isAmoled) {
+            val defaultAccent = Color(0xFFBFA894) // desaturated warm taupe
+            val calmSage = Color(0xFF9EB0A2)      // desaturated sage
+            val accent = if (useDynamic && artworkAccent != null) {
+                desaturateForAmoled(artworkAccent, maxSat = 0.34f, targetVal = 0.82f)
+            } else defaultAccent
+            val onAcc = if (accent.luminance() > 0.46f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+
+            BgMatte = Color(0xFF000000)
+            SurfaceSolid = Color(0xFF101010)
+            SurfaceElevated = Color(0xFF1E1E20)
+            GlassFill = Color(0xFF141414)
+            SheetGlassBg = Color(0xFF111111)
+            NeuLightShadow = Color(0xFF262626)
+            NeuDarkShadow = Color(0xFF000000)
+            NeuGradientLight = Color(0xFF1C1C1E)
+            NeuGradientDark = Color(0xFF121212)
+            NeuAccentBorder = accent
+            TextPrimary = Color(0xFFEBEBEB)
+            TextMuted = Color(0xFF9E9E9E)
+            GlassBorder = Color(0xFF262626)
+            GlassBorderTop = Color(0xFF262626)
+            GlassBorderBottom = Color(0xFF262626)
+            AccentMint = accent
+            OnAccent = onAcc
+            PrimaryContainer = Color(0xFF1C1C1E)
+            OnPrimaryContainer = Color(0xFFEBEBEB)
+            SecondaryAccent = calmSage
+            OnSecondary = if (calmSage.luminance() > 0.46f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+            SecondaryContainer = Color(0xFF1E1E20)
+            OnSecondaryContainer = Color(0xFFE5E5E5)
+            TertiaryAccent = calmSage
+            OnTertiary = if (calmSage.luminance() > 0.46f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+            TertiaryContainer = Color(0xFF1E1E20)
+            OnTertiaryContainer = Color(0xFFE5E5E5)
+            return
+        }
+
         // Warm Greige & Taupe Soft UI palette (calmer, warmer than cool blue)
         val base = if (isLight) Color(0xFFEAE6DF) else Color(0xFF262421)
         // 135° light source: highlight top-left, shadow bottom-right
@@ -513,19 +582,21 @@ private fun applyThemePalette(
                 OnTertiaryContainer = if (useArtwork) blendColors(Color.White, tertiary, 0.25f) else Color(0xFFBBEBF0)
             }
             ThemeMode.AMOLED -> {
-                BgMatte = Color(0xFF000000)            // True Black Surface
-                SurfaceSolid = Color(0xFF111610)       // Surface Container Low
-                SurfaceElevated = Color(0xFF1E241C)    // Surface Container High
-                GlassFill = Color(0xFF1E241C)          // Surface Container High
-                SheetGlassBg = Color(0xFF111610)       // Surface Container Low
-                TextPrimary = Color(0xFFE0E4DA)        // On Surface
-                TextMuted = Color(0xFFC2C9BD)          // On Surface Variant
-                PrimaryContainer = if (useArtwork) blendColors(Color(0xFF0E130D), primary, 0.36f) else Color(0xFF235024)
-                OnPrimaryContainer = if (useArtwork) blendColors(Color.White, primary, 0.25f) else Color(0xFFBCF0B4)
-                SecondaryContainer = Color(0xFF334231)
-                OnSecondaryContainer = Color(0xFFD5E8CF)
-                TertiaryContainer = if (useArtwork) blendColors(Color(0xFF0D1415), tertiary, 0.32f) else Color(0xFF1E4D52)
-                OnTertiaryContainer = if (useArtwork) blendColors(Color.White, tertiary, 0.25f) else Color(0xFFBBEBF0)
+                val amoledPri = desaturateForAmoled(primary, maxSat = 0.32f, targetVal = 0.80f)
+                val amoledTer = desaturateForAmoled(tertiary, maxSat = 0.30f, targetVal = 0.78f)
+                BgMatte = Color(0xFF000000)            // True Black Canvas
+                SurfaceSolid = Color(0xFF101010)       // Surface / Card (#0D0D0D-#141414)
+                SurfaceElevated = Color(0xFF1E1E20)    // Container Tinggi (#1C1C1E-#242426)
+                GlassFill = Color(0xFF141414)          // Card / Sheet Surface
+                SheetGlassBg = Color(0xFF111111)       // Bottom Sheet Surface
+                TextPrimary = Color(0xFFEBEBEB)        // Teks Utama (#E5E5E5-#F2F2F2)
+                TextMuted = Color(0xFF9E9E9E)          // Teks Sekunder
+                PrimaryContainer = if (useArtwork) blendColors(Color(0xFF141414), amoledPri, 0.22f) else Color(0xFF1C241C)
+                OnPrimaryContainer = Color(0xFFE5E5E5)
+                SecondaryContainer = Color(0xFF1C1C1E)
+                OnSecondaryContainer = Color(0xFFE5E5E5)
+                TertiaryContainer = if (useArtwork) blendColors(Color(0xFF141414), amoledTer, 0.22f) else Color(0xFF1C2224)
+                OnTertiaryContainer = Color(0xFFE5E5E5)
             }
             ThemeMode.LIGHT -> {
                 BgMatte = Color(0xFFF7FBF2)            // Surface
@@ -543,16 +614,29 @@ private fun applyThemePalette(
                 OnTertiaryContainer = if (useArtwork) blendColors(Color(0xFF052023), tertiary, 0.45f) else Color(0xFF052023)
             }
         }
-        // Borderless tonal surface hierarchy for M3 Expressive
-        GlassBorder = Color.Transparent
-        GlassBorderTop = Color.Transparent
-        GlassBorderBottom = Color.Transparent
-        AccentMint = primary
-        OnAccent = onPri
-        SecondaryAccent = secondary
-        OnSecondary = onSec
-        TertiaryAccent = tertiary
-        OnTertiary = onTer
+        if (isAmoled) {
+            // Outline 1dp #262626 replaces shadow elevation on true black AMOLED
+            GlassBorder = Color(0xFF262626)
+            GlassBorderTop = Color(0xFF262626)
+            GlassBorderBottom = Color(0xFF262626)
+            AccentMint = desaturateForAmoled(primary, maxSat = 0.32f, targetVal = 0.80f)
+            OnAccent = if (AccentMint.luminance() > 0.45f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+            SecondaryAccent = desaturateForAmoled(secondary, maxSat = 0.28f, targetVal = 0.78f)
+            OnSecondary = if (SecondaryAccent.luminance() > 0.45f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+            TertiaryAccent = desaturateForAmoled(tertiary, maxSat = 0.30f, targetVal = 0.78f)
+            OnTertiary = if (TertiaryAccent.luminance() > 0.45f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+        } else {
+            // Borderless tonal surface hierarchy for M3 Expressive
+            GlassBorder = Color.Transparent
+            GlassBorderTop = Color.Transparent
+            GlassBorderBottom = Color.Transparent
+            AccentMint = primary
+            OnAccent = onPri
+            SecondaryAccent = secondary
+            OnSecondary = onSec
+            TertiaryAccent = tertiary
+            OnTertiary = onTer
+        }
         return
     }
 
@@ -590,15 +674,15 @@ private fun applyThemePalette(
         }
         ThemeMode.AMOLED -> {
             BgMatte = Color(0xFF000000)
-            SurfaceSolid = Color(0xFF0B0C0E)
-            SurfaceElevated = Color(0xFF16171B)
-            GlassFill = Color(0xFF0C0D10)
-            SheetGlassBg = Color(0xFF0A0B0D)
-            GlassBorder = Color.White.copy(alpha = 0.08f)
-            GlassBorderTop = Color.White.copy(alpha = 0.13f)
-            GlassBorderBottom = Color.White.copy(alpha = 0.035f)
-            TextPrimary = Color(0xFFF7F7F7)
-            TextMuted = Color(0xFF8C9197)
+            SurfaceSolid = Color(0xFF101010)
+            SurfaceElevated = Color(0xFF1E1E20)
+            GlassFill = Color(0xFF141414)
+            SheetGlassBg = Color(0xFF111111)
+            GlassBorder = Color(0xFF262626)
+            GlassBorderTop = Color(0xFF262626)
+            GlassBorderBottom = Color(0xFF262626)
+            TextPrimary = Color(0xFFEBEBEB)
+            TextMuted = Color(0xFF9E9E9E)
         }
         ThemeMode.LIGHT -> {
             BgMatte = Color(0xFFF5F6F8)
@@ -613,8 +697,14 @@ private fun applyThemePalette(
             TextMuted = Color(0xFF636A72)
         }
     }
-    AccentMint = accent
-    OnAccent = onAcc
+    val finalAccent = if (isAmoled && useDynamic && artworkAccent != null) {
+        desaturateForAmoled(accent, maxSat = 0.36f, targetVal = 0.84f)
+    } else if (isAmoled) {
+        Color(0xFFE5E5E5)
+    } else accent
+    val finalOnAcc = if (finalAccent.luminance() > 0.45f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+    AccentMint = finalAccent
+    OnAccent = finalOnAcc
     PrimaryContainer = SurfaceElevated
     OnPrimaryContainer = TextPrimary
     SecondaryAccent = accent
@@ -6343,19 +6433,7 @@ private fun NowPlayingFullScreen(
                     fontWeight = if (isDraggingSlider) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
-            if (NeuEnabled) {
-                Spacer(Modifier.height(10.dp))
-                NeumorphicWaveVisualizer(
-                    progress = shownProgress,
-                    isPlaying = isPlaying,
-                    accentColor = AccentMint,
-                    tipColor = SecondaryAccent,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-            } else {
-                Spacer(Modifier.height(20.dp))
-            }
+            Spacer(Modifier.height(20.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -7456,78 +7534,6 @@ private fun MiniEqualizerBars(
 }
 
 
-@Composable
-private fun NeumorphicWaveVisualizer(
-    progress: Float,
-    isPlaying: Boolean,
-    accentColor: Color,
-    tipColor: Color,
-    modifier: Modifier = Modifier,
-    barCount: Int = 26
-) {
-    val heights = remember(barCount) {
-        List(barCount) { idx ->
-            val wave = kotlin.math.abs(sin(idx * 0.62f)) * 0.65f + 0.28f
-            wave.coerceIn(0.24f, 0.96f)
-        }
-    }
-    val phaseState = if (isPlaying) {
-        val transition = rememberInfiniteTransition(label = "neuWave")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * Math.PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1500, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "neuWavePhase"
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
-    val clampedProgress = progress.coerceIn(0f, 1f)
-
-    Row(
-        modifier = modifier.height(26.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        heights.forEachIndexed { idx, baseFrac ->
-            val barPos = idx.toFloat() / (barCount - 1).coerceAtLeast(1)
-            val isActive = barPos <= clampedProgress
-            val pulse = if (isPlaying && isActive) {
-                0.78f + 0.22f * kotlin.math.abs(sin(phaseState.value + idx * 0.45f))
-            } else 1f
-            val hDp = (22f * baseFrac * pulse).coerceIn(6f, 24f).dp
-            Box(
-                modifier = Modifier
-                    .width(4.dp)
-                    .height(hDp)
-                    .neumorphicSurface(
-                        type = if (isActive) NeuSurfaceType.CONVEX else NeuSurfaceType.PRESSED,
-                        cornerRadius = 2.dp,
-                        offset = if (isActive) 1.5.dp else 1.dp,
-                        blurRadius = 2.dp
-                    ),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                if (isActive) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(tipColor, accentColor)
-                                )
-                            )
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun AmbientGradientBackground(
