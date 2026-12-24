@@ -954,6 +954,24 @@ private fun applyThemePalette(
                 OnTertiaryContainer = if (useArtwork) blendColors(Color(0xFF052023), tertiary, 0.45f) else Color(0xFF052023)
             }
         }
+        if (useArtwork) {
+            // Hirarki surface M3E mengikuti warna artwork
+            val base = when (mode) {
+                ThemeMode.LIGHT -> Color.White
+                ThemeMode.AMOLED -> Color(0xFF070707)
+                else -> Color(0xFF0E0E0C)
+            }
+            val k = if (isAmoled) 0.6f else 1f
+            SurfaceContainerLowest = blendColors(base, primary, 0.07f * k)
+            SurfaceContainerLow = blendColors(base, primary, 0.12f * k)
+            SurfaceContainerHigh = blendColors(base, primary, 0.18f * k)
+            SurfaceContainerHighest = blendColors(base, primary, 0.24f * k)
+            BgMatte = SurfaceContainerLowest
+            SurfaceSolid = SurfaceContainerLow
+            SurfaceElevated = SurfaceContainerHigh
+            GlassFill = SurfaceContainerHigh
+            SheetGlassBg = SurfaceContainerHighest
+        }
         if (isAmoled) {
             // Outline 1dp #262626 replaces shadow elevation on true black AMOLED
             GlassBorder = Color(0xFF262626)
@@ -2688,6 +2706,72 @@ private fun greetingText(): String {
     }
 }
 
+private data class MixTile(
+    val x: Float, val y: Float, val w: Float, val h: Float,
+    val shape: androidx.compose.ui.graphics.Shape, val tilt: Float = 0f
+)
+
+@Composable
+private fun M3eMixHero(
+    songs: List<Song>,
+    onPlay: () -> Unit,
+    onOpen: () -> Unit,
+    onSongClick: (Int) -> Unit
+) {
+    val covers = remember(songs) { songs.withIndex().distinctBy { it.value.albumArtUri ?: it.value.id }.take(5) }
+    // Posisi dan ukuran relatif terhadap lebar area kolase
+    val tiles = remember {
+        listOf(
+            MixTile(0.25f, 0.04f, 0.50f, 0.70f, RoundedCornerShape(50), 45f),
+            MixTile(0.01f, 0.08f, 0.21f, 0.21f, CircleShape),
+            MixTile(0.78f, 0.44f, 0.21f, 0.21f, CircleShape),
+            MixTile(0.04f, 0.70f, 0.32f, 0.32f, RoundedCornerShape(28), -15f),
+            MixTile(0.60f, 0.68f, 0.35f, 0.35f, ExpressiveOrganicShape(lobes = 6, amplitude = 0.08f))
+        )
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f).noRippleClickable(onOpen)) {
+                Text("Your\nMix", color = TextPrimary, fontSize = 60.sp, lineHeight = 60.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Today's Mix for you", color = TextMuted, fontSize = 14.sp)
+            }
+            Box(
+                modifier = Modifier.size(80.dp).clip(CircleShape).background(SecondaryContainer).bounceClick(onPlay),
+                contentAlignment = Alignment.Center
+            ) { ShuffleIcon(OnSecondaryContainer, 28.dp) }
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 16.dp).aspectRatio(0.95f)) {
+            val unit = maxWidth
+            covers.forEachIndexed { i, entry ->
+                val tile = tiles[i]
+                Box(
+                    modifier = Modifier
+                        .offset(x = unit * tile.x, y = unit * tile.y)
+                        .size(width = unit * tile.w, height = unit * tile.h)
+                        .graphicsLayer { rotationZ = tile.tilt }
+                        .clip(tile.shape)
+                        .background(SurfaceContainerHigh)
+                        .bounceClick { onSongClick(entry.index) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Gambar tetap tegak walau bentuknya miring
+                    val art = Modifier.fillMaxSize().graphicsLayer {
+                        rotationZ = -tile.tilt
+                        val zoom = if (tile.tilt != 0f) 1.45f else 1f
+                        scaleX = zoom
+                        scaleY = zoom
+                    }
+                    if (entry.value.albumArtUri != null) {
+                        AsyncImage(model = rememberArtworkRequest(entry.value.albumArtUri), contentDescription = entry.value.title, contentScale = ContentScale.Crop, modifier = art)
+                    } else {
+                        DynamicCoverPlaceholder(seedText = entry.value.title, modifier = art, iconSize = 32.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HomeScreen(
     totalSongs: Int,
@@ -2801,6 +2885,14 @@ private fun HomeScreen(
 
         todayMix?.let { mix ->
             item(key = "home_mix") {
+                if (ExpressiveEnabled) {
+                    M3eMixHero(
+                        songs = mix.songs,
+                        onPlay = { onPlayMix(mix) },
+                        onOpen = { onOpenMixPage(mix) },
+                        onSongClick = { index -> onSongClick(mix.songs, index, mix.title) }
+                    )
+                } else {
                 Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Today's Mix", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Row(
@@ -2831,6 +2923,7 @@ private fun HomeScreen(
                             PlayFillIcon(tint = if (ExpressiveEnabled) OnTertiary else OnAccent, size = 16.dp)
                         }
                     }
+                }
                 }
             }
         }
@@ -4436,7 +4529,7 @@ private fun StatusBarTopScrim(modifier: Modifier = Modifier) {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun PlaylistDetailFullScreen(
     playlist: CustomPlaylist,
@@ -4514,6 +4607,7 @@ private fun PlaylistDetailFullScreen(
             if (sortAsc) base else base.reversed()
         }
     }
+    val selectedSongsPl = displayedSongs.filter { selectedIds.contains(it.id) }
     val currentSongsState = rememberUpdatedState(displayedSongs)
     val onMoveSongState = rememberUpdatedState(onMoveSong)
     val plHaptic = LocalHapticFeedback.current
@@ -4790,7 +4884,6 @@ private fun PlaylistDetailFullScreen(
             )
         }
     }
-    val selectedSongsPl = displayedSongs.filter { selectedIds.contains(it.id) }
     AnimatedVisibility(
         visible = isSelecting,
         enter = FadeInTween + slideInVertically { -it / 2 },
@@ -6131,6 +6224,7 @@ private fun MiniPlayerBar(
                     onVerticalDrag = { _, delta -> miniDragY += delta }
                 )
             }
+            .then(if (ExpressiveEnabled) Modifier.background(PrimaryContainer) else Modifier)
             .bounceClick(onClick)
             .padding(start = 12.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -6244,8 +6338,8 @@ private fun MiniPlayerBar(
                 label = "MiniM3eBtnRadius"
             )
             val miniPlayShape = if (ExpressiveEnabled) RoundedCornerShape(miniM3eRadius) else activeButtonShape()
-            val miniPlayBg = if (ExpressiveEnabled) PrimaryContainer else SurfaceElevated
-            val miniPlayTint = if (ExpressiveEnabled) OnPrimaryContainer else TextPrimary
+            val miniPlayBg = if (ExpressiveEnabled) AccentMint else SurfaceElevated
+            val miniPlayTint = if (ExpressiveEnabled) OnAccent else TextPrimary
             Box(modifier = Modifier.size(42.dp).clip(miniPlayShape).background(miniPlayBg).let { if (SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, if (CassetteEnabled && isPlaying) AccentMint else GlassBorder, miniPlayShape) else it }.bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
                 AnimatedContent(
                     targetState = isPlaying,
@@ -6259,8 +6353,8 @@ private fun MiniPlayerBar(
                 }
             }
             val miniNextShape = if (ExpressiveEnabled) RoundedCornerShape(14.dp) else activeButtonShape()
-            val miniNextBg = if (ExpressiveEnabled) SecondaryContainer else SurfaceElevated
-            val miniNextTint = if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary
+            val miniNextBg = if (ExpressiveEnabled) SurfaceContainerLow else SurfaceElevated
+            val miniNextTint = if (ExpressiveEnabled) TextPrimary else TextPrimary
             Box(modifier = Modifier.size(42.dp).clip(miniNextShape).background(miniNextBg).let { if (SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, GlassBorder, miniNextShape) else it }.bounceClick(onNext), contentAlignment = Alignment.Center) {
                 NextFillIcon(miniNextTint, 16.dp)
             }
@@ -7551,22 +7645,18 @@ private fun NowPlayingFullScreen(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
                 label = "M3eCoverScale"
             )
-            val coverMorph by animateFloatAsState(
-                targetValue = if (isPlaying) 1f else 0f,
-                animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                label = "M3eCoverMorph"
-            )
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                blendColors(SurfaceContainerLowest, PrimaryContainer, if (AmoledEnabled) 0.14f else 0.34f),
-                                SurfaceContainerLowest,
-                                blendColors(SurfaceContainerLowest, TertiaryContainer, if (AmoledEnabled) 0.10f else 0.22f)
-                            )
+                        blendColors(
+                            SurfaceContainerLowest, AccentMint,
+                            when {
+                                AmoledEnabled -> 0.14f
+                                SurfaceContainerLowest.luminance() > 0.5f -> 0.20f
+                                else -> 0.34f
+                            }
                         )
                     )
             ) {
@@ -7662,11 +7752,10 @@ private fun NowPlayingFullScreen(
                         label = "M3eArtLyrics"
                     ) { lyricsMode ->
                         if (!lyricsMode) {
-                            val artShape = remember(coverMorph) { M3eMorphShape(coverMorph) }
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.86f)
-                                    .widthIn(max = 336.dp)
+                                    .fillMaxWidth()
+                                    .widthIn(max = 380.dp)
                                     .aspectRatio(1f)
                                     .graphicsLayer {
                                         translationX = coverAnimX
@@ -7675,7 +7764,7 @@ private fun NowPlayingFullScreen(
                                         rotationZ = (coverAnimX / 55f).coerceIn(-4f, 4f)
                                         alpha = 1f - (abs(coverAnimX) / 900f).coerceIn(0f, 0.28f)
                                     }
-                                    .clip(artShape)
+                                    .clip(RoundedCornerShape(24.dp))
                                     .background(PrimaryContainer)
                                     .pointerInput(song.id) {
                                         val skipThreshold = 72.dp.toPx()
@@ -7912,18 +8001,18 @@ private fun NowPlayingFullScreen(
                                 .weight(1f)
                                 .height(68.dp)
                                 .clip(RoundedCornerShape(topStart = 34.dp, bottomStart = 34.dp, topEnd = 16.dp, bottomEnd = 16.dp))
-                                .background(SecondaryContainer)
+                                .background(AccentMint)
                                 .bounceClick(onPrev),
                             contentAlignment = Alignment.Center
                         ) {
-                            PrevFillIcon(OnSecondaryContainer, 24.dp)
+                            PrevFillIcon(OnAccent, 24.dp)
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1.35f)
                                 .height(84.dp)
                                 .clip(RoundedCornerShape(playShownCorner))
-                                .background(AccentMint)
+                                .background(TertiaryAccent)
                                 .bounceClickPressable(onPlayPause, { playPressed = it }),
                             contentAlignment = Alignment.Center
                         ) {
@@ -7935,7 +8024,7 @@ private fun NowPlayingFullScreen(
                                 },
                                 label = "M3ePlayPauseMorph"
                             ) { playing ->
-                                if (playing) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
+                                if (playing) PauseFillIcon(OnTertiary, 30.dp) else PlayFillIcon(OnTertiary, 30.dp)
                             }
                         }
                         Box(
@@ -7943,11 +8032,11 @@ private fun NowPlayingFullScreen(
                                 .weight(1f)
                                 .height(68.dp)
                                 .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 34.dp, bottomEnd = 34.dp))
-                                .background(SecondaryContainer)
+                                .background(AccentMint)
                                 .bounceClick(onNext),
                             contentAlignment = Alignment.Center
                         ) {
-                            NextFillIcon(OnSecondaryContainer, 24.dp)
+                            NextFillIcon(OnAccent, 24.dp)
                         }
                     }
 
