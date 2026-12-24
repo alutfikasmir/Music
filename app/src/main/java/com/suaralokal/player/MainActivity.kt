@@ -151,7 +151,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // Flag uji: set false untuk mematikan background palette di Now Playing default/glass (uji A/B lag Up Next)
-private const val NP_PALETTE_BACKGROUND_ENABLED = false
+private const val NP_PALETTE_BACKGROUND_ENABLED = true
 
 // Default clean monochrome black & white palette (no mint default)
 private var BgMatte by mutableStateOf(Color(0xFF0A0A0B))
@@ -6919,8 +6919,7 @@ private fun NowPlayingFullScreen(
                 NowPlayingPaletteBackground(
                     songId = song.id,
                     artworkUri = song.albumArtUri?.toString(),
-                    baseColor = BgMatte,
-                    animate = !showUpNext && !isNpDragging
+                    baseColor = BgMatte
                 )
             }
             DefaultNowPlaying(
