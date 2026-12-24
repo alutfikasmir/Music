@@ -2,6 +2,7 @@ package com.suaralokal.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioManager
 import android.media.audiofx.Equalizer
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -21,60 +23,66 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object EqualizerController {
-    private var equalizer: Equalizer? = null
-    private var attachedSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    // Satu Equalizer per audio session (satu per player), dipasang sekali di awal
+    // supaya tidak ada efek audio yang dibuat ulang saat lagu sedang berbunyi.
+    private val equalizers = LinkedHashMap<Int, Equalizer>()
     var isEnabled: Boolean = false
         private set
 
+    private val primary: Equalizer? get() = equalizers.values.firstOrNull()
+
     fun attachToSession(sessionId: Int) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId <= 0) return
-        if (sessionId == attachedSessionId && equalizer != null) return
+        if (equalizers.containsKey(sessionId)) return
         runCatching {
-            equalizer?.release()
-            equalizer = Equalizer(0, sessionId).apply {
-                enabled = isEnabled
+            val source = primary
+            val eq = Equalizer(0, sessionId)
+            if (source != null) {
+                for (b in 0 until source.numberOfBands) {
+                    eq.setBandLevel(b.toShort(), source.getBandLevel(b.toShort()))
+                }
             }
-            attachedSessionId = sessionId
+            eq.enabled = isEnabled
+            equalizers[sessionId] = eq
         }
     }
 
     fun setEnabled(enabled: Boolean) {
         isEnabled = enabled
-        runCatching { equalizer?.enabled = enabled }
+        equalizers.values.forEach { runCatching { it.enabled = enabled } }
     }
 
-    fun getBandCount(): Int = runCatching { equalizer?.numberOfBands?.toInt() ?: 0 }.getOrDefault(0)
+    fun getBandCount(): Int = runCatching { primary?.numberOfBands?.toInt() ?: 0 }.getOrDefault(0)
 
     fun getBandLevelRange(): Pair<Short, Short> = runCatching {
-        val r = equalizer?.bandLevelRange
+        val r = primary?.bandLevelRange
         if (r != null && r.size >= 2) Pair(r[0], r[1]) else Pair((-1500).toShort(), 1500.toShort())
     }.getOrDefault(Pair((-1500).toShort(), 1500.toShort()))
 
     fun getCenterFreqHz(band: Short): Int = runCatching {
-        (equalizer?.getCenterFreq(band) ?: 0) / 1000
+        (primary?.getCenterFreq(band) ?: 0) / 1000
     }.getOrDefault(0)
 
     fun getBandLevel(band: Short): Short = runCatching {
-        equalizer?.getBandLevel(band) ?: 0.toShort()
+        primary?.getBandLevel(band) ?: 0.toShort()
     }.getOrDefault(0.toShort())
 
     fun setBandLevel(band: Short, level: Short) {
-        runCatching { equalizer?.setBandLevel(band, level) }
+        equalizers.values.forEach { runCatching { it.setBandLevel(band, level) } }
     }
 
     fun getPresets(): List<String> = runCatching {
-        val eq = equalizer ?: return@runCatching emptyList()
+        val eq = primary ?: return@runCatching emptyList<String>()
         (0 until eq.numberOfPresets).map { eq.getPresetName(it.toShort()) }
     }.getOrDefault(emptyList())
 
     fun usePreset(preset: Short) {
-        runCatching { equalizer?.usePreset(preset) }
+        equalizers.values.forEach { runCatching { it.usePreset(preset) } }
     }
 
     fun release() {
-        runCatching { equalizer?.release() }
-        equalizer = null
-        attachedSessionId = C.AUDIO_SESSION_ID_UNSET
+        equalizers.values.forEach { runCatching { it.release() } }
+        equalizers.clear()
     }
 }
 
@@ -96,6 +104,9 @@ class PlaybackService : MediaSessionService() {
     companion object {
         private const val NOTIFICATION_ID = 1001
         private const val NOTIFICATION_CHANNEL_ID = "suaralokal_playback_channel"
+        private const val PRELOAD_MS = 5000L   // lagu berikutnya disiapkan sekian ms sebelum fade
+        private const val END_MARGIN_MS = 250L // fade selesai sedikit sebelum lagu lama habis
+        private const val MIN_FADE_MS = 500L
     }
 
     private var mediaSession: MediaSession? = null
@@ -113,8 +124,9 @@ class PlaybackService : MediaSessionService() {
     private var isCrossfading = false
     private var isFadeClockStarted = false
     private var isCrossfadeLoopRunning = false
-    private var crossfadeStartMs = 0L
-    private var crossfadeDurationMs = 0L
+    private var preparedIndex = C.INDEX_UNSET
+    private var fadeStartPosMs = 0L
+    private var fadeEndPosMs = 0L
 
     private fun buildCleanPlayer(handleAudioFocus: Boolean): ExoPlayer {
         return ExoPlayer.Builder(this)
@@ -122,6 +134,15 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(handleAudioFocus)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+            .also { player ->
+                // ID sesi tetap, agar equalizer bisa dipasang sebelum player berbunyi
+                val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+                val sessionId = audioManager.generateAudioSessionId()
+                if (sessionId > 0) {
+                    player.audioSessionId = sessionId
+                    EqualizerController.attachToSession(sessionId)
+                }
+            }
     }
 
     private fun startCrossfadeLoop() {
@@ -143,8 +164,7 @@ class PlaybackService : MediaSessionService() {
             if (CrossfadeConfig.seconds > 0 && (activePlayer.isPlaying || isCrossfading)) {
                 startCrossfadeLoop()
             } else {
-                if (isCrossfading) cancelCrossfade()
-                if (activePlayer.volume != 1f) activePlayer.volume = 1f
+                cancelCrossfade()
                 stopCrossfadeLoop()
             }
         }
@@ -156,22 +176,42 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) {
+            if (activePlayer.isPlaying) {
                 startCrossfadeLoop()
-            } else {
-                if (isCrossfading && activePlayer.playbackState != Player.STATE_ENDED) {
-                    cancelCrossfade()
-                }
-                if (!isCrossfading) {
-                    stopCrossfadeLoop()
-                }
+            } else if (!isCrossfading) {
+                stopCrossfadeLoop()
             }
         }
 
-        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (!isCrossfading) {
-                activePlayer.volume = 1f
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady || !isCrossfading) return
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                // Lagu lama sudah habis: lanjutkan dengan player baru
+                finishCrossfadeSwap()
+            } else {
+                cancelCrossfade()
             }
+        }
+
+        // Seek / next / prev / ubah antrean membatalkan fade dan lagu yang sudah disiapkan
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) cancelCrossfade()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) cancelCrossfade()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            cancelCrossfade()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            cancelCrossfade()
         }
     }
 
@@ -179,55 +219,14 @@ class PlaybackService : MediaSessionService() {
         override fun run() {
             val sec = CrossfadeConfig.seconds
             if (sec <= 0) {
-                if (isCrossfading) cancelCrossfade()
-                if (activePlayer.volume != 1f) activePlayer.volume = 1f
+                cancelCrossfade()
                 stopCrossfadeLoop()
                 return
             }
 
             if (isCrossfading) {
-                // Jika lagu lama sudah habis lebih dulu, langsung swap ke lagu baru
-                if (!activePlayer.isPlaying && activePlayer.playbackState == Player.STATE_ENDED) {
-                    finishCrossfadeSwap()
-                    if (activePlayer.isPlaying) {
-                        handler.postDelayed(this, 150)
-                    } else {
-                        stopCrossfadeLoop()
-                    }
-                    return
-                }
-                if (!activePlayer.isPlaying) {
-                    cancelCrossfade()
-                    stopCrossfadeLoop()
-                    return
-                }
-
-                // Tunggu sampai standbyPlayer benar-benar siap & berbunyi agar tidak ada sendakan volume
-                if (!isFadeClockStarted) {
-                    if (standbyPlayer.playbackState == Player.STATE_READY && standbyPlayer.isPlaying) {
-                        isFadeClockStarted = true
-                        crossfadeStartMs = SystemClock.elapsedRealtime()
-                    } else {
-                        activePlayer.volume = 1f
-                        standbyPlayer.volume = 0f
-                        handler.postDelayed(this, 16)
-                        return
-                    }
-                }
-
-                val elapsed = SystemClock.elapsedRealtime() - crossfadeStartMs
-                val t = (elapsed.toFloat() / crossfadeDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-                // Kurva equal-power (sin/cos) agar loudness tetap rata di titik tengah crossfade
-                val angle = t * (PI / 2.0)
-                activePlayer.volume = cos(angle).toFloat().coerceIn(0f, 1f)
-                standbyPlayer.volume = sin(angle).toFloat().coerceIn(0f, 1f)
-
-                if (t >= 1f) {
-                    finishCrossfadeSwap()
-                    handler.postDelayed(this, 150)
-                    return
-                }
-                handler.postDelayed(this, 16)
+                updateCrossfade()
+                if (isCrossfadeLoopRunning) handler.postDelayed(this, 16)
                 return
             }
 
@@ -236,67 +235,102 @@ class PlaybackService : MediaSessionService() {
                 return
             }
 
+            var nextDelay = 150L
             val dur = activePlayer.duration
-            val pos = activePlayer.currentPosition
-            val hasNext = activePlayer.hasNextMediaItem()
-            val validDuration = dur != C.TIME_UNSET && dur > 2000L
+            val nextIndex = activePlayer.nextMediaItemIndex
 
-            if (hasNext && validDuration && activePlayer.repeatMode != Player.REPEAT_MODE_ONE) {
+            if (nextIndex != C.INDEX_UNSET && dur != C.TIME_UNSET && dur > 2000L &&
+                activePlayer.repeatMode != Player.REPEAT_MODE_ONE
+            ) {
                 val fadeMs = (sec * 1000L).coerceAtMost(dur / 2L)
-                if (fadeMs > 300L && pos >= (dur - fadeMs)) {
-                    startCrossfade(fadeMs)
-                    handler.postDelayed(this, 16)
-                    return
+                val remaining = dur - activePlayer.currentPosition
+
+                if (remaining <= fadeMs + END_MARGIN_MS + PRELOAD_MS && preparedIndex != nextIndex) {
+                    prepareStandby(nextIndex)
+                }
+                if (remaining <= fadeMs + END_MARGIN_MS &&
+                    remaining > END_MARGIN_MS + MIN_FADE_MS &&
+                    preparedIndex == nextIndex &&
+                    standbyPlayer.playbackState == Player.STATE_READY
+                ) {
+                    startCrossfade()
+                    nextDelay = 16L
                 }
             }
-            handler.postDelayed(this, 150)
+            handler.postDelayed(this, nextDelay)
         }
     }
 
-    private fun startCrossfade(fadeMs: Long) {
-        val nextIndex = activePlayer.nextMediaItemIndex
-        val totalItems = activePlayer.mediaItemCount
-        if (nextIndex == C.INDEX_UNSET || totalItems == 0) return
-
-        val allItems = MutableList(totalItems) { i -> activePlayer.getMediaItemAt(i) }
-        val nextQueue = if (activePlayer.repeatMode == Player.REPEAT_MODE_ALL) {
-            allItems
-        } else {
-            allItems.subList(nextIndex, totalItems)
-        }
-        val startIndex = if (activePlayer.repeatMode == Player.REPEAT_MODE_ALL) nextIndex else 0
-        if (nextQueue.isEmpty()) return
-
-        isCrossfading = true
-        isFadeClockStarted = false
-        crossfadeStartMs = 0L
-        crossfadeDurationMs = fadeMs
+    // Siapkan lagu berikutnya lebih awal (diam, belum diputar) supaya mulai tanpa jeda
+    private fun prepareStandby(nextIndex: Int) {
+        // Antrean disalin utuh agar tombol Prev dan indeks antrean di UI tetap cocok
+        val items = List(activePlayer.mediaItemCount) { activePlayer.getMediaItemAt(it) }
 
         standbyPlayer.stop()
-        standbyPlayer.clearMediaItems()
-        standbyPlayer.setMediaItems(nextQueue, startIndex, 0L)
+        standbyPlayer.playWhenReady = false
+        standbyPlayer.volume = 0f
+        standbyPlayer.setMediaItems(items, nextIndex, 0L)
         standbyPlayer.repeatMode = activePlayer.repeatMode
         standbyPlayer.shuffleModeEnabled = activePlayer.shuffleModeEnabled
         standbyPlayer.playbackParameters = activePlayer.playbackParameters
-        standbyPlayer.volume = 0f
         standbyPlayer.prepare()
+        preparedIndex = nextIndex
+    }
+
+    private fun startCrossfade() {
+        isCrossfading = true
+        isFadeClockStarted = false
+        // Cegah player lama lompat sendiri ke lagu berikutnya (penyebab suara dobel)
+        activePlayer.pauseAtEndOfMediaItems = true
         standbyPlayer.play()
+    }
+
+    private fun updateCrossfade() {
+        if (!activePlayer.isPlaying) {
+            // Buffering sesaat cukup ditunggu; pause / kehilangan audio focus membatalkan fade
+            if (!activePlayer.playWhenReady ||
+                activePlayer.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE
+            ) {
+                cancelCrossfade()
+                stopCrossfadeLoop()
+            }
+            return
+        }
+
+        val pos = activePlayer.currentPosition
+        if (!isFadeClockStarted) {
+            // Fade baru dihitung setelah lagu baru benar-benar berbunyi
+            if (!standbyPlayer.isPlaying || standbyPlayer.currentPosition <= 0L) return
+            isFadeClockStarted = true
+            fadeStartPosMs = pos
+            fadeEndPosMs = (activePlayer.duration - END_MARGIN_MS).coerceAtLeast(pos + 1L)
+        }
+
+        // Progres mengikuti posisi audio lagu lama, bukan jam sistem
+        val t = ((pos - fadeStartPosMs).toFloat() / (fadeEndPosMs - fadeStartPosMs)).coerceIn(0f, 1f)
+        // Kurva equal-power agar loudness tetap rata di tengah crossfade
+        val angle = t * (PI / 2.0)
+        activePlayer.volume = cos(angle).toFloat().coerceIn(0f, 1f)
+        standbyPlayer.volume = sin(angle).toFloat().coerceIn(0f, 1f)
+
+        if (t >= 1f) finishCrossfadeSwap()
     }
 
     private fun finishCrossfadeSwap() {
         isCrossfading = false
         isFadeClockStarted = false
+        preparedIndex = C.INDEX_UNSET
         val oldActive = activePlayer
         val newActive = standbyPlayer
 
         oldActive.removeListener(sessionListener)
-        // Pastikan volume lagu lama 0 sebelum dilepas agar tidak ada pop/sendakan
         oldActive.volume = 0f
 
-        // 1. Transfer audio focus & pasang player baru ke MediaSession LEBIH DULU
-        // supaya MediaSessionService tidak pernah memancarkan STATE_IDLE / queue kosong ke XOS 16
+        // 1. Pindahkan audio focus & penanganan headset dicabut ke player baru
         oldActive.setAudioAttributes(musicAudioAttributes, false)
+        oldActive.setHandleAudioBecomingNoisy(false)
         newActive.setAudioAttributes(musicAudioAttributes, true)
+        newActive.setHandleAudioBecomingNoisy(true)
         newActive.volume = 1f
         newActive.addListener(sessionListener)
 
@@ -311,19 +345,21 @@ class PlaybackService : MediaSessionService() {
         // 2. Baru hentikan & bersihkan player lama setelah sesi benar-benar pindah
         oldActive.stop()
         oldActive.clearMediaItems()
+        oldActive.pauseAtEndOfMediaItems = false
         oldActive.volume = 1f
 
-        // 3. Sinkronkan equalizer ke sesi audio player baru
-        EqualizerController.attachToSession(newActive.audioSessionId)
+        startCrossfadeLoop()
     }
 
     private fun cancelCrossfade() {
+        if (!isCrossfading && preparedIndex == C.INDEX_UNSET) return
         isCrossfading = false
         isFadeClockStarted = false
+        preparedIndex = C.INDEX_UNSET
+        activePlayer.pauseAtEndOfMediaItems = false
+        activePlayer.volume = 1f
         standbyPlayer.stop()
         standbyPlayer.clearMediaItems()
-        standbyPlayer.volume = 1f
-        activePlayer.volume = 1f
     }
 
     override fun onCreate() {
@@ -342,7 +378,6 @@ class PlaybackService : MediaSessionService() {
         standbyPlayer = buildCleanPlayer(handleAudioFocus = false)
 
         activePlayer.addListener(sessionListener)
-        EqualizerController.attachToSession(activePlayer.audioSessionId)
 
         val sessionIntent = PendingIntent.getActivity(
             this,
