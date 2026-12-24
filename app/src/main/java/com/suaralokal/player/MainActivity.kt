@@ -8611,8 +8611,6 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 @Composable
 private fun ThemedEqSlider(
     value: Float,
@@ -8724,6 +8722,8 @@ private fun ThemedEqSlider(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun SettingsEqualizerSheet(
     themeMode: ThemeMode,
     useDynamicColor: Boolean,
