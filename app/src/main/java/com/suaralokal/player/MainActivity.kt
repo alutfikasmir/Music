@@ -8866,6 +8866,7 @@ private fun NowPlayingFullScreen(
         }
     }
 }
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CassetteNowPlaying(
     song: Song,
@@ -10052,6 +10053,7 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.NEUMORPHISM -> "Soft UI"
                                             UiStyleMode.SWISS_BRUTALIST -> "Swiss"
                                             UiStyleMode.VINYL_ANALOG -> "Vinyl"
+                                            UiStyleMode.CASSETTE_DECK -> "Cassette"
                                         },
                                         color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
