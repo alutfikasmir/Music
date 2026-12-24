@@ -1156,10 +1156,10 @@ private fun MusicAppRoot(
                 val forward = targetState.index >= initialState.index
                 if (forward) {
                     (slideInHorizontally(MotionTween) { it / 6 } + FadeInTween)
-                        .togetherWith(slideOutHorizontally(MotionTween) { -it / 7 } + FadeOutTween)
+                        .togetherWith(slideOutHorizontally(MotionTween) { -it / 6 } + FadeOutTween)
                 } else {
                     (slideInHorizontally(MotionTween) { -it / 6 } + FadeInTween)
-                        .togetherWith(slideOutHorizontally(MotionTween) { it / 7 } + FadeOutTween)
+                        .togetherWith(slideOutHorizontally(MotionTween) { it / 6 } + FadeOutTween)
                 }
             },
             label = "TabTransition"
@@ -2029,7 +2029,11 @@ private fun LibraryScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
             )
 
-            // Unified 3-tab segmented pill with sliding thin-border indicator
+            // Unified 3-tab segmented pill with sliding thin-border indicator (tap or drag)
+            val libTabHaptic = LocalHapticFeedback.current
+            var libTabDragFraction by remember { mutableStateOf<Float?>(null) }
+            val currentFilterState by rememberUpdatedState(filter)
+            val isSelectingState by rememberUpdatedState(isSelecting)
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2039,14 +2043,39 @@ private fun LibraryScreen(
                     .background(GlassFill)
                     .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                     .padding(4.dp)
+                    .pointerInput(tabs) {
+                        fun selectFromX(x: Float) {
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val clamped = (x / w).coerceIn(0f, 1f)
+                            val segF = (clamped * tabs.size - 0.5f).coerceIn(0f, (tabs.size - 1).toFloat())
+                            libTabDragFraction = segF
+                            val targetIdx = segF.roundToInt().coerceIn(0, tabs.lastIndex)
+                            val targetTab = tabs[targetIdx]
+                            if (targetTab != currentFilterState) {
+                                libTabHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (isSelectingState && targetTab != LibraryFilter.SONGS) selectedIds = emptySet()
+                                filter = targetTab
+                            }
+                        }
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset -> selectFromX(offset.x) },
+                            onDragEnd = { libTabDragFraction = null },
+                            onDragCancel = { libTabDragFraction = null },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                selectFromX(change.position.x)
+                            }
+                        )
+                    }
             ) {
                 val segmentWidth = maxWidth / tabs.size
                 val indicatorOffset by animateDpAsState(
-                    targetValue = segmentWidth * filter.index,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
+                    targetValue = segmentWidth * (libTabDragFraction ?: filter.index.toFloat()),
+                    animationSpec = if (libTabDragFraction != null) {
+                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+                    } else {
+                        spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                    },
                     label = "LibraryTabSlide"
                 )
 
@@ -2228,11 +2257,11 @@ private fun LibraryScreen(
                 transitionSpec = {
                     val forward = targetState.index >= initialState.index
                     if (forward) {
-                        (slideInHorizontally(MotionTween) { it / 5 } + FadeInTween)
-                            .togetherWith(slideOutHorizontally(MotionTween) { -it / 5 } + FadeOutTween)
+                        (slideInHorizontally(MotionTween) { it / 6 } + FadeInTween)
+                            .togetherWith(slideOutHorizontally(MotionTween) { -it / 6 } + FadeOutTween)
                     } else {
-                        (slideInHorizontally(MotionTween) { -it / 5 } + FadeInTween)
-                            .togetherWith(slideOutHorizontally(MotionTween) { it / 5 } + FadeOutTween)
+                        (slideInHorizontally(MotionTween) { -it / 6 } + FadeInTween)
+                            .togetherWith(slideOutHorizontally(MotionTween) { it / 6 } + FadeOutTween)
                     }
                 },
                 label = "LibTabContent"
@@ -4000,6 +4029,10 @@ private fun ArtistDetailFullScreen(
     var sortOption by remember { mutableStateOf(PlaylistSortOption.NAME) }
     var sortAsc by remember { mutableStateOf(true) }
     var showSortSheet by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showMultiSelectSheet by remember { mutableStateOf(false) }
+    val isSelecting = selectedIds.isNotEmpty()
+    val artHaptic = LocalHapticFeedback.current
 
     val sortedSongs = remember(artist.songs, sortOption, sortAsc) {
         val base = when (sortOption) {
@@ -4008,6 +4041,17 @@ private fun ArtistDetailFullScreen(
             PlaylistSortOption.DURATION -> artist.songs.sortedBy { it.durationMs }
         }
         if (sortAsc) base else base.reversed()
+    }
+    LaunchedEffect(sortedSongs) {
+        val validIds = sortedSongs.mapTo(mutableSetOf()) { it.id }
+        val filtered = selectedIds.intersect(validIds)
+        if (filtered.size != selectedIds.size) selectedIds = filtered
+    }
+    val selectedSongs = remember(selectedIds, sortedSongs) {
+        sortedSongs.filter { selectedIds.contains(it.id) }
+    }
+    BackHandler(enabled = isSelecting) {
+        selectedIds = emptySet()
     }
 
     Box(
@@ -4028,8 +4072,9 @@ private fun ArtistDetailFullScreen(
         contentPadding = PaddingValues(bottom = bottomPadding)
     ) {
         item(key = "artist_hero") {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(300.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .pointerInput(Unit) {
                         detectVerticalDragGestures(
                             onDragStart = { isArtDragging = true },
@@ -4039,33 +4084,89 @@ private fun ArtistDetailFullScreen(
                         )
                     }
             ) {
-                if (artist.artUri != null) AsyncImage(model = rememberArtworkRequest(artist.artUri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Box(modifier = Modifier.fillMaxSize().background(SurfaceElevated))
-                Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), BgMatte))))
                 Box(
-                    modifier = Modifier.statusBarsPadding().padding(start = 18.dp, top = 10.dp).size(42.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f)).bounceClick(onBack),
-                    contentAlignment = Alignment.Center
-                ) { ChevronLeftIcon(tint = Color.White, size = 18.dp) }
-                Column(modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
-                    Text(artist.name, color = TextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${artist.albums.size} albums • ${artist.songs.size} songs", color = TextMuted, fontSize = 14.sp)
-                    Spacer(Modifier.height(12.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    modifier = Modifier.fillMaxWidth().height(340.dp)
+                ) {
+                    if (artist.artUri != null) {
+                        AsyncImage(
+                            model = rememberArtworkRequest(artist.artUri),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize().background(SurfaceElevated))
+                    }
+                    // Subtle gradient only at the very top and bottom so the artist cover breathes clearly
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Black.copy(alpha = 0.28f),
+                                    0.22f to Color.Transparent,
+                                    0.66f to Color.Transparent,
+                                    1.0f to BgMatte
+                                )
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .statusBarsPadding()
+                            .padding(start = 18.dp, top = 10.dp)
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .bounceClick(onBack),
+                        contentAlignment = Alignment.Center
+                    ) { ChevronLeftIcon(tint = Color.White, size = 18.dp) }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 6.dp, bottom = 14.dp)
+                ) {
+                    Text(
+                        artist.name,
+                        color = TextPrimary,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${artist.albums.size} albums • ${artist.songs.size} songs",
+                        color = TextMuted,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
-                            modifier = Modifier.weight(1f).height(46.dp)
-                                .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { onPlayAll(sortedSongs) }.background(AccentMint),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(AppRadius.pill))
+                                .bounceClick { onPlayAll(sortedSongs) }
+                                .background(AccentMint),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(6.dp))
                             Text("Play", color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                         }
                         Row(
-                            modifier = Modifier.weight(1f).height(46.dp)
-                                
-                                .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { onShuffleAll(sortedSongs) }
-                                .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(AppRadius.pill))
+                                .bounceClick { onShuffleAll(sortedSongs) }
+                                .background(GlassFill)
+                                .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
                             ShuffleIcon(tint = TextPrimary, size = 15.dp); Spacer(Modifier.width(6.dp))
                             Text("Shuffle", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -4076,7 +4177,7 @@ private fun ArtistDetailFullScreen(
         }
         if (artist.albums.isNotEmpty()) {
             item(key = "artist_albums") {
-                Column(modifier = Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Albums", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(artist.albums, key = { it.name }) { alb ->
@@ -4110,24 +4211,104 @@ private fun ArtistDetailFullScreen(
         items(sortedSongs.size, key = { "as_${sortedSongs[it].id}" }) { idx ->
             val s = sortedSongs[idx]
             val isActive = s.id == currentSongId
+            val checked = selectedIds.contains(s.id)
             Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SwipeableSongRow(
-                    song = s,
-                    isActive = isActive,
-                    isPlaying = isPlaying,
-                    onClick = { onSongClick(sortedSongs, idx) },
-                    onLongClick = { onSongMoreClick(s) },
-                    onSwipeRightPlayNext = { onPlayNext(s) },
-                    onSwipeLeftAddQueue = { onAddToQueue(s) },
-                    onMoreClick = { onSongMoreClick(s) },
-                    trailingContent = {
+                if (isSelecting) {
+                    val rowBg by animateColorAsState(
+                        targetValue = if (checked) TextPrimary.copy(alpha = 0.08f) else Color.Transparent,
+                        animationSpec = tween(160),
+                        label = "ArtSelRowBg"
+                    )
+                    val rowBorder by animateColorAsState(
+                        targetValue = if (checked) TextPrimary.copy(alpha = 0.22f) else Color.Transparent,
+                        animationSpec = tween(160),
+                        label = "ArtSelRowBorder"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(AppRadius.control))
+                            .background(rowBg)
+                            .border(1.dp, rowBorder, RoundedCornerShape(AppRadius.control))
+                            .clickable {
+                                selectedIds = if (checked) selectedIds - s.id else selectedIds + s.id
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        CheckCircleIcon(checked = checked, size = 22.dp)
+                        AlbumArtBox(uri = s.albumArtUri, size = 48.dp, radius = AppRadius.thumbSm, seedText = s.title)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                s.title,
+                                color = if (checked || isActive) TextPrimary else TextPrimary.copy(alpha = 0.9f),
+                                fontSize = 15.sp,
+                                fontWeight = if (checked || isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(s.album, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
                     }
-                )
+                } else {
+                    SwipeableSongRow(
+                        song = s,
+                        isActive = isActive,
+                        isPlaying = isPlaying,
+                        onClick = { onSongClick(sortedSongs, idx) },
+                        onLongClick = {
+                            artHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedIds = setOf(s.id)
+                        },
+                        onSwipeRightPlayNext = { onPlayNext(s) },
+                        onSwipeLeftAddQueue = { onAddToQueue(s) },
+                        onMoreClick = { onSongMoreClick(s) },
+                        trailingContent = {
+                            Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
+                        }
+                    )
+                }
             }
         }
     }
     StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
+    AnimatedVisibility(
+        visible = isSelecting,
+        enter = FadeInTween + slideInVertically { -it / 2 },
+        exit = FadeOutTween + slideOutVertically { -it / 2 },
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+    ) {
+        MultiSelectTopBar(
+            selectedCount = selectedIds.size,
+            allSelected = sortedSongs.isNotEmpty() && selectedIds.size == sortedSongs.size,
+            onClear = { selectedIds = emptySet() },
+            onToggleSelectAll = {
+                selectedIds = if (selectedIds.size == sortedSongs.size) emptySet() else sortedSongs.map { it.id }.toSet()
+            },
+            onPlaySelected = {
+                if (selectedSongs.isNotEmpty()) {
+                    onPlayAll(selectedSongs)
+                    selectedIds = emptySet()
+                }
+            },
+            onOpenMore = { showMultiSelectSheet = true }
+        )
+    }
+    }
+
+    if (showMultiSelectSheet && selectedSongs.isNotEmpty()) {
+        MultiSelectActionSheet(
+            selectedSongs = selectedSongs,
+            onDismiss = { showMultiSelectSheet = false },
+            onPlayNextMultiple = onPlayNextMultiple,
+            onAddMultipleToQueue = onAddMultipleToQueue,
+            onAddMultipleToPlaylist = onAddMultipleToPlaylist,
+            onShareMultiple = onShareMultiple,
+            onDeleteMultiple = onDeleteMultiple,
+            onDone = { selectedIds = emptySet() }
+        )
     }
 
     if (showSortSheet) {
@@ -4182,6 +4363,10 @@ private fun AlbumDetailFullScreen(
     var sortAsc by remember { mutableStateOf(true) }
     var customOrder by remember { mutableStateOf(true) }
     var showSortSheet by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var showMultiSelectSheet by remember { mutableStateOf(false) }
+    val isSelecting = selectedIds.isNotEmpty()
+    val albHaptic = LocalHapticFeedback.current
     val sortedSongs = remember(album.songs, sortOption, sortAsc, customOrder) {
         if (customOrder) album.songs
         else {
@@ -4192,6 +4377,17 @@ private fun AlbumDetailFullScreen(
             }
             if (sortAsc) base else base.reversed()
         }
+    }
+    LaunchedEffect(sortedSongs) {
+        val validIds = sortedSongs.mapTo(mutableSetOf()) { it.id }
+        val filtered = selectedIds.intersect(validIds)
+        if (filtered.size != selectedIds.size) selectedIds = filtered
+    }
+    val selectedSongs = remember(selectedIds, sortedSongs) {
+        sortedSongs.filter { selectedIds.contains(it.id) }
+    }
+    BackHandler(enabled = isSelecting) {
+        selectedIds = emptySet()
     }
     Box(
         modifier = Modifier
@@ -4275,24 +4471,104 @@ private fun AlbumDetailFullScreen(
         items(sortedSongs.size, key = { "albs_${sortedSongs[it].id}" }) { idx ->
             val s = sortedSongs[idx]
             val isActive = s.id == currentSongId
+            val checked = selectedIds.contains(s.id)
             Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                SwipeableSongRow(
-                    song = s,
-                    isActive = isActive,
-                    isPlaying = isPlaying,
-                    onClick = { onSongClick(sortedSongs, idx) },
-                    onLongClick = { onSongMoreClick(s) },
-                    onSwipeRightPlayNext = { onPlayNext(s) },
-                    onSwipeLeftAddQueue = { onAddToQueue(s) },
-                    onMoreClick = { onSongMoreClick(s) },
-                    trailingContent = {
+                if (isSelecting) {
+                    val rowBg by animateColorAsState(
+                        targetValue = if (checked) TextPrimary.copy(alpha = 0.08f) else Color.Transparent,
+                        animationSpec = tween(160),
+                        label = "AlbSelRowBg"
+                    )
+                    val rowBorder by animateColorAsState(
+                        targetValue = if (checked) TextPrimary.copy(alpha = 0.22f) else Color.Transparent,
+                        animationSpec = tween(160),
+                        label = "AlbSelRowBorder"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(AppRadius.control))
+                            .background(rowBg)
+                            .border(1.dp, rowBorder, RoundedCornerShape(AppRadius.control))
+                            .clickable {
+                                selectedIds = if (checked) selectedIds - s.id else selectedIds + s.id
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        CheckCircleIcon(checked = checked, size = 22.dp)
+                        AlbumArtBox(uri = s.albumArtUri, size = 48.dp, radius = AppRadius.thumbSm, seedText = s.title)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                s.title,
+                                color = if (checked || isActive) TextPrimary else TextPrimary.copy(alpha = 0.9f),
+                                fontSize = 15.sp,
+                                fontWeight = if (checked || isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(s.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
                     }
-                )
+                } else {
+                    SwipeableSongRow(
+                        song = s,
+                        isActive = isActive,
+                        isPlaying = isPlaying,
+                        onClick = { onSongClick(sortedSongs, idx) },
+                        onLongClick = {
+                            albHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            selectedIds = setOf(s.id)
+                        },
+                        onSwipeRightPlayNext = { onPlayNext(s) },
+                        onSwipeLeftAddQueue = { onAddToQueue(s) },
+                        onMoreClick = { onSongMoreClick(s) },
+                        trailingContent = {
+                            Text(formatTime(s.durationMs), color = TextMuted, fontSize = 12.sp)
+                        }
+                    )
+                }
             }
         }
     }
     StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
+    AnimatedVisibility(
+        visible = isSelecting,
+        enter = FadeInTween + slideInVertically { -it / 2 },
+        exit = FadeOutTween + slideOutVertically { -it / 2 },
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+    ) {
+        MultiSelectTopBar(
+            selectedCount = selectedIds.size,
+            allSelected = sortedSongs.isNotEmpty() && selectedIds.size == sortedSongs.size,
+            onClear = { selectedIds = emptySet() },
+            onToggleSelectAll = {
+                selectedIds = if (selectedIds.size == sortedSongs.size) emptySet() else sortedSongs.map { it.id }.toSet()
+            },
+            onPlaySelected = {
+                if (selectedSongs.isNotEmpty()) {
+                    onPlayAll(selectedSongs)
+                    selectedIds = emptySet()
+                }
+            },
+            onOpenMore = { showMultiSelectSheet = true }
+        )
+    }
+    }
+
+    if (showMultiSelectSheet && selectedSongs.isNotEmpty()) {
+        MultiSelectActionSheet(
+            selectedSongs = selectedSongs,
+            onDismiss = { showMultiSelectSheet = false },
+            onPlayNextMultiple = onPlayNextMultiple,
+            onAddMultipleToQueue = onAddMultipleToQueue,
+            onAddMultipleToPlaylist = onAddMultipleToPlaylist,
+            onShareMultiple = onShareMultiple,
+            onDeleteMultiple = onDeleteMultiple,
+            onDone = { selectedIds = emptySet() }
+        )
     }
 
     if (showSortSheet) {
@@ -4873,16 +5149,48 @@ private fun MiniPlayerBar(
 
 @Composable
 private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
+    val navTabs = remember { listOf(AppTab.HOME, AppTab.LIBRARY, AppTab.PLAYLISTS, AppTab.SEARCH) }
+    val navHaptic = LocalHapticFeedback.current
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val currentTabState by rememberUpdatedState(activeTab)
+    val onSelectState by rememberUpdatedState(onSelect)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)
             .padding(horizontal = 8.dp, vertical = 7.dp)
+            .pointerInput(navTabs) {
+                fun selectFromX(x: Float) {
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val clamped = (x / w).coerceIn(0f, 1f)
+                    val segF = (clamped * navTabs.size - 0.5f).coerceIn(0f, (navTabs.size - 1).toFloat())
+                    dragFraction = segF
+                    val targetIdx = segF.roundToInt().coerceIn(0, navTabs.lastIndex)
+                    val targetTab = navTabs[targetIdx]
+                    if (targetTab != currentTabState) {
+                        navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectState(targetTab)
+                    }
+                }
+                detectHorizontalDragGestures(
+                    onDragStart = { offset -> selectFromX(offset.x) },
+                    onDragEnd = { dragFraction = null },
+                    onDragCancel = { dragFraction = null },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        selectFromX(change.position.x)
+                    }
+                )
+            }
     ) {
         val itemWidth = maxWidth / 4
         val indicatorOffset by animateDpAsState(
-            targetValue = itemWidth * activeTab.index,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+            targetValue = itemWidth * (dragFraction ?: activeTab.index.toFloat()),
+            animationSpec = if (dragFraction != null) {
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+            } else {
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            },
             label = "BottomNavPill"
         )
         Box(
