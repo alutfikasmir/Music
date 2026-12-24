@@ -547,6 +547,8 @@ private fun MusicAppRoot(
     var controller by remember { mutableStateOf<MediaController?>(null) }
     var currentSong by remember { mutableStateOf<Song?>(null) }
     var activeQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var originalQueue by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var lastTrackedSongId by remember { mutableStateOf<Long?>(null) }
     var currentSourceName by remember { mutableStateOf("Library") }
     var isPlaying by remember { mutableStateOf(false) }
     var isShuffle by remember { mutableStateOf(false) }
@@ -877,12 +879,11 @@ private fun MusicAppRoot(
             runCatching {
                 val ctrl = future.get()
                 controller = ctrl
-                isShuffle = ctrl.shuffleModeEnabled
+                ctrl.shuffleModeEnabled = false
                 repeatMode = ctrl.repeatMode
                 isPlaying = ctrl.isPlaying
                 ctrl.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
-                    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { isShuffle = shuffleModeEnabled }
                     override fun onRepeatModeChanged(mode: Int) { repeatMode = mode }
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         if (sleepAtEndOfTrack && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
@@ -894,8 +895,11 @@ private fun MusicAppRoot(
                         val matched = rawSongs.find { it.id == id }
                         if (matched != null) {
                             currentSong = matched
-                            recentIds = LocalStore.addRecentlyPlayed(context, matched.id)
-                            playCounts = LocalStore.incrementPlayCount(context, matched.id)
+                            if (lastTrackedSongId != matched.id) {
+                                lastTrackedSongId = matched.id
+                                recentIds = LocalStore.addRecentlyPlayed(context, matched.id)
+                                playCounts = LocalStore.incrementPlayCount(context, matched.id)
+                            }
                         }
                     }
                 })
@@ -909,21 +913,84 @@ private fun MusicAppRoot(
         onDispose { runCatching { controller?.release() } }
     }
 
-    fun playQueue(queue: List<Song>, startIndex: Int, sourceName: String, shuffle: Boolean = false) {
+    fun playQueue(
+        queue: List<Song>,
+        startIndex: Int,
+        sourceName: String,
+        shuffle: Boolean = false,
+        isExplicitShuffle: Boolean = false
+    ) {
         val ctrl = controller ?: return
         if (queue.isEmpty()) return
-        val items = queue.map { buildMediaItem(it) }
-        activeQueue = queue
+        val safeStart = startIndex.coerceIn(0, queue.lastIndex)
+        originalQueue = queue
+        val (queueToPlay, actualStart) = if (shuffle && queue.size > 1) {
+            if (isExplicitShuffle) {
+                queue.shuffled() to 0
+            } else {
+                val chosen = queue[safeStart]
+                val rest = queue.filterIndexed { i, _ -> i != safeStart }.shuffled()
+                (listOf(chosen) + rest) to 0
+            }
+        } else {
+            queue to safeStart
+        }
+        val items = queueToPlay.map { buildMediaItem(it) }
+        activeQueue = queueToPlay
         currentSourceName = sourceName
-        ctrl.setMediaItems(items, startIndex.coerceIn(0, queue.lastIndex), 0L)
-        ctrl.shuffleModeEnabled = shuffle
         isShuffle = shuffle
+        ctrl.shuffleModeEnabled = false
+        ctrl.setMediaItems(items, actualStart, 0L)
         ctrl.prepare()
         ctrl.play()
-        val chosen = queue[startIndex.coerceIn(0, queue.lastIndex)]
+        val chosen = queueToPlay[actualStart]
         currentSong = chosen
+        lastTrackedSongId = chosen.id
         recentIds = LocalStore.addRecentlyPlayed(context, chosen.id)
         playCounts = LocalStore.incrementPlayCount(context, chosen.id)
+    }
+
+    fun toggleTrueShuffle() {
+        val ctrl = controller ?: return
+        val cur = currentSong
+        val next = !isShuffle
+        isShuffle = next
+        ctrl.shuffleModeEnabled = false
+        if (cur == null || activeQueue.size <= 1) return
+
+        val curIdx = ctrl.currentMediaItemIndex.coerceIn(0, (ctrl.mediaItemCount - 1).coerceAtLeast(0))
+        if (next) {
+            if (originalQueue.isEmpty()) originalQueue = activeQueue
+            val rest = activeQueue.filterIndexed { i, s -> !(i == curIdx && s.id == cur.id) }.shuffled()
+            activeQueue = listOf(cur) + rest
+            if (ctrl.mediaItemCount > curIdx + 1) {
+                ctrl.removeMediaItems(curIdx + 1, ctrl.mediaItemCount)
+            }
+            if (curIdx > 0) {
+                ctrl.removeMediaItems(0, curIdx)
+            }
+            if (rest.isNotEmpty()) {
+                ctrl.addMediaItems(rest.map { buildMediaItem(it) })
+            }
+        } else {
+            val base = if (originalQueue.isNotEmpty() && originalQueue.any { it.id == cur.id }) originalQueue else activeQueue
+            val targetIdx = base.indexOfFirst { it.id == cur.id }.coerceAtLeast(0)
+            val before = if (targetIdx > 0) base.subList(0, targetIdx) else emptyList()
+            val after = if (targetIdx < base.lastIndex) base.subList(targetIdx + 1, base.size) else emptyList()
+            activeQueue = base
+            if (ctrl.mediaItemCount > curIdx + 1) {
+                ctrl.removeMediaItems(curIdx + 1, ctrl.mediaItemCount)
+            }
+            if (curIdx > 0) {
+                ctrl.removeMediaItems(0, curIdx)
+            }
+            if (before.isNotEmpty()) {
+                ctrl.addMediaItems(0, before.map { buildMediaItem(it) })
+            }
+            if (after.isNotEmpty()) {
+                ctrl.addMediaItems(after.map { buildMediaItem(it) })
+            }
+        }
     }
 
     val recent100 = remember(recentIds, songs) { recentIds.mapNotNull { id -> songs.find { it.id == id } }.take(100) }
@@ -1025,9 +1092,9 @@ private fun MusicAppRoot(
                     favorites = favoriteSongs,
                     bottomPadding = bottomInset,
                     onSettingsClick = { showSettings = true },
-                    onShuffleAll = { playQueue(songs, 0, "All Songs", shuffle = true) },
+                    onShuffleAll = { playQueue(songs, 0, "All Songs", shuffle = true, isExplicitShuffle = true) },
                     onPlayNow = { playQueue(songs, 0, "All Songs", shuffle = false) },
-                    onSongClick = { list, idx, src -> playQueue(list, idx, src, shuffle = false) },
+                    onSongClick = { list, idx, src -> playQueue(list, idx, src, shuffle = isShuffle) },
                     onSongLongClick = { actionSheetSong = it },
                     onArtistClick = { openArtistByName(it) },
                     onOpenMixPage = { mix ->
@@ -1047,7 +1114,7 @@ private fun MusicAppRoot(
                     currentSongId = currentSong?.id,
                     isPlaying = isPlaying,
                     bottomPadding = bottomInset,
-                    onSongClick = { list, idx, src -> playQueue(list, idx, src, shuffle = false) },
+                    onSongClick = { list, idx, src -> playQueue(list, idx, src, shuffle = isShuffle) },
                     onPlaySelected = { list -> playQueue(list, 0, "Selected Songs", shuffle = false) },
                     onPlayNext = { playNextSong(it) },
                     onPlayNextMultiple = { playNextMultiple(it) },
@@ -1072,7 +1139,7 @@ private fun MusicAppRoot(
                         selectedPlaylist = CustomPlaylist(id = "__favorites__", name = "Favorites", songIds = favoriteSongs.map { it.id })
                     },
                     onOpenPlaylist = { selectedPlaylist = it },
-                    onPlayPlaylist = { list, name, shuffle -> if (list.isNotEmpty()) playQueue(list, 0, name, shuffle = shuffle) },
+                    onPlayPlaylist = { list, name, shuffle -> if (list.isNotEmpty()) playQueue(list, 0, name, shuffle = shuffle, isExplicitShuffle = shuffle) },
                     onTogglePinPlaylist = { plId ->
                         if (pinnedPlaylistIds.contains(plId)) {
                             val updated = pinnedPlaylistIds.filterNot { it == plId }
@@ -1122,7 +1189,7 @@ private fun MusicAppRoot(
                     artists = artists,
                     currentSongId = currentSong?.id,
                     bottomPadding = bottomInset,
-                    onSongClick = { list, idx -> playQueue(list, idx, "Search", shuffle = false) },
+                    onSongClick = { list, idx -> playQueue(list, idx, "Search", shuffle = isShuffle) },
                     onSongMoreClick = { actionSheetSong = it },
                     onAlbumClick = { selectedAlbum = it },
                     onArtistClick = { selectedArtist = it },
@@ -1207,8 +1274,8 @@ private fun MusicAppRoot(
                     bottomPadding = detailBottomInset,
                     onBack = { selectedPlaylist = null },
                     onPlayAll = { if (plSongs.isNotEmpty()) playQueue(plSongs, 0, livePl.name, shuffle = false) },
-                    onShuffleAll = { if (plSongs.isNotEmpty()) playQueue(plSongs, 0, livePl.name, shuffle = true) },
-                    onSongClick = { list, idx -> playQueue(list, idx, livePl.name, shuffle = false) },
+                    onShuffleAll = { if (plSongs.isNotEmpty()) playQueue(plSongs, 0, livePl.name, shuffle = true, isExplicitShuffle = true) },
+                    onSongClick = { list, idx -> playQueue(list, idx, livePl.name, shuffle = isShuffle) },
                     onSongMoreClick = { actionSheetSong = it },
                     onAddSong = { songId ->
                         if (!isSpecial) playlists = LocalStore.addSongToPlaylist(context, livePl.id, songId)
@@ -1285,9 +1352,9 @@ private fun MusicAppRoot(
                     bottomPadding = detailBottomInset,
                     onBack = { selectedArtist = null },
                     onPlayAll = { list -> playQueue(list, 0, artist.name, shuffle = false) },
-                    onShuffleAll = { list -> playQueue(list, 0, artist.name, shuffle = true) },
+                    onShuffleAll = { list -> playQueue(list, 0, artist.name, shuffle = true, isExplicitShuffle = true) },
                     onAlbumClick = { alb -> selectedArtist = null; selectedAlbum = alb },
-                    onSongClick = { list, idx -> playQueue(list, idx, artist.name, shuffle = false) },
+                    onSongClick = { list, idx -> playQueue(list, idx, artist.name, shuffle = isShuffle) },
                     onSongMoreClick = { actionSheetSong = it }
                 )
             }
@@ -1305,8 +1372,8 @@ private fun MusicAppRoot(
                     bottomPadding = detailBottomInset,
                     onBack = { selectedAlbum = null },
                     onPlayAll = { list -> playQueue(list, 0, album.name, shuffle = false) },
-                    onShuffleAll = { list -> playQueue(list, 0, album.name, shuffle = true) },
-                    onSongClick = { list, idx -> playQueue(list, idx, album.name, shuffle = false) },
+                    onShuffleAll = { list -> playQueue(list, 0, album.name, shuffle = true, isExplicitShuffle = true) },
+                    onSongClick = { list, idx -> playQueue(list, idx, album.name, shuffle = isShuffle) },
                     onSongMoreClick = { actionSheetSong = it }
                 )
             }
@@ -1399,9 +1466,7 @@ private fun MusicAppRoot(
                     onPrev = { controller?.seekToPrevious() },
                     onNext = { controller?.seekToNext() },
                     onToggleFavorite = { favoriteIds = LocalStore.toggleFavorite(context, song.id) },
-                    onToggleShuffle = {
-                        val next = !isShuffle; isShuffle = next; controller?.shuffleModeEnabled = next
-                    },
+                    onToggleShuffle = { toggleTrueShuffle() },
                     onToggleRepeat = {
                         val next = when (repeatMode) {
                             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
@@ -1412,7 +1477,14 @@ private fun MusicAppRoot(
                     },
                     onAddToPlaylistClick = { addPlaylistSongs = listOf(song) },
                     onOpenMoreSheet = { actionSheetSong = song },
-                    onQueueSongClick = { idx -> playQueue(activeQueue, idx, currentSourceName, shuffle = isShuffle) },
+                    onQueueSongClick = { idx ->
+                        val ctrl = controller ?: return@NowPlayingFullScreen
+                        if (idx in activeQueue.indices) {
+                            ctrl.seekToDefaultPosition(idx)
+                            ctrl.play()
+                            currentSong = activeQueue[idx]
+                        }
+                    },
                     onMoveQueueItem = { from, to -> moveQueueItem(from, to) },
                     onRemoveQueueItem = { idx -> removeQueueItem(idx) },
                     onPlayNext = { playNextSong(it) },
@@ -1431,6 +1503,7 @@ private fun MusicAppRoot(
                         )
                         ctrl?.clearMediaItems()
                         activeQueue = emptyList()
+                        originalQueue = emptyList()
                         currentSong = null
                         isPlaying = false
                         sleepAtEndOfTrack = false
@@ -1528,7 +1601,7 @@ private fun MusicAppRoot(
             onDismiss = { expandedShelf = null },
             onSongMoreClick = { actionSheetSong = it }
         ) { idx ->
-            playQueue(list, idx, title, shuffle = false); expandedShelf = null
+            playQueue(list, idx, title, shuffle = isShuffle); expandedShelf = null
         }
     }
 
