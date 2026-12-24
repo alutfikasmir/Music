@@ -152,18 +152,30 @@ private var SurfaceContainerLowest by mutableStateOf(Color(0xFF0A0A0B))
 private var SurfaceContainerLow by mutableStateOf(Color(0xFF141517))
 private var SurfaceContainerHigh by mutableStateOf(Color(0xFF1E2024))
 private var SurfaceContainerHighest by mutableStateOf(Color(0xFF282B30))
-private fun m3eHeaderWeight(): FontWeight = if (ExpressiveEnabled) FontWeight.ExtraBold else FontWeight.Bold
-private fun m3eHeaderTracking() = if (ExpressiveEnabled) (-0.4).sp else 0.sp
-private fun m3eNumFeature(): String? = if (ExpressiveEnabled) "tnum" else null
+private fun m3eHeaderWeight(): FontWeight = when {
+    SwissEnabled -> FontWeight.Black
+    ExpressiveEnabled -> FontWeight.ExtraBold
+    else -> FontWeight.Bold
+}
+private fun m3eHeaderTracking() = when {
+    SwissEnabled -> (-0.6).sp
+    ExpressiveEnabled -> (-0.4).sp
+    else -> 0.sp
+}
+private fun m3eNumFeature(): String? = if (ExpressiveEnabled || SwissEnabled || VinylEnabled) "tnum" else null
 private enum class UiStyleMode(val key: String, val label: String) {
     DEFAULT("default", "Glass"),
     M3_EXPRESSIVE("m3_expressive", "M3 Expressive"),
-    NEUMORPHISM("neumorphism", "Neumorphism")
+    NEUMORPHISM("neumorphism", "Neumorphism"),
+    SWISS_BRUTALIST("swiss_brutalist", "Swiss"),
+    VINYL_ANALOG("vinyl_analog", "Vinyl")
 }
 private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
 private var ExpressiveEnabled by mutableStateOf(false)
 private var NeuEnabled by mutableStateOf(false)
+private var SwissEnabled by mutableStateOf(false)
+private var VinylEnabled by mutableStateOf(false)
 private var AmoledEnabled by mutableStateOf(false)
 private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
 private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
@@ -186,7 +198,7 @@ private var GlassBorderWidth by mutableStateOf(0.5.dp)
 private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.085f))
 private var GlassBorderTop by mutableStateOf(Color.White.copy(alpha = 0.14f))
 private var GlassBorderBottom by mutableStateOf(Color.White.copy(alpha = 0.04f))
-private fun activeBorderWidth(): Dp = if (AmoledEnabled) 1.dp else if (ExpressiveEnabled) 0.dp else GlassBorderWidth
+private fun activeBorderWidth(): Dp = if (AmoledEnabled || SwissEnabled || VinylEnabled) 1.dp else if (ExpressiveEnabled) 0.dp else GlassBorderWidth
 private fun glassBorderBrush(): Brush = Brush.verticalGradient(
     colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
 )
@@ -382,11 +394,30 @@ private object AppRadius {
     val dockInner = 23.dp // Indikator aktif BottomNavBar (selaras dengan dock)
     const val pill = 50   // Semua tombol & bar kapsul penuh
 }
-private fun activeCardRadius(): Dp = if (ExpressiveEnabled) 16.dp else AppRadius.card
-private fun activeSheetRadius(): Dp = if (ExpressiveEnabled) 30.dp else AppRadius.sheet
-private fun activeDockRadius(): Dp = if (ExpressiveEnabled) 28.dp else AppRadius.dock
-private fun activeControlShape(): androidx.compose.ui.graphics.Shape =
-    if (ExpressiveEnabled) RoundedCornerShape(AppRadius.pill) else RoundedCornerShape(AppRadius.control)
+private fun activeCardRadius(): Dp = when {
+    SwissEnabled -> 2.dp
+    VinylEnabled -> 14.dp
+    ExpressiveEnabled -> 16.dp
+    else -> AppRadius.card
+}
+private fun activeSheetRadius(): Dp = when {
+    SwissEnabled -> 0.dp
+    VinylEnabled -> 18.dp
+    ExpressiveEnabled -> 30.dp
+    else -> AppRadius.sheet
+}
+private fun activeDockRadius(): Dp = when {
+    SwissEnabled -> 0.dp
+    VinylEnabled -> 18.dp
+    ExpressiveEnabled -> 28.dp
+    else -> AppRadius.dock
+}
+private fun activeControlShape(): androidx.compose.ui.graphics.Shape = when {
+    SwissEnabled -> RoundedCornerShape(2.dp)
+    VinylEnabled -> RoundedCornerShape(10.dp)
+    ExpressiveEnabled -> RoundedCornerShape(AppRadius.pill)
+    else -> RoundedCornerShape(AppRadius.control)
+}
 
 private class ExpressiveOrganicShape(
     private val lobes: Int = 4,
@@ -457,10 +488,127 @@ private fun applyThemePalette(
 ) {
     ExpressiveEnabled = uiStyleMode == UiStyleMode.M3_EXPRESSIVE
     NeuEnabled = uiStyleMode == UiStyleMode.NEUMORPHISM
+    SwissEnabled = uiStyleMode == UiStyleMode.SWISS_BRUTALIST
+    VinylEnabled = uiStyleMode == UiStyleMode.VINYL_ANALOG
     AmoledEnabled = mode == ThemeMode.AMOLED
     val isLight = mode == ThemeMode.LIGHT
     val isAmoled = mode == ThemeMode.AMOLED
     GlassBorderWidth = if (isAmoled) 1.dp else 0.5.dp
+
+    if (uiStyleMode == UiStyleMode.SWISS_BRUTALIST) {
+        val defaultSignal = Color(0xFFE6391C) // International Swiss Red-Orange
+        val accent = if (useDynamic && artworkAccent != null) {
+            if (isLight) shiftColorHue(artworkAccent, 0f, satScale = 0.92f, valScale = 0.72f)
+            else shiftColorHue(artworkAccent, 0f, satScale = 0.88f, valScale = 0.95f)
+        } else defaultSignal
+        val onAcc = if (accent.luminance() > 0.52f) Color(0xFF0A0A0A) else Color(0xFFF5F5F0)
+
+        when (mode) {
+            ThemeMode.DARK -> {
+                BgMatte = Color(0xFF0E0E0E)
+                SurfaceSolid = Color(0xFF141414)
+                SurfaceElevated = Color(0xFF1C1C1C)
+                GlassFill = Color(0xFF141414)
+                SheetGlassBg = Color(0xFF111111)
+                TextPrimary = Color(0xFFF5F5F0)
+                TextMuted = Color(0xFF8C8C87)
+                GlassBorder = Color(0xFF2E2E2E)
+            }
+            ThemeMode.AMOLED -> {
+                BgMatte = Color(0xFF000000)
+                SurfaceSolid = Color(0xFF0A0A0A)
+                SurfaceElevated = Color(0xFF141414)
+                GlassFill = Color(0xFF0A0A0A)
+                SheetGlassBg = Color(0xFF0A0A0A)
+                TextPrimary = Color(0xFFF5F5F0)
+                TextMuted = Color(0xFF8A8A85)
+                GlassBorder = Color(0xFF2A2A2A)
+            }
+            ThemeMode.LIGHT -> {
+                BgMatte = Color(0xFFF4F3EF)
+                SurfaceSolid = Color(0xFFFFFFFF)
+                SurfaceElevated = Color(0xFFE8E6DF)
+                GlassFill = Color(0xFFFFFFFF)
+                SheetGlassBg = Color(0xFFF4F3EF)
+                TextPrimary = Color(0xFF111111)
+                TextMuted = Color(0xFF5A5A56)
+                GlassBorder = Color(0xFF111111)
+            }
+        }
+        GlassBorderWidth = 1.dp
+        GlassBorderTop = GlassBorder
+        GlassBorderBottom = GlassBorder
+        AccentMint = accent
+        OnAccent = onAcc
+        PrimaryContainer = SurfaceElevated
+        OnPrimaryContainer = TextPrimary
+        SecondaryAccent = TextPrimary
+        OnSecondary = BgMatte
+        SecondaryContainer = SurfaceElevated
+        OnSecondaryContainer = TextPrimary
+        TertiaryAccent = accent
+        OnTertiary = onAcc
+        TertiaryContainer = SurfaceElevated
+        OnTertiaryContainer = TextPrimary
+        return
+    }
+
+    if (uiStyleMode == UiStyleMode.VINYL_ANALOG) {
+        val defaultBrass = if (isLight) Color(0xFFB0772A) else Color(0xFFD49A45)
+        val accent = if (useDynamic && artworkAccent != null) {
+            shiftColorHue(artworkAccent, 0f, satScale = 0.68f, valScale = if (isLight) 0.62f else 0.86f)
+        } else defaultBrass
+        val onAcc = if (accent.luminance() > 0.45f) Color(0xFF1A1510) else Color(0xFFFAF3E6)
+
+        when (mode) {
+            ThemeMode.DARK -> {
+                BgMatte = Color(0xFF1A1613)
+                SurfaceSolid = Color(0xFF241E1A)
+                SurfaceElevated = Color(0xFF302822)
+                GlassFill = Color(0xFF241E1A)
+                SheetGlassBg = Color(0xFF201A16)
+                TextPrimary = Color(0xFFF2E8D5)
+                TextMuted = Color(0xFFA69682)
+                GlassBorder = Color(0xFF3A3027)
+            }
+            ThemeMode.AMOLED -> {
+                BgMatte = Color(0xFF000000)
+                SurfaceSolid = Color(0xFF13100E)
+                SurfaceElevated = Color(0xFF1E1915)
+                GlassFill = Color(0xFF13100E)
+                SheetGlassBg = Color(0xFF110E0C)
+                TextPrimary = Color(0xFFF0E6D2)
+                TextMuted = Color(0xFF9B8C78)
+                GlassBorder = Color(0xFF2E251D)
+            }
+            ThemeMode.LIGHT -> {
+                BgMatte = Color(0xFFF3ECE0)
+                SurfaceSolid = Color(0xFFFAF6EE)
+                SurfaceElevated = Color(0xFFE8DFCE)
+                GlassFill = Color(0xFFFAF6EE)
+                SheetGlassBg = Color(0xFFF3ECE0)
+                TextPrimary = Color(0xFF261F18)
+                TextMuted = Color(0xFF6E6050)
+                GlassBorder = Color(0xFFD8CCB8)
+            }
+        }
+        GlassBorderWidth = 1.dp
+        GlassBorderTop = GlassBorder
+        GlassBorderBottom = GlassBorder
+        AccentMint = accent
+        OnAccent = onAcc
+        PrimaryContainer = blendColors(SurfaceSolid, accent, 0.22f)
+        OnPrimaryContainer = TextPrimary
+        SecondaryAccent = if (isLight) Color(0xFF6E5A44) else Color(0xFFC5B197)
+        OnSecondary = BgMatte
+        SecondaryContainer = SurfaceElevated
+        OnSecondaryContainer = TextPrimary
+        TertiaryAccent = accent
+        OnTertiary = onAcc
+        TertiaryContainer = blendColors(SurfaceSolid, accent, 0.16f)
+        OnTertiaryContainer = TextPrimary
+        return
+    }
 
     if (uiStyleMode == UiStyleMode.NEUMORPHISM) {
         if (isAmoled) {
@@ -6016,17 +6164,101 @@ private fun NowPlayingFullScreen(
                                     )
                                 }
                         ) { _ ->
-                            Box(
-                                modifier = Modifier.fillMaxSize()
-                                    .let {
-                                        if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.FLAT, cornerRadius = AppRadius.thumbLg, offset = 8.dp)
-                                        else if (ExpressiveEnabled) it.clip(RoundedCornerShape(20.dp)).background(SurfaceContainerLow)
-                                        else it.clip(RoundedCornerShape(AppRadius.thumbLg)).background(SurfaceSolid)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (song.albumArtUri != null) AsyncImage(model = rememberArtworkRequest(song.albumArtUri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                else DynamicCoverPlaceholder(seedText = song.title, modifier = Modifier.fillMaxSize(), iconSize = 72.dp)
+                            if (VinylEnabled) {
+                                val vinylTransition = rememberInfiniteTransition(label = "VinylSpin")
+                                val vinylAngle by vinylTransition.animateFloat(
+                                    initialValue = 0f,
+                                    targetValue = 360f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(durationMillis = 12000, easing = LinearEasing),
+                                        repeatMode = RepeatMode.Restart
+                                    ),
+                                    label = "VinylAngle"
+                                )
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize(0.96f)
+                                            .graphicsLayer { rotationZ = if (isPlaying) vinylAngle else 0f }
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF12100E))
+                                            .border(2.dp, GlassBorder, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val maxR = size.minDimension / 2f
+                                            val rings = listOf(0.92f, 0.84f, 0.76f, 0.68f, 0.60f, 0.52f)
+                                            rings.forEach { frac ->
+                                                drawCircle(
+                                                    color = Color(0xFFFFFFFF).copy(alpha = 0.055f),
+                                                    radius = maxR * frac,
+                                                    style = Stroke(width = 1.dp.toPx())
+                                                )
+                                            }
+                                            drawArc(
+                                                color = Color(0xFFFFFFFF).copy(alpha = 0.08f),
+                                                startAngle = -55f,
+                                                sweepAngle = 48f,
+                                                useCenter = false,
+                                                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize(0.46f)
+                                                .clip(CircleShape)
+                                                .border(2.dp, AccentMint.copy(alpha = 0.65f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (song.albumArtUri != null) {
+                                                AsyncImage(
+                                                    model = rememberArtworkRequest(song.albumArtUri),
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                DynamicCoverPlaceholder(seedText = song.title, modifier = Modifier.fillMaxSize(), iconSize = 36.dp)
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(BgMatte)
+                                                    .border(1.5.dp, AccentMint, CircleShape)
+                                            )
+                                        }
+                                    }
+                                    // Minimal brushed-brass tonearm indicator
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val pivot = Offset(size.width * 0.90f, size.height * 0.10f)
+                                        val tip = if (isPlaying) Offset(size.width * 0.72f, size.height * 0.42f)
+                                        else Offset(size.width * 0.92f, size.height * 0.44f)
+                                        drawLine(
+                                            color = AccentMint,
+                                            start = pivot,
+                                            end = tip,
+                                            strokeWidth = 3.dp.toPx(),
+                                            cap = StrokeCap.Round
+                                        )
+                                        drawCircle(color = AccentMint, radius = 6.dp.toPx(), center = pivot)
+                                        drawCircle(color = TextPrimary, radius = 3.dp.toPx(), center = tip)
+                                    }
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxSize()
+                                        .let {
+                                            if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.FLAT, cornerRadius = AppRadius.thumbLg, offset = 8.dp)
+                                            else if (SwissEnabled) it.clip(RoundedCornerShape(0.dp)).background(SurfaceSolid).border(1.dp, GlassBorder, RoundedCornerShape(0.dp))
+                                            else if (ExpressiveEnabled) it.clip(RoundedCornerShape(20.dp)).background(SurfaceContainerLow)
+                                            else it.clip(RoundedCornerShape(AppRadius.thumbLg)).background(SurfaceSolid)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (song.albumArtUri != null) AsyncImage(model = rememberArtworkRequest(song.albumArtUri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    else DynamicCoverPlaceholder(seedText = song.title, modifier = Modifier.fillMaxSize(), iconSize = 72.dp)
+                                }
                             }
                         }
                     } else {
@@ -7314,15 +7546,21 @@ private fun SettingsEqualizerSheet(
                                 UiStyleMode.DEFAULT -> "Minimal glass & monochrome hairlines"
                                 UiStyleMode.M3_EXPRESSIVE -> "Sage Green Expressive, organic shapes & floating dock"
                                 UiStyleMode.NEUMORPHISM -> "Warm Greige & Taupe Soft UI, 135° light & tactile depth"
+                                UiStyleMode.SWISS_BRUTALIST -> "Sharp 0dp grid, bold typography & signal red accent"
+                                UiStyleMode.VINYL_ANALOG -> "Warm charcoal & brass Hi-Fi with spinning vinyl disc"
                             },
                             color = TextMuted,
                             fontSize = 12.sp
                         )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            UiStyleMode.values().forEach { style ->
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(UiStyleMode.values(), key = { it.key }) { style ->
                                 val selected = uiStyleMode == style
                                 Box(
-                                    modifier = Modifier.weight(1f).height(40.dp)
+                                    modifier = Modifier
+                                        .height(40.dp)
                                         .let {
                                             if (NeuEnabled) it.neumorphicSurface(
                                                 type = if (selected) NeuSurfaceType.PRESSED else NeuSurfaceType.FLAT,
@@ -7331,11 +7569,16 @@ private fun SettingsEqualizerSheet(
                                                 accentBorder = selected,
                                                 borderWidth = 1.dp
                                             ) else it
-                                                .clip(RoundedCornerShape(AppRadius.control))
+                                                .clip(activeControlShape())
                                                 .background(if (selected) TextPrimary.copy(alpha = 0.08f) else SurfaceElevated)
-                                                .border(0.75.dp, if (selected) AccentMint.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(AppRadius.control))
+                                                .border(
+                                                    if (SwissEnabled) 1.dp else 0.75.dp,
+                                                    if (selected) AccentMint.copy(alpha = 0.8f) else Color.Transparent,
+                                                    activeControlShape()
+                                                )
                                         }
-                                        .bounceClick { onUiStyleModeChange(style) },
+                                        .bounceClick { onUiStyleModeChange(style) }
+                                        .padding(horizontal = 16.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -7343,8 +7586,10 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.DEFAULT -> "Glass"
                                             UiStyleMode.M3_EXPRESSIVE -> "M3"
                                             UiStyleMode.NEUMORPHISM -> "Soft UI"
+                                            UiStyleMode.SWISS_BRUTALIST -> "Swiss"
+                                            UiStyleMode.VINYL_ANALOG -> "Vinyl"
                                         },
-                                        color = if (selected) (if (NeuEnabled) AccentMint else TextPrimary) else TextMuted,
+                                        color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
