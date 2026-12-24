@@ -1123,7 +1123,9 @@ private suspend fun extractDominantColor(context: Context, uri: Uri?): Color? = 
     }.getOrNull()
 }
 
-private fun Modifier.bounceClick(onClick: () -> Unit, onPressChange: ((Boolean) -> Unit)? = null): Modifier = composed {
+private fun Modifier.bounceClick(onClick: () -> Unit): Modifier = bounceClickPressable(onClick, null)
+
+private fun Modifier.bounceClickPressable(onClick: () -> Unit, onPressChange: ((Boolean) -> Unit)?): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     if (onPressChange != null) LaunchedEffect(pressed) { onPressChange(pressed) }
@@ -7789,7 +7791,7 @@ private fun NowPlayingFullScreen(
                                 .height(84.dp)
                                 .clip(RoundedCornerShape(playShownCorner))
                                 .background(AccentMint)
-                                .bounceClick(onPlayPause, onPressChange = { playPressed = it }),
+                                .bounceClickPressable(onPlayPause, { playPressed = it }),
                             contentAlignment = Alignment.Center
                         ) {
                             AnimatedContent(
