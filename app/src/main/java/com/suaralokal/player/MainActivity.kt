@@ -6797,6 +6797,25 @@ private fun JumpToPlayingIcon(tint: Color, size: Dp) {
     }
 }
 
+@Composable private fun CheckCircleIcon(checked: Boolean, size: Dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (checked) AccentMint else Color.Transparent)
+            .border(
+                width = 1.5.dp,
+                color = if (checked) AccentMint else TextMuted.copy(alpha = 0.6f),
+                shape = CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            CheckIcon(tint = OnAccent, size = size * 0.58f)
+        }
+    }
+}
+
 @Composable private fun SelectAllIcon(tint: Color, checked: Boolean, size: Dp) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height; val sw = w * 0.095f
