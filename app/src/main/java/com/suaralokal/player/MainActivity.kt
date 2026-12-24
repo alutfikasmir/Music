@@ -203,6 +203,17 @@ private enum class UiStyleMode(val key: String, val label: String) {
 }
 private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
+// Ambient Palette Gradient hanya untuk tema Glass (gelap/AMOLED). Mode terang tetap solid
+// karena teks Glass mode terang berwarna gelap. Panggil setelah flag tema dideklarasikan.
+private fun isGlassAmbient(): Boolean =
+    !ExpressiveEnabled && !NeuEnabled && !SwissEnabled && !VinylEnabled &&
+        !CassetteEnabled && !BraunEnabled && !ZineEnabled && BgMatte.luminance() < 0.5f
+private fun npControlFill(alpha: Float = 0.10f): Color =
+    if (isGlassAmbient()) Color.White.copy(alpha = alpha) else GlassFill
+private fun npControlBorder(): Brush =
+    if (isGlassAmbient()) androidx.compose.ui.graphics.SolidColor(Color.White.copy(alpha = 0.08f))
+    else glassBorderBrush()
+
 private var ExpressiveEnabled by mutableStateOf(false)
 private var NeuEnabled by mutableStateOf(false)
 private var SwissEnabled by mutableStateOf(false)
@@ -6909,6 +6920,14 @@ private fun NowPlayingFullScreen(
                 isNpDraggingState = isNpDraggingState
             )
         } else {
+            // Digambar lebih dulu agar berada di belakang konten
+            if (isGlassAmbient()) {
+                NowPlayingPaletteBackground(
+                    songId = song.id,
+                    artworkUri = song.albumArtUri?.toString(),
+                    baseColor = BgMatte
+                )
+            }
             DefaultNowPlaying(
                 song = song,
                 sourceName = sourceName,
@@ -8824,7 +8843,8 @@ private fun MorphingPlayPauseButton(
     onClick: () -> Unit,
     containerColor: Color,
     iconTint: Color,
-    size: Dp = 72.dp
+    size: Dp = 72.dp,
+    borderBrush: Brush? = null
 ) {
     val morphRadius by animateDpAsState(
         targetValue = if (ExpressiveEnabled && !isPlaying) 20.dp else size / 2f,
@@ -8853,7 +8873,7 @@ private fun MorphingPlayPauseButton(
                 ) else it
                     .clip(morphShape)
                     .background(animatedBg)
-                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), morphShape) }
+                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, borderBrush ?: glassBorderBrush(), morphShape) }
             }
             .bounceClick(onClick),
         contentAlignment = Alignment.Center
@@ -10903,7 +10923,7 @@ private fun BoxScope.DefaultNowPlaying(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(npControlFill()).border(GlassBorderWidth, npControlBorder(), CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
                         ChevronDownIcon(TextPrimary, 22.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -10914,7 +10934,7 @@ private fun BoxScope.DefaultNowPlaying(
                             }
                         }
                     }
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(npControlFill()).border(GlassBorderWidth, npControlBorder(), CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(TextPrimary, 20.dp)
                     }
                 }
@@ -11176,13 +11196,13 @@ private fun BoxScope.DefaultNowPlaying(
                         ),
                         label = "FavPop"
                     )
-                    Box(modifier = Modifier.size(44.dp).clip(if (ExpressiveEnabled && isFavorite) RoundedCornerShape(15.dp) else CircleShape).background(if (ExpressiveEnabled && isFavorite) TertiaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }.bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(if (ExpressiveEnabled && isFavorite) RoundedCornerShape(15.dp) else CircleShape).background(if (ExpressiveEnabled && isFavorite) TertiaryContainer else npControlFill()).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, npControlBorder(), CircleShape) }.bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
                         Box(modifier = Modifier.graphicsLayer { scaleX = favPop; scaleY = favPop }) {
                             HeartOutlineIcon(favTint, isFavorite, 22.dp)
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(npControlFill()).border(GlassBorderWidth, npControlBorder(), CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
                         PlusIcon(TextPrimary, 21.dp)
                     }
                 }
@@ -11504,8 +11524,8 @@ private fun BoxScope.DefaultNowPlaying(
                             if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.CONCAVE, cornerRadius = 32.dp, offset = 5.dp)
                             else it
                                 .clip(prevShape)
-                                .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
-                                .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), prevShape) }
+                                .background(if (ExpressiveEnabled) SecondaryContainer else npControlFill())
+                                .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, npControlBorder(), prevShape) }
                         }
                         .bounceClick(onPrev),
                     contentAlignment = Alignment.Center
@@ -11513,7 +11533,8 @@ private fun BoxScope.DefaultNowPlaying(
                 MorphingPlayPauseButton(
                     isPlaying = isPlaying,
                     onClick = onPlayPause,
-                    containerColor = if (ExpressiveEnabled) AccentMint else SurfaceElevated,
+                    containerColor = if (ExpressiveEnabled) AccentMint else if (isGlassAmbient()) npControlFill(0.14f) else SurfaceElevated,
+                    borderBrush = npControlBorder(),
                     iconTint = if (ExpressiveEnabled) OnAccent else TextPrimary,
                     size = 82.dp
                 )
@@ -11524,8 +11545,8 @@ private fun BoxScope.DefaultNowPlaying(
                             if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.CONCAVE, cornerRadius = 32.dp, offset = 5.dp)
                             else it
                                 .clip(nextShape)
-                                .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
-                                .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), nextShape) }
+                                .background(if (ExpressiveEnabled) SecondaryContainer else npControlFill())
+                                .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, npControlBorder(), nextShape) }
                         }
                         .bounceClick(onNext),
                     contentAlignment = Alignment.Center
@@ -11539,7 +11560,7 @@ private fun BoxScope.DefaultNowPlaying(
                 val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(180), label = "LyricsTint")
                 val queueTint by animateColorAsState(if (showUpNext) AccentMint else TextMuted, tween(180), label = "QueueTint")
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) SecondaryContainer else npControlFill()).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, npControlBorder(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) { ShuffleIcon(shuffleTint, 21.dp) }
@@ -11553,7 +11574,7 @@ private fun BoxScope.DefaultNowPlaying(
                     }
                 }
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) TertiaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) TertiaryContainer else npControlFill()).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, npControlBorder(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) { LyricsMinimalIcon(lyricsTint, 21.dp) }
@@ -11832,19 +11853,16 @@ private fun BraunNowPlaying(
             Text(formatBraunTime(durationMs), color = TextMuted, fontSize = 12.sp, style = tnum)
         }
 
-          // 6. Kontrol utama (simetris & sejajar dengan grid BraunSwitch 66.dp)
+        // 6. Kontrol utama (besar dan lega)
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 32.dp),
+            Modifier.fillMaxWidth().padding(vertical = 32.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Shuffle (pill 66.dp, sejajar dengan BraunSwitch kiri)
             Box(
                 Modifier
-                    .width(66.dp)
-                    .height(42.dp)
+                    .width(74.dp)
+                    .height(44.dp)
                     .clip(CircleShape)
                     .background(if (isShuffle) AccentMint.copy(alpha = 0.14f) else SurfaceSolid)
                     .border(1.dp, if (isShuffle) AccentMint else GlassBorder, CircleShape)
@@ -11853,31 +11871,13 @@ private fun BraunNowPlaying(
             ) {
                 ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 20.dp)
             }
-
-            BraunButton(52.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
-
+            BraunButton(54.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
             BraunButton(78.dp, onPlayPause, fill = AccentMint) {
                 if (isPlaying) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
             }
-
-            BraunButton(52.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
-
-            // Repeat (pill 66.dp, sejajar dengan BraunSwitch kanan)
-            Box(
-                Modifier
-                    .width(66.dp)
-                    .height(42.dp)
-                    .clip(CircleShape)
-                    .background(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint.copy(alpha = 0.14f) else SurfaceSolid)
-                    .border(1.dp, if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else GlassBorder, CircleShape)
-                    .bounceClick(onToggleRepeat),
-                contentAlignment = Alignment.Center
-            ) {
-                RepeatIcon(
-                    if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextPrimary,
-                    20.dp,
-                    repeatMode == Player.REPEAT_MODE_ONE
-                )
+            BraunButton(54.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
+            BraunButton(48.dp, onToggleRepeat) {
+                RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
             }
         }
 
