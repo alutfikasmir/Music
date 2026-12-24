@@ -3617,14 +3617,27 @@ private fun SwipeableSongRow(
             AlbumArtBox(uri = song.albumArtUri, size = 48.dp, radius = AppRadius.thumbSm, seedText = song.title)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    song.title,
+                    if (SwissEnabled) song.title.uppercase() else song.title,
                     color = if (isActive) AccentMint else TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                    fontSize = if (SwissEnabled) 14.sp else 15.sp,
+                    fontWeight = when {
+                        SwissEnabled && isActive -> FontWeight.Black
+                        SwissEnabled -> FontWeight.Bold
+                        isActive -> FontWeight.SemiBold
+                        else -> FontWeight.Medium
+                    },
+                    letterSpacing = if (SwissEnabled) (-0.2).sp else 0.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(song.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (SwissEnabled) song.artist.uppercase() else song.artist,
+                    color = TextMuted,
+                    fontSize = if (SwissEnabled) 11.sp else 13.sp,
+                    letterSpacing = if (SwissEnabled) 0.4.sp else 0.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             if (isActive) {
                 MiniEqualizerBars(isPlaying = isPlaying, color = AccentMint, modifier = Modifier.padding(end = 2.dp))
@@ -3635,6 +3648,13 @@ private fun SwipeableSongRow(
             Box(modifier = Modifier.size(34.dp).bounceClick(onMoreClick), contentAlignment = Alignment.Center) {
                 MoreDotsIcon(tint = TextMuted, size = 15.dp)
             }
+        }
+        if (SwissEnabled || VinylEnabled) {
+            HorizontalDivider(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = if (SwissEnabled) 0.dp else 12.dp),
+                thickness = if (SwissEnabled) 1.dp else 0.75.dp,
+                color = if (SwissEnabled) GlassBorder else GlassBorder.copy(alpha = 0.55f)
+            )
         }
     }
 }
@@ -5863,24 +5883,76 @@ private fun MiniPlayerBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        val miniVinylTransition = rememberInfiniteTransition(label = "MiniVinylSpin")
+        val miniVinylAngle by miniVinylTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "MiniVinylAngle"
+        )
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 2.dp.toPx()
-                drawArc(TextMuted.copy(alpha = 0.28f), 0f, 360f, false, style = Stroke(width = stroke))
-                drawArc(AccentMint, -90f, smoothProgress * 360f, false, style = Stroke(width = stroke, cap = StrokeCap.Round))
-            }
-            Box(modifier = Modifier.size(40.dp).clip(CircleShape).background(SurfaceElevated), contentAlignment = Alignment.Center) {
-                AnimatedContent(
-                    targetState = song.albumArtUri,
-                    transitionSpec = {
-                        (fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = tween(220))) togetherWith
-                            fadeOut(tween(160))
-                    },
-                    label = "MiniArtCrossfade"
-                ) { artUri ->
-                    if (artUri != null) AsyncImage(model = rememberArtworkRequest(artUri, targetSize = 40.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        DiscIcon(tint = TextMuted.copy(alpha = 0.55f), size = 16.dp)
+            if (SwissEnabled) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .border(1.dp, GlassBorder, RoundedCornerShape(0.dp))
+                        .background(SurfaceElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = song.albumArtUri,
+                        transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) },
+                        label = "MiniArtSwiss"
+                    ) { artUri ->
+                        if (artUri != null) AsyncImage(model = rememberArtworkRequest(artUri, targetSize = 44.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            DiscIcon(tint = TextMuted.copy(alpha = 0.65f), size = 16.dp)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(GlassBorder)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(smoothProgress.coerceIn(0f, 1f))
+                                .background(AccentMint)
+                        )
+                    }
+                }
+            } else {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stroke = 2.dp.toPx()
+                    drawArc(TextMuted.copy(alpha = 0.28f), 0f, 360f, false, style = Stroke(width = stroke))
+                    drawArc(AccentMint, -90f, smoothProgress * 360f, false, style = Stroke(width = stroke, cap = StrokeCap.Round))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .graphicsLayer { rotationZ = if (VinylEnabled && isPlaying) miniVinylAngle else 0f }
+                        .clip(CircleShape)
+                        .background(SurfaceElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = song.albumArtUri,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = tween(220))) togetherWith
+                                fadeOut(tween(160))
+                        },
+                        label = "MiniArtCrossfade"
+                    ) { artUri ->
+                        if (artUri != null) AsyncImage(model = rememberArtworkRequest(artUri, targetSize = 40.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            DiscIcon(tint = TextMuted.copy(alpha = 0.55f), size = 16.dp)
+                        }
                     }
                 }
             }
@@ -5892,8 +5964,23 @@ private fun MiniPlayerBar(
             label = "MiniTrackText"
         ) { current ->
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(current.title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.basicMarquee())
-                Text(current.artist, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (SwissEnabled) current.title.uppercase() else current.title,
+                    color = TextPrimary,
+                    fontSize = if (SwissEnabled) 14.sp else 15.sp,
+                    fontWeight = if (SwissEnabled) FontWeight.Black else FontWeight.SemiBold,
+                    letterSpacing = if (SwissEnabled) (-0.3).sp else 0.sp,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee()
+                )
+                Text(
+                    if (SwissEnabled) current.artist.uppercase() else current.artist,
+                    color = TextMuted,
+                    fontSize = if (SwissEnabled) 11.sp else 13.sp,
+                    letterSpacing = if (SwissEnabled) 0.5.sp else 0.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -5971,11 +6058,20 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                 .width(itemWidth)
                 .fillMaxHeight()
                 .let {
-                    if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = AppRadius.dockInner, offset = 3.dp, accentBorder = true, borderWidth = 1.dp)
-                    else it
-                        .clip(RoundedCornerShape(AppRadius.dockInner))
-                        .background(if (ExpressiveEnabled) PrimaryContainer else TextPrimary.copy(alpha = 0.08f))
-                        .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner)) }
+                    when {
+                        NeuEnabled -> it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = AppRadius.dockInner, offset = 3.dp, accentBorder = true, borderWidth = 1.dp)
+                        SwissEnabled -> it
+                            .clip(RoundedCornerShape(0.dp))
+                            .background(AccentMint)
+                        VinylEnabled -> it
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AccentMint.copy(alpha = 0.14f))
+                            .border(1.dp, AccentMint.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        else -> it
+                            .clip(RoundedCornerShape(AppRadius.dockInner))
+                            .background(if (ExpressiveEnabled) PrimaryContainer else TextPrimary.copy(alpha = 0.08f))
+                            .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner)) }
+                    }
                 }
         )
         Row(
@@ -6003,8 +6099,12 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
         label = "NavIconScale"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (active) AccentMint else TextMuted,
-        animationSpec = tween(180),
+        targetValue = when {
+            active && SwissEnabled -> OnAccent
+            active -> AccentMint
+            else -> TextMuted
+        },
+        animationSpec = tween(if (SwissEnabled) 90 else 180),
         label = "NavIconTint"
     )
     Column(
@@ -6014,8 +6114,10 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
         Box(modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
             icon(iconTint)
         }
-        Spacer(Modifier.height(4.dp))
-        Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(AccentMint))
+        if (!SwissEnabled) {
+            Spacer(Modifier.height(4.dp))
+            Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(AccentMint))
+        }
     }
 }
 
@@ -8511,6 +8613,117 @@ private fun InfoRow(label: String, value: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Composable
+private fun ThemedEqSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    enabled: Boolean = true,
+    steps: Int = 0
+) {
+    if (!SwissEnabled && !VinylEnabled) {
+        Slider(
+            value = value,
+            valueRange = valueRange,
+            steps = steps,
+            enabled = enabled,
+            onValueChange = onValueChange,
+            colors = SliderDefaults.colors(
+                thumbColor = AccentMint,
+                activeTrackColor = AccentMint,
+                inactiveTrackColor = SurfaceElevated
+            )
+        )
+        return
+    }
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val frac = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    fun rawToValue(xFrac: Float): Float {
+        val raw = valueRange.start + xFrac.coerceIn(0f, 1f) * span
+        return if (steps > 0) {
+            val stepCount = steps + 1
+            val idx = ((raw - valueRange.start) / span * stepCount).roundToInt().coerceIn(0, stepCount)
+            valueRange.start + (idx.toFloat() / stepCount.toFloat()) * span
+        } else raw
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp)
+            .let { m ->
+                if (!enabled) m else m
+                    .pointerInput(valueRange, steps) {
+                        detectTapGestures { offset ->
+                            onValueChange(rawToValue(offset.x / size.width.coerceAtLeast(1)))
+                        }
+                    }
+                    .pointerInput(valueRange, steps) {
+                        detectHorizontalDragGestures { change, _ ->
+                            change.consume()
+                            onValueChange(rawToValue(change.position.x / size.width.coerceAtLeast(1)))
+                        }
+                    }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        val activeColor = if (enabled) AccentMint else TextMuted.copy(alpha = 0.35f)
+        if (SwissEnabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .border(1.dp, if (enabled) TextPrimary else GlassBorder, RoundedCornerShape(0.dp))
+                    .padding(1.5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(frac)
+                        .background(activeColor)
+                )
+            }
+        } else {
+            Canvas(modifier = Modifier.fillMaxWidth().height(24.dp)) {
+                val cy = size.height / 2f
+                val trackW = size.width
+                val trackH = 4.dp.toPx()
+                val activeW = frac * trackW
+                drawRoundRect(
+                    color = GlassBorder,
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(trackW, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                )
+                if (activeW > 0f) {
+                    drawRoundRect(
+                        color = activeColor,
+                        topLeft = Offset(0f, cy - trackH / 2f),
+                        size = Size(activeW, trackH),
+                        cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                    )
+                }
+                val thumbW = 10.dp.toPx()
+                val thumbH = 18.dp.toPx()
+                val tx = activeW.coerceIn(thumbW / 2f, (trackW - thumbW / 2f).coerceAtLeast(thumbW / 2f))
+                drawRoundRect(
+                    color = if (enabled) TextPrimary else TextMuted.copy(alpha = 0.5f),
+                    topLeft = Offset(tx - thumbW / 2f, cy - thumbH / 2f),
+                    size = Size(thumbW, thumbH),
+                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                )
+                drawLine(
+                    color = BgMatte,
+                    start = Offset(tx - thumbW * 0.28f, cy),
+                    end = Offset(tx + thumbW * 0.28f, cy),
+                    strokeWidth = 1.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
 private fun SettingsEqualizerSheet(
     themeMode: ThemeMode,
     useDynamicColor: Boolean,
@@ -8650,10 +8863,11 @@ private fun SettingsEqualizerSheet(
                         Text("Crossfade (Blend)", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(if (crossfadeSec == 0) "Off" else "${crossfadeSec}s", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Slider(
-                        value = crossfadeSec.toFloat(), valueRange = 0f..12f, steps = 11,
-                        onValueChange = { onCrossfadeChange(it.toInt()) },
-                        colors = SliderDefaults.colors(thumbColor = AccentMint, activeTrackColor = AccentMint, inactiveTrackColor = SurfaceElevated)
+                    ThemedEqSlider(
+                        value = crossfadeSec.toFloat(),
+                        valueRange = 0f..12f,
+                        steps = 11,
+                        onValueChange = { onCrossfadeChange(it.roundToInt()) }
                     )
                 }
             }
@@ -8712,10 +8926,11 @@ private fun SettingsEqualizerSheet(
                                                 )
                                                 Text("${(level / 100).toInt()} dB", color = TextPrimary.copy(alpha = if (eqEnabled) 1f else 0.45f), fontSize = 13.sp)
                                             }
-                                            Slider(
-                                                value = level, valueRange = range.first.toFloat()..range.second.toFloat(), enabled = eqEnabled,
-                                                onValueChange = { level = it; EqualizerController.setBandLevel(band, it.toInt().toShort()) },
-                                                colors = SliderDefaults.colors(thumbColor = AccentMint, activeTrackColor = AccentMint, inactiveTrackColor = SurfaceElevated)
+                                            ThemedEqSlider(
+                                                value = level,
+                                                valueRange = range.first.toFloat()..range.second.toFloat(),
+                                                enabled = eqEnabled,
+                                                onValueChange = { level = it; EqualizerController.setBandLevel(band, it.toInt().toShort()) }
                                             )
                                         }
                                     }
