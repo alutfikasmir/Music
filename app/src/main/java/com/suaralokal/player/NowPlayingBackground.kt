@@ -40,8 +40,8 @@ private val FallbackColors = listOf(Color(0xFF2A1A1E), Color(0xFF1B1B2A), Color(
 private val paletteCache = LruCache<String, List<Color>>(64)
 
 // Ukuran bitmap glow. Gradiennya lembut, jadi resolusi rendah sudah cukup dan di-scale saat draw.
-private const val GLOW_BITMAP_WIDTH = 96
-private const val GLOW_BITMAP_HEIGHT = 160
+private const val GLOW_BITMAP_WIDTH = 64
+private const val GLOW_BITMAP_HEIGHT = 108
 
 @Composable
 internal fun NowPlayingPaletteBackground(
