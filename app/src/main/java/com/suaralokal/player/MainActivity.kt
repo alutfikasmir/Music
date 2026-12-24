@@ -6912,6 +6912,11 @@ private fun NowPlayingFullScreen(
                 isNpDraggingState = isNpDraggingState
             )
         } else {
+            NowPlayingPaletteBackground(
+                songId = song.id,
+                artworkUri = song.albumArtUri?.toString(),
+                baseColor = BgMatte
+            )
             DefaultNowPlaying(
                 song = song,
                 sourceName = sourceName,
