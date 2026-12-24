@@ -11832,16 +11832,19 @@ private fun BraunNowPlaying(
             Text(formatBraunTime(durationMs), color = TextMuted, fontSize = 12.sp, style = tnum)
         }
 
-        // 6. Kontrol utama (besar dan lega)
+          // 6. Kontrol utama (simetris & sejajar dengan grid BraunSwitch 66.dp)
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 32.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 32.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Shuffle (pill 66.dp, sejajar dengan BraunSwitch kiri)
             Box(
                 Modifier
-                    .width(74.dp)
-                    .height(44.dp)
+                    .width(66.dp)
+                    .height(42.dp)
                     .clip(CircleShape)
                     .background(if (isShuffle) AccentMint.copy(alpha = 0.14f) else SurfaceSolid)
                     .border(1.dp, if (isShuffle) AccentMint else GlassBorder, CircleShape)
@@ -11850,13 +11853,31 @@ private fun BraunNowPlaying(
             ) {
                 ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 20.dp)
             }
-            BraunButton(54.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
+
+            BraunButton(52.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
+
             BraunButton(78.dp, onPlayPause, fill = AccentMint) {
                 if (isPlaying) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
             }
-            BraunButton(54.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
-            BraunButton(48.dp, onToggleRepeat) {
-                RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
+
+            BraunButton(52.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
+
+            // Repeat (pill 66.dp, sejajar dengan BraunSwitch kanan)
+            Box(
+                Modifier
+                    .width(66.dp)
+                    .height(42.dp)
+                    .clip(CircleShape)
+                    .background(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint.copy(alpha = 0.14f) else SurfaceSolid)
+                    .border(1.dp, if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else GlassBorder, CircleShape)
+                    .bounceClick(onToggleRepeat),
+                contentAlignment = Alignment.Center
+            ) {
+                RepeatIcon(
+                    if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextPrimary,
+                    20.dp,
+                    repeatMode == Player.REPEAT_MODE_ONE
+                )
             }
         }
 
