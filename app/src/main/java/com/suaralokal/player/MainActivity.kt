@@ -79,6 +79,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -150,13 +151,64 @@ private var SheetGlassBg by mutableStateOf(Color(0xFF111214))
 private enum class UiStyleMode(val key: String, val label: String) {
     DEFAULT("default", "Glass"),
     M3_EXPRESSIVE("m3_expressive", "M3 Expressive"),
-    NEUMORPHISM("neumorphism", "Neumorphism")
+    NEUMORPHISM("neumorphism", "Neumorphism"),
+    GLASSMORPHISM("glassmorphism", "Glassmorphism")
 }
 private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
 private var ExpressiveEnabled by mutableStateOf(false)
 private var NeuEnabled by mutableStateOf(false)
+private var GlassmorphismEnabled by mutableStateOf(false)
 private var AmoledEnabled by mutableStateOf(false)
+private var GlassBackdropStart by mutableStateOf(Color(0xFF1E1B4B))
+private var GlassBackdropEnd by mutableStateOf(Color(0xFF115E59))
+private var GlassSurfaceFallback by mutableStateOf(Color(0xE6141722))
+private var GlassTrackColor by mutableStateOf(Color(0x26FFFFFF))
+private var GlassGlowColor by mutableStateOf(Color(0x408EA8FF))
+private fun supportsBackdropBlur(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+private fun glassmorphismBackdropBrush(): Brush = Brush.linearGradient(
+    colors = listOf(GlassBackdropStart, GlassBackdropEnd),
+    start = Offset.Zero,
+    end = Offset.Infinite
+)
+private fun Modifier.glassmorphismCard(
+    cornerRadius: Dp = 24.dp,
+    borderWidth: Dp = 1.dp,
+    showAmbientShadow: Boolean = true,
+    fillOverride: Color? = null
+): Modifier {
+    val shape = RoundedCornerShape(cornerRadius)
+    val canBlur = supportsBackdropBlur()
+    val effectiveFill = fillOverride ?: if (canBlur) GlassFill else GlassSurfaceFallback
+    val borderBrush = Brush.linearGradient(
+        colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom),
+        start = Offset.Zero,
+        end = Offset.Infinite
+    )
+    val shadowMod = if (showAmbientShadow) {
+        this.drawBehind {
+            val blurPx = 24.dp.toPx().coerceAtLeast(1f)
+            val radPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+            val shadowAlpha = if (BgMatte.luminance() > 0.5f) 0.09f else 0.12f
+            drawIntoCanvas { canvas ->
+                val p = AndroidPaint().apply {
+                    isAntiAlias = true
+                    color = Color.Black.copy(alpha = shadowAlpha).toArgb()
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.nativeCanvas.drawRoundRect(
+                    0f, 4.dp.toPx(),
+                    size.width, size.height + 6.dp.toPx(),
+                    radPx, radPx, p
+                )
+            }
+        }
+    } else this
+    return shadowMod
+        .clip(shape)
+        .background(effectiveFill, shape)
+        .border(borderWidth, borderBrush, shape)
+}
 private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
 private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
 private var NeuGradientLight by mutableStateOf(Color(0xFF31363C))
@@ -178,10 +230,23 @@ private var GlassBorderWidth by mutableStateOf(0.5.dp)
 private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.085f))
 private var GlassBorderTop by mutableStateOf(Color.White.copy(alpha = 0.14f))
 private var GlassBorderBottom by mutableStateOf(Color.White.copy(alpha = 0.04f))
-private fun activeBorderWidth(): Dp = if (AmoledEnabled) 1.dp else if (ExpressiveEnabled) 0.dp else GlassBorderWidth
-private fun glassBorderBrush(): Brush = Brush.verticalGradient(
-    colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
-)
+private fun activeBorderWidth(): Dp = when {
+    GlassmorphismEnabled -> 1.dp
+    AmoledEnabled -> 1.dp
+    ExpressiveEnabled -> 0.dp
+    else -> GlassBorderWidth
+}
+private fun glassBorderBrush(): Brush = if (GlassmorphismEnabled) {
+    Brush.linearGradient(
+        colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom),
+        start = Offset.Zero,
+        end = Offset.Infinite
+    )
+} else {
+    Brush.verticalGradient(
+        colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
+    )
+}
 private const val UI_STYLE_PREFS_NAME = "suara_lokal_ui_style"
 private const val KEY_M3_EXPRESSIVE = "m3_expressive_enabled"
 private const val KEY_UI_STYLE_MODE = "ui_style_mode"
@@ -374,9 +439,21 @@ private object AppRadius {
     val dockInner = 23.dp // Indikator aktif BottomNavBar (selaras dengan dock)
     const val pill = 50   // Semua tombol & bar kapsul penuh
 }
-private fun activeCardRadius(): Dp = if (ExpressiveEnabled) 24.dp else AppRadius.card
-private fun activeSheetRadius(): Dp = if (ExpressiveEnabled) 32.dp else AppRadius.sheet
-private fun activeDockRadius(): Dp = if (ExpressiveEnabled) 32.dp else AppRadius.dock
+private fun activeCardRadius(): Dp = when {
+    GlassmorphismEnabled -> 24.dp
+    ExpressiveEnabled -> 24.dp
+    else -> AppRadius.card
+}
+private fun activeSheetRadius(): Dp = when {
+    GlassmorphismEnabled -> 28.dp
+    ExpressiveEnabled -> 32.dp
+    else -> AppRadius.sheet
+}
+private fun activeDockRadius(): Dp = when {
+    GlassmorphismEnabled -> 28.dp
+    ExpressiveEnabled -> 32.dp
+    else -> AppRadius.dock
+}
 private fun activeControlShape(): androidx.compose.ui.graphics.Shape =
     if (ExpressiveEnabled) RoundedCornerShape(AppRadius.pill) else RoundedCornerShape(AppRadius.control)
 
@@ -418,10 +495,18 @@ private fun GlassFloatingSheet(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .let { m ->
-                val shape = RoundedCornerShape(activeSheetRadius())
-                m.clip(shape)
-                    .background(if (ExpressiveEnabled) SheetGlassBg else SheetGlassBg.copy(alpha = 0.96f))
-                    .let { if (ExpressiveEnabled && !AmoledEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), shape) }
+                if (GlassmorphismEnabled) {
+                    m.glassmorphismCard(
+                        cornerRadius = activeSheetRadius(),
+                        borderWidth = 1.dp,
+                        showAmbientShadow = true
+                    )
+                } else {
+                    val shape = RoundedCornerShape(activeSheetRadius())
+                    m.clip(shape)
+                        .background(if (ExpressiveEnabled) SheetGlassBg else SheetGlassBg.copy(alpha = 0.96f))
+                        .let { if (ExpressiveEnabled && !AmoledEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), shape) }
+                }
             }
     ) {
         Box(
@@ -449,10 +534,79 @@ private fun applyThemePalette(
 ) {
     ExpressiveEnabled = uiStyleMode == UiStyleMode.M3_EXPRESSIVE
     NeuEnabled = uiStyleMode == UiStyleMode.NEUMORPHISM
+    GlassmorphismEnabled = uiStyleMode == UiStyleMode.GLASSMORPHISM
     AmoledEnabled = mode == ThemeMode.AMOLED
     val isLight = mode == ThemeMode.LIGHT
     val isAmoled = mode == ThemeMode.AMOLED
-    GlassBorderWidth = if (isAmoled) 1.dp else 0.5.dp
+    GlassBorderWidth = if (GlassmorphismEnabled || isAmoled) 1.dp else 0.5.dp
+
+    if (uiStyleMode == UiStyleMode.GLASSMORPHISM) {
+        val canBlur = supportsBackdropBlur()
+        if (isLight) {
+            val primary = Color(0xFF4A6CF7)
+            val secondaryMint = Color(0xFF0D9488)
+            val glassSurface = if (canBlur) Color(0x4DFFFFFF) else Color(0xD9FFFFFF)
+            BgMatte = Color(0xFFE0E7FF)
+            GlassBackdropStart = Color(0xFFE0E7FF)
+            GlassBackdropEnd = Color(0xFFCCFBF1)
+            SurfaceSolid = Color(0x33FFFFFF)       // subtle solid semi-transparent inside glass (no glass-on-glass)
+            SurfaceElevated = Color(0x52FFFFFF)
+            GlassFill = glassSurface
+            GlassSurfaceFallback = Color(0xD9FFFFFF)
+            SheetGlassBg = if (canBlur) Color(0xCCFFFFFF) else Color(0xD9FFFFFF)
+            GlassBorder = Color(0x80FFFFFF)
+            GlassBorderTop = Color(0xCCFFFFFF)
+            GlassBorderBottom = Color(0x26FFFFFF)
+            GlassTrackColor = Color(0x4DFFFFFF)
+            GlassGlowColor = primary.copy(alpha = 0.25f)
+            TextPrimary = Color(0xFF111827)
+            TextMuted = Color(0xFF374151)
+            AccentMint = primary
+            OnAccent = Color(0xFFFFFFFF)
+            PrimaryContainer = primary.copy(alpha = 0.16f)
+            OnPrimaryContainer = primary
+            SecondaryAccent = secondaryMint
+            OnSecondary = Color(0xFFFFFFFF)
+            SecondaryContainer = secondaryMint.copy(alpha = 0.16f)
+            OnSecondaryContainer = secondaryMint
+            TertiaryAccent = secondaryMint
+            OnTertiary = Color(0xFFFFFFFF)
+            TertiaryContainer = secondaryMint.copy(alpha = 0.14f)
+            OnTertiaryContainer = secondaryMint
+        } else {
+            val primary = Color(0xFF8EA8FF)
+            val secondaryMint = Color(0xFF5EEAD4)
+            val glassSurface = if (canBlur) Color(0x40141722) else Color(0xE6141722)
+            BgMatte = if (isAmoled) Color(0xFF090B14) else Color(0xFF1E1B4B)
+            GlassBackdropStart = if (isAmoled) Color(0xFF090B14) else Color(0xFF1E1B4B)
+            GlassBackdropEnd = if (isAmoled) Color(0xFF0D2B2A) else Color(0xFF115E59)
+            SurfaceSolid = Color(0x1FFFFFFF)       // subtle solid semi-transparent inside glass (no glass-on-glass)
+            SurfaceElevated = Color(0x2EFFFFFF)
+            GlassFill = glassSurface
+            GlassSurfaceFallback = Color(0xE6141722)
+            SheetGlassBg = if (canBlur) Color(0xCC141722) else Color(0xE6141722)
+            GlassBorder = Color(0x2EFFFFFF)
+            GlassBorderTop = Color(0x66FFFFFF)
+            GlassBorderBottom = Color(0x0DFFFFFF)
+            GlassTrackColor = Color(0x26FFFFFF)
+            GlassGlowColor = primary.copy(alpha = 0.25f)
+            TextPrimary = Color(0xFFF9FAFB)
+            TextMuted = Color(0xFFD1D5DB)
+            AccentMint = primary
+            OnAccent = Color(0xFF0F1A4A)
+            PrimaryContainer = primary.copy(alpha = 0.20f)
+            OnPrimaryContainer = primary
+            SecondaryAccent = secondaryMint
+            OnSecondary = Color(0xFF0F1A4A)
+            SecondaryContainer = secondaryMint.copy(alpha = 0.18f)
+            OnSecondaryContainer = secondaryMint
+            TertiaryAccent = secondaryMint
+            OnTertiary = Color(0xFF0F1A4A)
+            TertiaryContainer = secondaryMint.copy(alpha = 0.16f)
+            OnTertiaryContainer = secondaryMint
+        }
+        return
+    }
 
     if (uiStyleMode == UiStyleMode.NEUMORPHISM) {
         if (isAmoled) {
@@ -1624,7 +1778,7 @@ private fun MusicAppRoot(
     val bottomInset = (if (currentSong != null) 168.dp else 94.dp) + navBottomInset
     val detailBottomInset = (if (currentSong != null) 98.dp else 24.dp) + navBottomInset
 
-    Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
+    Box(modifier = Modifier.fillMaxSize().let { if (GlassmorphismEnabled) it.background(glassmorphismBackdropBrush()) else it.background(BgMatte) }) {
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = {
@@ -2020,16 +2174,24 @@ private fun MusicAppRoot(
                 modifier = Modifier
                     .fillMaxWidth()
                     .let {
-                        if (NeuEnabled) it.neumorphicSurface(
-                            type = NeuSurfaceType.FLAT,
-                            cornerRadius = AppRadius.dock,
-                            offset = 6.dp,
-                            accentBorder = true,
-                            borderWidth = 1.dp
-                        ) else it
-                            .clip(RoundedCornerShape(activeDockRadius()))
-                            .background(GlassFill)
-                            .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(activeDockRadius())) }
+                        when {
+                            GlassmorphismEnabled -> it.glassmorphismCard(
+                                cornerRadius = activeDockRadius(),
+                                borderWidth = 1.dp,
+                                showAmbientShadow = true
+                            )
+                            NeuEnabled -> it.neumorphicSurface(
+                                type = NeuSurfaceType.FLAT,
+                                cornerRadius = AppRadius.dock,
+                                offset = 6.dp,
+                                accentBorder = true,
+                                borderWidth = 1.dp
+                            )
+                            else -> it
+                                .clip(RoundedCornerShape(activeDockRadius()))
+                                .background(GlassFill)
+                                .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(activeDockRadius())) }
+                        }
                     }
                     .animateContentSize(
                         animationSpec = spring(
@@ -5907,8 +6069,34 @@ private fun NowPlayingFullScreen(
                 shape = npShape
                 clip = animatedNpDragY > 1f
             }
-            .background(BgMatte, npShape)
+            .let {
+                if (GlassmorphismEnabled) it.background(glassmorphismBackdropBrush(), npShape)
+                else it.background(BgMatte, npShape)
+            }
     ) {
+        if (GlassmorphismEnabled && supportsBackdropBlur() && song.albumArtUri != null) {
+            AsyncImage(
+                model = rememberArtworkRequest(song.albumArtUri),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleX = 1.35f; scaleY = 1.35f; alpha = 0.34f }
+                    .blur(24.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                GlassBackdropStart.copy(alpha = 0.52f),
+                                GlassBackdropEnd.copy(alpha = 0.68f)
+                            )
+                        )
+                    )
+            )
+        }
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -6380,6 +6568,55 @@ private fun NowPlayingFullScreen(
                             radius = rPx * 0.42f,
                             center = Offset(thumbX, cy)
                         )
+                    } else if (GlassmorphismEnabled) {
+                        // Glassmorphism Frosted Wave Progress Bar
+                        val hPx = (if (isDraggingSlider) 7.dp else 5.5.dp).toPx()
+                        val rPx = (if (isDraggingSlider) 9.5.dp else 7.5.dp).toPx()
+                        val thumbX = activeW.coerceIn(rPx, (trackW - rPx).coerceAtLeast(rPx))
+
+                        // Semi-transparent glass track (#4DFFFFFF Light / #26FFFFFF Dark)
+                        drawRoundRect(
+                            color = GlassTrackColor,
+                            topLeft = Offset(0f, cy - hPx / 2f),
+                            size = Size(trackW, hPx),
+                            cornerRadius = CornerRadius(hPx / 2f, hPx / 2f)
+                        )
+                        // Active solid mint/primary wave fill
+                        if (activeW > 1f) {
+                            val ampPx = (if (isPlaying) 3.dp else 0.dp).toPx()
+                            val wavelengthPx = 30.dp.toPx()
+                            val path = Path()
+                            val stepPx = 2.dp.toPx().coerceAtLeast(1f)
+                            var x = 0f
+                            while (x <= activeW) {
+                                val phaseAngle = (x / wavelengthPx) * (2.0 * Math.PI).toFloat() - wavePhase
+                                val y = cy + sin(phaseAngle) * ampPx
+                                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                                x += stepPx
+                            }
+                            path.lineTo(activeW, cy + sin((activeW / wavelengthPx) * (2.0 * Math.PI).toFloat() - wavePhase) * ampPx)
+                            drawPath(
+                                path = path,
+                                color = SecondaryAccent,
+                                style = Stroke(width = hPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            )
+                        }
+                        // Soft glowing circular thumb
+                        drawCircle(
+                            color = SecondaryAccent.copy(alpha = 0.25f),
+                            radius = rPx * 1.9f,
+                            center = Offset(thumbX, cy)
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = rPx,
+                            center = Offset(thumbX, cy)
+                        )
+                        drawCircle(
+                            color = SecondaryAccent,
+                            radius = rPx * 0.55f,
+                            center = Offset(thumbX, cy)
+                        )
                     } else {
                         // Default Glass Monochrome Slider
                         val hPx = trackHeight.toPx()
@@ -6452,13 +6689,34 @@ private fun NowPlayingFullScreen(
                         .bounceClick(onPrev),
                     contentAlignment = Alignment.Center
                 ) { PrevFillIcon(if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, 28.dp) }
-                MorphingPlayPauseButton(
-                    isPlaying = isPlaying,
-                    onClick = onPlayPause,
-                    containerColor = if (ExpressiveEnabled) AccentMint else SurfaceElevated,
-                    iconTint = if (ExpressiveEnabled) OnAccent else TextPrimary,
-                    size = 82.dp
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = if (GlassmorphismEnabled) {
+                        Modifier.drawBehind {
+                            drawIntoCanvas { canvas ->
+                                val glowPaint = AndroidPaint().apply {
+                                    isAntiAlias = true
+                                    color = GlassGlowColor.toArgb()
+                                    maskFilter = BlurMaskFilter(18.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+                                }
+                                canvas.nativeCanvas.drawCircle(
+                                    size.width / 2f,
+                                    size.height / 2f,
+                                    size.minDimension / 2f + 2.dp.toPx(),
+                                    glowPaint
+                                )
+                            }
+                        }
+                    } else Modifier
+                ) {
+                    MorphingPlayPauseButton(
+                        isPlaying = isPlaying,
+                        onClick = onPlayPause,
+                        containerColor = if (ExpressiveEnabled || GlassmorphismEnabled) AccentMint else SurfaceElevated,
+                        iconTint = if (ExpressiveEnabled || GlassmorphismEnabled) OnAccent else TextPrimary,
+                        size = 82.dp
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(64.dp)
@@ -7279,6 +7537,7 @@ private fun SettingsEqualizerSheet(
                                 UiStyleMode.DEFAULT -> "Minimal glass & monochrome hairlines"
                                 UiStyleMode.M3_EXPRESSIVE -> "Sage Green Expressive, organic shapes & floating dock"
                                 UiStyleMode.NEUMORPHISM -> "Warm Greige & Taupe Soft UI, 135° light & tactile depth"
+                                UiStyleMode.GLASSMORPHISM -> "Frosted glass, diagonal border, mint wave & auto fallback"
                             },
                             color = TextMuted,
                             fontSize = 12.sp
@@ -7308,6 +7567,7 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.DEFAULT -> "Glass"
                                             UiStyleMode.M3_EXPRESSIVE -> "M3"
                                             UiStyleMode.NEUMORPHISM -> "Soft UI"
+                                            UiStyleMode.GLASSMORPHISM -> "Frosted"
                                         },
                                         color = if (selected) (if (NeuEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
