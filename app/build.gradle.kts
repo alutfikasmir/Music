@@ -51,6 +51,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.palette:palette-ktx:1.0.0")
+    
 
     // Media3 (ExoPlayer + MediaSessionService)
     implementation("androidx.media3:media3-exoplayer:1.4.0")
