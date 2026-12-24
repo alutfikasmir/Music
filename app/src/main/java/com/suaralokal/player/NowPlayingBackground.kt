@@ -9,8 +9,6 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.net.Uri
 import android.util.LruCache
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,92 +18,28 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint as ComposePaint
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val FallbackColors = listOf(Color(0xFF2A1A1E), Color(0xFF1B1B2A), Color(0xFF17202A))
-private val paletteCache = LruCache<String, List<Color>>(64)
+
+// Cache bitmap glow siap pakai per lagu. Ukurannya kecil, jadi memori tetap ringan.
+private val glowCache = LruCache<String, ImageBitmap>(32)
 
 // Ukuran bitmap glow. Gradiennya lembut, jadi resolusi rendah sudah cukup dan di-scale saat draw.
 private const val GLOW_BITMAP_WIDTH = 64
 private const val GLOW_BITMAP_HEIGHT = 108
-
-@Composable
-internal fun NowPlayingPaletteBackground(
-    songId: Long,
-    artworkUri: String?,
-    baseColor: Color,
-    // false = perpindahan palet langsung selesai tanpa crossfade (misalnya saat Up Next terbuka atau NP di-drag)
-    animate: Boolean = true,
-    modifier: Modifier = Modifier
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    val key = "$songId|$artworkUri"
-
-    var target by remember { mutableStateOf(paletteCache.get(key) ?: FallbackColors) }
-    // Satu nilai 0..1 untuk crossfade dari palet lama ke baru
-    val progress = remember { Animatable(1f) }
-    val animateState = rememberUpdatedState(animate)
-    var glowBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-
-    LaunchedEffect(key) {
-        val newTarget = paletteCache.get(key)
-            ?: extractPalette(context, artworkUri)?.also { paletteCache.put(key, it) }
-            ?: FallbackColors
-        if (newTarget != target) {
-            target = newTarget
-            if (animateState.value) {
-                progress.snapTo(0f)
-                progress.animateTo(1f, tween(600))
-            } else {
-                progress.snapTo(1f)
-            }
-        }
-    }
-
-    // Render glow hanya saat palet berubah, bukan tiap frame
-    LaunchedEffect(target) {
-        glowBitmap = withContext(Dispatchers.Default) { renderGlowBitmap(target) }
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(baseColor)
-    ) {
-        ComposeCanvas(modifier = Modifier.fillMaxSize()) {
-            val bmp = glowBitmap
-            if (bmp != null) {
-                drawIntoCanvas { canvas ->
-                    val paint = ComposePaint().apply { alpha = progress.value }
-                    canvas.drawImageRect(
-                        image = bmp,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(bmp.width, bmp.height),
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                        paint = paint
-                    )
-                }
-            }
-            // Scrim tetap digambar langsung; murah karena hanya satu gradient linear
-            drawRect(scrimBrush)
-        }
-    }
-}
 
 // Scrim tidak berubah, jadi cukup dibuat sekali
 private val scrimBrush: Brush = Brush.verticalGradient(
@@ -115,7 +49,48 @@ private val scrimBrush: Brush = Brush.verticalGradient(
     1f to Color.Black.copy(alpha = 0.88f)
 )
 
-// Gambar tiga glow ke bitmap kecil. Dipanggil hanya saat palet berubah.
+@Composable
+internal fun NowPlayingPaletteBackground(
+    songId: Long,
+    artworkUri: String?,
+    baseColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current.applicationContext
+    val key = "$songId|$artworkUri"
+
+    // Glow dibangun di thread IO saat lagu berganti, lalu disimpan di cache.
+    // Tidak ada animasi, jadi tidak ada frame tambahan saat pergantian lagu.
+    var glow by remember(key) { mutableStateOf(glowCache.get(key)) }
+
+    LaunchedEffect(key) {
+        glow = glowCache.get(key)
+            ?: withContext(Dispatchers.IO) { buildGlow(context, key, artworkUri) }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(baseColor)
+    ) {
+        ComposeCanvas(modifier = Modifier.fillMaxSize()) {
+            glow?.let { bmp ->
+                drawImage(
+                    image = bmp,
+                    dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                )
+            }
+            drawRect(scrimBrush)
+        }
+    }
+}
+
+private fun buildGlow(context: Context, key: String, artworkUri: String?): ImageBitmap {
+    val colors = extractPalette(context, artworkUri) ?: FallbackColors
+    return renderGlowBitmap(colors).also { glowCache.put(key, it) }
+}
+
+// Gambar tiga glow ke bitmap kecil.
 private fun renderGlowBitmap(colors: List<Color>): ImageBitmap {
     val bitmap = Bitmap.createBitmap(GLOW_BITMAP_WIDTH, GLOW_BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
@@ -149,25 +124,23 @@ private fun renderGlowBitmap(colors: List<Color>): ImageBitmap {
     return bitmap.asImageBitmap()
 }
 
-private suspend fun extractPalette(context: Context, artworkUri: String?): List<Color>? {
+// Dipanggil dari thread IO, bukan main thread.
+private fun extractPalette(context: Context, artworkUri: String?): List<Color>? {
     if (artworkUri.isNullOrEmpty()) return null
-    val bitmap = withContext(Dispatchers.IO) { decodeSmallBitmap(context, Uri.parse(artworkUri)) }
-        ?: return null
-    return withContext(Dispatchers.Default) {
-        try {
-            runCatching {
-                val palette = Palette.from(bitmap).maximumColorCount(16).generate()
-                val picks = listOfNotNull(
-                    palette.vibrantSwatch,
-                    palette.darkVibrantSwatch,
-                    palette.mutedSwatch,
-                    palette.dominantSwatch
-                ).map { it.rgb }.distinct().take(3).map { calmColor(it) }
-                if (picks.isEmpty()) null else List(3) { picks[it % picks.size] }
-            }.getOrNull()
-        } finally {
-            bitmap.recycle()
-        }
+    val bitmap = decodeSmallBitmap(context, Uri.parse(artworkUri)) ?: return null
+    return try {
+        runCatching {
+            val palette = Palette.from(bitmap).maximumColorCount(16).generate()
+            val picks = listOfNotNull(
+                palette.vibrantSwatch,
+                palette.darkVibrantSwatch,
+                palette.mutedSwatch,
+                palette.dominantSwatch
+            ).map { it.rgb }.distinct().take(3).map { calmColor(it) }
+            if (picks.isEmpty()) null else List(3) { picks[it % picks.size] }
+        }.getOrNull()
+    } finally {
+        bitmap.recycle()
     }
 }
 
