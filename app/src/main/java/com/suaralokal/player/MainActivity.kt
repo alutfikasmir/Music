@@ -139,6 +139,7 @@ import java.io.File
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 // Default clean monochrome black & white palette (no mint default)
 private var BgMatte by mutableStateOf(Color(0xFF0A0A0B))
@@ -423,24 +424,25 @@ private fun applyThemePalette(
     val isLight = mode == ThemeMode.LIGHT
 
     if (uiStyleMode == UiStyleMode.NEUMORPHISM) {
-        // Low-saturation neutral base: avoid pure #FFFFFF and #000000
-        val base = if (isLight) Color(0xFFE0E5EC) else Color(0xFF292D32)
-        // ~10-15% lighter highlight & ~10-15% darker shadow for 135° light source
-        val lightSh = if (isLight) Color(0xFFF6F9FD) else Color(0xFF363C44)
-        val darkSh = if (isLight) Color(0xFFBCC4D0) else Color(0xFF1C1F23)
-        // Subtle 5-6% diagonal gradients for Concave / Convex surfaces
+        // Warm Greige & Taupe Soft UI palette (calmer, warmer than cool blue)
+        val base = if (isLight) Color(0xFFEAE6DF) else Color(0xFF262421)
+        // 135° light source: highlight top-left, shadow bottom-right
+        val lightSh = if (isLight) Color(0xFFFAF8F5) else Color(0xFF32302C)
+        val darkSh = if (isLight) Color(0xFFC8C2B8) else Color(0xFF1A1816)
+        // Subtle diagonal gradients for Concave / Convex surfaces
         val gradLight = blendColors(base, lightSh, 0.55f)
         val gradDark = blendColors(base, darkSh, 0.45f)
 
-        val defaultAccent = if (isLight) Color(0xFF2563EB) else Color(0xFF60A5FA)
+        val defaultAccent = if (isLight) Color(0xFF8E6E53) else Color(0xFFC7A98E)
+        val calmSage = if (isLight) Color(0xFF6B8271) else Color(0xFF9BB3A1)
         val accent = if (useDynamic && artworkAccent != null) {
-            shiftColorHue(artworkAccent, 0f, satScale = 1.05f, valScale = if (isLight) 0.78f else 0.96f)
+            shiftColorHue(artworkAccent, 0f, satScale = 0.72f, valScale = if (isLight) 0.62f else 0.84f)
         } else defaultAccent
-        val onAcc = if (accent.luminance() > 0.46f) Color(0xFF14181F) else Color(0xFFF2F5F9)
+        val onAcc = if (accent.luminance() > 0.46f) Color(0xFF262421) else Color(0xFFFAF8F5)
 
         BgMatte = base
         SurfaceSolid = base
-        SurfaceElevated = if (isLight) Color(0xFFD5DCE6) else Color(0xFF32373E)
+        SurfaceElevated = if (isLight) Color(0xFFDDD8CF) else Color(0xFF2E2B27)
         GlassFill = base
         SheetGlassBg = base
         NeuLightShadow = lightSh
@@ -448,8 +450,8 @@ private fun applyThemePalette(
         NeuGradientLight = gradLight
         NeuGradientDark = gradDark
         NeuAccentBorder = accent
-        TextPrimary = if (isLight) Color(0xFF2B313A) else Color(0xFFEAEEF3)
-        TextMuted = if (isLight) Color(0xFF626C7A) else Color(0xFF9AA3B2)
+        TextPrimary = if (isLight) Color(0xFF38342E) else Color(0xFFEAE6DF)
+        TextMuted = if (isLight) Color(0xFF6E685F) else Color(0xFFA39E95)
         GlassBorder = accent.copy(alpha = if (isLight) 0.22f else 0.24f)
         GlassBorderTop = lightSh.copy(alpha = 0.65f)
         GlassBorderBottom = darkSh.copy(alpha = 0.65f)
@@ -457,14 +459,14 @@ private fun applyThemePalette(
         OnAccent = onAcc
         PrimaryContainer = blendColors(base, accent, 0.16f)
         OnPrimaryContainer = accent
-        SecondaryAccent = accent
-        OnSecondary = onAcc
-        SecondaryContainer = blendColors(base, accent, 0.12f)
-        OnSecondaryContainer = TextPrimary
-        TertiaryAccent = accent
-        OnTertiary = onAcc
-        TertiaryContainer = blendColors(base, accent, 0.12f)
-        OnTertiaryContainer = TextPrimary
+        SecondaryAccent = calmSage
+        OnSecondary = if (calmSage.luminance() > 0.46f) Color(0xFF262421) else Color(0xFFFAF8F5)
+        SecondaryContainer = blendColors(base, calmSage, 0.14f)
+        OnSecondaryContainer = calmSage
+        TertiaryAccent = calmSage
+        OnTertiary = if (calmSage.luminance() > 0.46f) Color(0xFF262421) else Color(0xFFFAF8F5)
+        TertiaryContainer = blendColors(base, calmSage, 0.14f)
+        OnTertiaryContainer = calmSage
         return
     }
 
@@ -6089,39 +6091,237 @@ private fun NowPlayingFullScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.fillMaxWidth().height(24.dp)) {
-                    val hPx = trackHeight.toPx()
-                    val rPx = thumbRadius.toPx()
+                val isLightSurface = BgMatte.luminance() > 0.5f
+                val m3InactiveTrackColor = if (isLightSurface) Color(0xFFDFE4DA) else Color(0xFF31362E)
+                val m3WaveAmplitudeDp by animateDpAsState(
+                    targetValue = if (ExpressiveEnabled && isPlaying) 3.5.dp else 0.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessLow
+                    ),
+                    label = "M3WaveAmplitude"
+                )
+                val waveTransition = rememberInfiniteTransition(label = "M3WavePhase")
+                val wavePhase by waveTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = (2.0 * Math.PI).toFloat(),
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1600, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "M3WavePhaseShift"
+                )
+
+                Canvas(modifier = Modifier.fillMaxWidth().height(32.dp)) {
                     val cy = size.height / 2f
                     val trackW = size.width
-                    val activeW = (shownProgress.coerceIn(0f, 1f) * trackW).coerceIn(0f, trackW)
-                    drawRoundRect(
-                        color = TextMuted.copy(alpha = 0.28f),
-                        topLeft = Offset(0f, cy - hPx / 2f),
-                        size = Size(trackW, hPx),
-                        cornerRadius = CornerRadius(hPx / 2f, hPx / 2f)
-                    )
-                    if (activeW > 0f) {
+                    val clampedProgress = shownProgress.coerceIn(0f, 1f)
+                    val activeW = (clampedProgress * trackW).coerceIn(0f, trackW)
+
+                    if (ExpressiveEnabled) {
+                        // Material 3 Expressive Wavy Slider
+                        val activeStrokePx = (if (isDraggingSlider) 6.dp else 5.dp).toPx()
+                        val inactiveStrokePx = 4.dp.toPx()
+                        val ampPx = m3WaveAmplitudeDp.toPx()
+                        val gapPx = 5.dp.toPx()
+                        val thumbW = 4.dp.toPx()
+                        val thumbH = 24.dp.toPx()
+                        val thumbX = activeW.coerceIn(thumbW / 2f, (trackW - thumbW / 2f).coerceAtLeast(thumbW / 2f))
+
+                        // Active wavy track (sine wave moving gently to the right when playing)
+                        val waveEnd = (thumbX - thumbW / 2f - gapPx).coerceAtLeast(0f)
+                        if (waveEnd > 1f) {
+                            val wavelengthPx = 28.dp.toPx()
+                            val path = Path()
+                            val stepPx = 2.dp.toPx().coerceAtLeast(1f)
+                            var x = 0f
+                            while (x <= waveEnd) {
+                                val phaseAngle = (x / wavelengthPx) * (2.0 * Math.PI).toFloat() - wavePhase
+                                val y = cy + sin(phaseAngle) * ampPx
+                                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                                x += stepPx
+                            }
+                            val endAngle = (waveEnd / wavelengthPx) * (2.0 * Math.PI).toFloat() - wavePhase
+                            path.lineTo(waveEnd, cy + sin(endAngle) * ampPx)
+                            drawPath(
+                                path = path,
+                                color = AccentMint,
+                                style = Stroke(
+                                    width = activeStrokePx,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+
+                        // Inactive straight track with gap right next to thumb
+                        val inactiveStart = (thumbX + thumbW / 2f + gapPx).coerceAtMost(trackW)
+                        if (inactiveStart < trackW - 1f) {
+                            drawLine(
+                                color = m3InactiveTrackColor,
+                                start = Offset(inactiveStart, cy),
+                                end = Offset(trackW, cy),
+                                strokeWidth = inactiveStrokePx,
+                                cap = StrokeCap.Round
+                            )
+                        }
+
+                        // Vertical rounded capsule thumb (4dp x 24dp)
+                        if (isDraggingSlider) {
+                            drawRoundRect(
+                                color = AccentMint.copy(alpha = 0.22f),
+                                topLeft = Offset(thumbX - thumbW * 1.4f, cy - thumbH * 0.6f),
+                                size = Size(thumbW * 2.8f, thumbH * 1.2f),
+                                cornerRadius = CornerRadius(thumbW * 1.4f, thumbW * 1.4f)
+                            )
+                        }
                         drawRoundRect(
                             color = AccentMint,
+                            topLeft = Offset(thumbX - thumbW / 2f, cy - thumbH / 2f),
+                            size = Size(thumbW, thumbH),
+                            cornerRadius = CornerRadius(thumbW / 2f, thumbW / 2f)
+                        )
+                    } else if (NeuEnabled) {
+                        // Neumorphic Recessed Groove Track (inner shadow: dark top-left, light bottom-right)
+                        val hPx = (if (isDraggingSlider) 10.dp else 8.dp).toPx()
+                        val rPx = (if (isDraggingSlider) 10.5.dp else 8.5.dp).toPx()
+                        val trackTop = cy - hPx / 2f
+                        val rad = hPx / 2f
+
+                        drawIntoCanvas { canvas ->
+                            val nc = canvas.nativeCanvas
+                            val basePaint = AndroidPaint().apply {
+                                isAntiAlias = true
+                                color = BgMatte.toArgb()
+                            }
+                            nc.drawRoundRect(0f, trackTop, trackW, trackTop + hPx, rad, rad, basePaint)
+
+                            nc.save()
+                            val clipPath = android.graphics.Path().apply {
+                                addRoundRect(
+                                    android.graphics.RectF(0f, trackTop, trackW, trackTop + hPx),
+                                    rad, rad,
+                                    android.graphics.Path.Direction.CW
+                                )
+                            }
+                            nc.clipPath(clipPath)
+
+                            val innerBlur = 3.dp.toPx().coerceAtLeast(1f)
+                            val innerStroke = 4.dp.toPx()
+                            val innerOffset = 1.6.dp.toPx()
+
+                            val darkInner = AndroidPaint().apply {
+                                isAntiAlias = true
+                                color = NeuDarkShadow.toArgb()
+                                style = AndroidPaint.Style.STROKE
+                                strokeWidth = innerStroke
+                                maskFilter = BlurMaskFilter(innerBlur, BlurMaskFilter.Blur.NORMAL)
+                            }
+                            val lightInner = AndroidPaint().apply {
+                                isAntiAlias = true
+                                color = NeuLightShadow.toArgb()
+                                style = AndroidPaint.Style.STROKE
+                                strokeWidth = innerStroke
+                                maskFilter = BlurMaskFilter(innerBlur, BlurMaskFilter.Blur.NORMAL)
+                            }
+                            val half = innerStroke / 2f
+                            nc.drawRoundRect(
+                                -half + innerOffset, trackTop - half + innerOffset,
+                                trackW + half + innerOffset, trackTop + hPx + half + innerOffset,
+                                rad + half * 0.35f, rad + half * 0.35f, darkInner
+                            )
+                            nc.drawRoundRect(
+                                -half - innerOffset, trackTop - half - innerOffset,
+                                trackW + half - innerOffset, trackTop + hPx + half - innerOffset,
+                                rad + half * 0.35f, rad + half * 0.35f, lightInner
+                            )
+                            nc.restore()
+                        }
+
+                        // Active Fill: Convex rounded capsule with soft warm accent gradient
+                        if (activeW > 0f) {
+                            val activeBrush = Brush.verticalGradient(
+                                colors = listOf(
+                                    blendColors(AccentMint, NeuLightShadow, 0.25f),
+                                    AccentMint,
+                                    blendColors(AccentMint, NeuDarkShadow, 0.18f)
+                                ),
+                                startY = trackTop,
+                                endY = trackTop + hPx
+                            )
+                            drawRoundRect(
+                                brush = activeBrush,
+                                topLeft = Offset(0f, trackTop),
+                                size = Size(activeW.coerceAtLeast(hPx), hPx),
+                                cornerRadius = CornerRadius(rad, rad)
+                            )
+                        }
+
+                        // Convex Neumorphic Thumb
+                        val thumbX = activeW.coerceIn(rPx, (trackW - rPx).coerceAtLeast(rPx))
+                        drawIntoCanvas { canvas ->
+                            val nc = canvas.nativeCanvas
+                            val tOff = 2.dp.toPx()
+                            val tBlur = 3.5.dp.toPx().coerceAtLeast(1f)
+                            val lightP = AndroidPaint().apply {
+                                isAntiAlias = true
+                                color = NeuLightShadow.toArgb()
+                                maskFilter = BlurMaskFilter(tBlur, BlurMaskFilter.Blur.NORMAL)
+                            }
+                            val darkP = AndroidPaint().apply {
+                                isAntiAlias = true
+                                color = NeuDarkShadow.toArgb()
+                                maskFilter = BlurMaskFilter(tBlur, BlurMaskFilter.Blur.NORMAL)
+                            }
+                            nc.drawCircle(thumbX - tOff, cy - tOff, rPx, lightP)
+                            nc.drawCircle(thumbX + tOff, cy + tOff, rPx, darkP)
+                        }
+                        drawCircle(
+                            brush = Brush.linearGradient(
+                                colors = listOf(NeuGradientLight, NeuGradientDark),
+                                start = Offset(thumbX - rPx, cy - rPx),
+                                end = Offset(thumbX + rPx, cy + rPx)
+                            ),
+                            radius = rPx,
+                            center = Offset(thumbX, cy)
+                        )
+                        drawCircle(
+                            color = AccentMint,
+                            radius = rPx * 0.42f,
+                            center = Offset(thumbX, cy)
+                        )
+                    } else {
+                        // Default Glass Monochrome Slider
+                        val hPx = trackHeight.toPx()
+                        val rPx = thumbRadius.toPx()
+                        drawRoundRect(
+                            color = TextMuted.copy(alpha = 0.28f),
                             topLeft = Offset(0f, cy - hPx / 2f),
-                            size = Size(activeW, hPx),
+                            size = Size(trackW, hPx),
                             cornerRadius = CornerRadius(hPx / 2f, hPx / 2f)
                         )
-                    }
-                    val thumbX = activeW.coerceIn(rPx, (trackW - rPx).coerceAtLeast(rPx))
-                    if (isDraggingSlider) {
+                        if (activeW > 0f) {
+                            drawRoundRect(
+                                color = AccentMint,
+                                topLeft = Offset(0f, cy - hPx / 2f),
+                                size = Size(activeW, hPx),
+                                cornerRadius = CornerRadius(hPx / 2f, hPx / 2f)
+                            )
+                        }
+                        val thumbX = activeW.coerceIn(rPx, (trackW - rPx).coerceAtLeast(rPx))
+                        if (isDraggingSlider) {
+                            drawCircle(
+                                color = AccentMint.copy(alpha = 0.22f),
+                                radius = rPx * 1.95f,
+                                center = Offset(thumbX, cy)
+                            )
+                        }
                         drawCircle(
-                            color = AccentMint.copy(alpha = 0.22f),
-                            radius = rPx * 1.95f,
+                            color = TextPrimary,
+                            radius = rPx,
                             center = Offset(thumbX, cy)
                         )
                     }
-                    drawCircle(
-                        color = TextPrimary,
-                        radius = rPx,
-                        center = Offset(thumbX, cy)
-                    )
                 }
             }
             val timeColor by animateColorAsState(
@@ -6143,8 +6343,19 @@ private fun NowPlayingFullScreen(
                     fontWeight = if (isDraggingSlider) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
-
-            Spacer(Modifier.height(20.dp))
+            if (NeuEnabled) {
+                Spacer(Modifier.height(10.dp))
+                NeumorphicWaveVisualizer(
+                    progress = shownProgress,
+                    isPlaying = isPlaying,
+                    accentColor = AccentMint,
+                    tipColor = SecondaryAccent,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+            } else {
+                Spacer(Modifier.height(20.dp))
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -6187,8 +6398,8 @@ private fun NowPlayingFullScreen(
 
             Spacer(Modifier.height(24.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                val shuffleTint by animateColorAsState(if (isShuffle) AccentMint else TextMuted, tween(180), label = "ShuffleTint")
-                val repeatTint by animateColorAsState(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, tween(180), label = "RepeatTint")
+                val shuffleTint by animateColorAsState(if (isShuffle) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "ShuffleTint")
+                val repeatTint by animateColorAsState(if (repeatMode != Player.REPEAT_MODE_OFF) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "RepeatTint")
                 val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(180), label = "LyricsTint")
                 val queueTint by animateColorAsState(if (showUpNext) AccentMint else TextMuted, tween(180), label = "QueueTint")
                 Row(
@@ -6989,7 +7200,7 @@ private fun SettingsEqualizerSheet(
                             when (uiStyleMode) {
                                 UiStyleMode.DEFAULT -> "Minimal glass & monochrome hairlines"
                                 UiStyleMode.M3_EXPRESSIVE -> "Sage Green Expressive, organic shapes & floating dock"
-                                UiStyleMode.NEUMORPHISM -> "Soft UI dual shadows, 135° light & tactile depth"
+                                UiStyleMode.NEUMORPHISM -> "Warm Greige & Taupe Soft UI, 135° light & tactile depth"
                             },
                             color = TextMuted,
                             fontSize = 12.sp
@@ -7240,6 +7451,80 @@ private fun MiniEqualizerBars(
                     .clip(RoundedCornerShape(2.dp))
                     .background(color)
             )
+        }
+    }
+}
+
+
+@Composable
+private fun NeumorphicWaveVisualizer(
+    progress: Float,
+    isPlaying: Boolean,
+    accentColor: Color,
+    tipColor: Color,
+    modifier: Modifier = Modifier,
+    barCount: Int = 26
+) {
+    val heights = remember(barCount) {
+        List(barCount) { idx ->
+            val wave = kotlin.math.abs(sin(idx * 0.62f)) * 0.65f + 0.28f
+            wave.coerceIn(0.24f, 0.96f)
+        }
+    }
+    val phaseState = if (isPlaying) {
+        val transition = rememberInfiniteTransition(label = "neuWave")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "neuWavePhase"
+        )
+    } else {
+        remember { mutableFloatStateOf(0f) }
+    }
+    val clampedProgress = progress.coerceIn(0f, 1f)
+
+    Row(
+        modifier = modifier.height(26.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        heights.forEachIndexed { idx, baseFrac ->
+            val barPos = idx.toFloat() / (barCount - 1).coerceAtLeast(1)
+            val isActive = barPos <= clampedProgress
+            val pulse = if (isPlaying && isActive) {
+                0.78f + 0.22f * kotlin.math.abs(sin(phaseState.value + idx * 0.45f))
+            } else 1f
+            val hDp = (22f * baseFrac * pulse).coerceIn(6f, 24f).dp
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(hDp)
+                    .neumorphicSurface(
+                        type = if (isActive) NeuSurfaceType.CONVEX else NeuSurfaceType.PRESSED,
+                        cornerRadius = 2.dp,
+                        offset = if (isActive) 1.5.dp else 1.dp,
+                        blurRadius = 2.dp
+                    ),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                if (isActive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(tipColor, accentColor)
+                                )
+                            )
+                    )
+                }
+            }
         }
     }
 }
