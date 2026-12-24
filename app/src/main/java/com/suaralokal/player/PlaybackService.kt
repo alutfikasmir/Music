@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.audiofx.Equalizer
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -90,20 +91,23 @@ class PlaybackService : MediaSessionService() {
     private lateinit var activePlayer: ExoPlayer
     private lateinit var standbyPlayer: ExoPlayer
 
+    private val musicAudioAttributes: AudioAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private var isCrossfading = false
+    private var isFadeClockStarted = false
     private var isCrossfadeLoopRunning = false
     private var crossfadeStartMs = 0L
     private var crossfadeDurationMs = 0L
 
     private fun buildCleanPlayer(handleAudioFocus: Boolean): ExoPlayer {
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-            .build()
-
         return ExoPlayer.Builder(this)
-            .setAudioAttributes(audioAttributes, handleAudioFocus)
+            .setAudioAttributes(musicAudioAttributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(handleAudioFocus)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
@@ -171,6 +175,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             if (isCrossfading) {
+                // Jika lagu lama sudah habis lebih dulu, langsung swap ke lagu baru
                 if (!activePlayer.isPlaying && activePlayer.playbackState == Player.STATE_ENDED) {
                     finishCrossfadeSwap()
                     if (activePlayer.isPlaying) {
@@ -185,7 +190,21 @@ class PlaybackService : MediaSessionService() {
                     stopCrossfadeLoop()
                     return
                 }
-                val elapsed = System.currentTimeMillis() - crossfadeStartMs
+
+                // Tunggu sampai standbyPlayer benar-benar siap & berbunyi agar tidak ada lompatan volume
+                if (!isFadeClockStarted) {
+                    if (standbyPlayer.playbackState == Player.STATE_READY && standbyPlayer.isPlaying) {
+                        isFadeClockStarted = true
+                        crossfadeStartMs = SystemClock.elapsedRealtime()
+                    } else {
+                        activePlayer.volume = 1f
+                        standbyPlayer.volume = 0f
+                        handler.postDelayed(this, 16)
+                        return
+                    }
+                }
+
+                val elapsed = SystemClock.elapsedRealtime() - crossfadeStartMs
                 val t = (elapsed.toFloat() / crossfadeDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                 // Equal-power curve (sin/cos) so perceived loudness stays even at midpoint
                 val angle = t * (PI / 2.0)
@@ -194,8 +213,10 @@ class PlaybackService : MediaSessionService() {
 
                 if (t >= 1f) {
                     finishCrossfadeSwap()
+                    handler.postDelayed(this, 150)
+                    return
                 }
-                handler.postDelayed(this, 40)
+                handler.postDelayed(this, 16)
                 return
             }
 
@@ -213,6 +234,8 @@ class PlaybackService : MediaSessionService() {
                 val fadeMs = (sec * 1000L).coerceAtMost(dur / 2L)
                 if (fadeMs > 300L && pos >= (dur - fadeMs)) {
                     startCrossfade(fadeMs)
+                    handler.postDelayed(this, 16)
+                    return
                 }
             }
             handler.postDelayed(this, 150)
@@ -234,7 +257,8 @@ class PlaybackService : MediaSessionService() {
         if (nextQueue.isEmpty()) return
 
         isCrossfading = true
-        crossfadeStartMs = System.currentTimeMillis()
+        isFadeClockStarted = false
+        crossfadeStartMs = 0L
         crossfadeDurationMs = fadeMs
 
         standbyPlayer.stop()
@@ -250,26 +274,35 @@ class PlaybackService : MediaSessionService() {
 
     private fun finishCrossfadeSwap() {
         isCrossfading = false
+        isFadeClockStarted = false
         val oldActive = activePlayer
         val newActive = standbyPlayer
 
         oldActive.removeListener(sessionListener)
+
+        // 1. Transfer audio focus & pasang player baru ke MediaSession LEBIH DULU
+        // supaya SystemUI tidak pernah menerima state IDLE / clearMediaItems dari lagu lama
+        oldActive.setAudioAttributes(musicAudioAttributes, false)
+        newActive.setAudioAttributes(musicAudioAttributes, true)
+        newActive.volume = 1f
+        newActive.addListener(sessionListener)
+
+        activePlayer = newActive
+        standbyPlayer = oldActive
+        mediaSession?.player = activePlayer
+
+        // 2. Baru hentikan & bersihkan player lama
         oldActive.stop()
         oldActive.clearMediaItems()
         oldActive.volume = 1f
 
-        newActive.volume = 1f
-        newActive.addListener(sessionListener)
+        // 3. Sinkronkan equalizer ke sesi audio player yang baru
         EqualizerController.attachToSession(newActive.audioSessionId)
-
-        activePlayer = newActive
-        standbyPlayer = oldActive
-
-        mediaSession?.player = activePlayer
     }
 
     private fun cancelCrossfade() {
         isCrossfading = false
+        isFadeClockStarted = false
         standbyPlayer.stop()
         standbyPlayer.clearMediaItems()
         standbyPlayer.volume = 1f
