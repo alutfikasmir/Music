@@ -3,10 +3,15 @@ package com.suaralokal.player
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.net.Uri
 import android.util.LruCache
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,17 +22,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint as ComposePaint
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val FallbackColors = listOf(Color(0xFF2A1A1E), Color(0xFF1B1B2A), Color(0xFF17202A))
 private val paletteCache = LruCache<String, List<Color>>(64)
+
+// Ukuran bitmap glow. Gradiennya lembut, jadi resolusi rendah sudah cukup dan di-scale saat draw.
+private const val GLOW_BITMAP_WIDTH = 96
+private const val GLOW_BITMAP_HEIGHT = 160
 
 @Composable
 internal fun NowPlayingPaletteBackground(
@@ -38,48 +53,93 @@ internal fun NowPlayingPaletteBackground(
 ) {
     val context = LocalContext.current.applicationContext
     val key = "$songId|$artworkUri"
-    // Sengaja tidak di-key per lagu: warna lama bertahan sampai warna baru siap
+
     var target by remember { mutableStateOf(paletteCache.get(key) ?: FallbackColors) }
+    // Satu nilai 0..1 untuk crossfade dari palet lama ke baru
+    val progress = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf(target) }
+    var glowBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(key) {
-        target = paletteCache.get(key)
+        val newTarget = paletteCache.get(key)
             ?: extractPalette(context, artworkUri)?.also { paletteCache.put(key, it) }
             ?: FallbackColors
+        if (newTarget != target) {
+            previous = target
+            target = newTarget
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(600))
+        }
     }
 
-    val first = animateColorAsState(target[0], tween(600), label = "npColor1")
-    val second = animateColorAsState(target[1], tween(600), label = "npColor2")
-    val third = animateColorAsState(target[2], tween(600), label = "npColor3")
+    // Render glow hanya saat palet berubah, bukan tiap frame
+    LaunchedEffect(target) {
+        glowBitmap = withContext(Dispatchers.Default) { renderGlowBitmap(target) }
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(baseColor)
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                val scrim = Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.30f),
-                    0.45f to Color.Black.copy(alpha = 0.40f),
-                    0.66f to Color.Black.copy(alpha = 0.76f),
-                    1f to Color.Black.copy(alpha = 0.88f)
-                )
-
-                fun glow(color: Color, center: Offset, radius: Float) = Brush.radialGradient(
-                    colors = listOf(color, color.copy(alpha = color.alpha * 0.45f), Color.Transparent),
-                    center = center,
-                    radius = radius.coerceAtLeast(1f)
-                )
-
-                onDrawBehind {
-                    // Warna dibaca di fase draw, jadi animasi tidak memicu recompose
-                    drawRect(glow(first.value.copy(alpha = 0.80f), Offset(w * 0.45f, h * 0.38f), w * 1.05f))
-                    drawRect(glow(second.value.copy(alpha = 0.70f), Offset(w * 0.15f, h * 0.05f), w * 0.95f))
-                    drawRect(glow(third.value.copy(alpha = 0.60f), Offset(w * 1.00f, h * 0.60f), w * 0.90f))
-                    drawRect(scrim)
+    ) {
+        ComposeCanvas(modifier = Modifier.fillMaxSize()) {
+            val bmp = glowBitmap
+            if (bmp != null) {
+                drawIntoCanvas { canvas ->
+                    val paint = ComposePaint().apply { alpha = progress.value }
+                    canvas.drawImageRect(
+                        image = bmp,
+                        srcOffset = IntSize.Zero,
+                        srcSize = IntSize(bmp.width, bmp.height),
+                        dstOffset = IntSize.Zero,
+                        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                        paint = paint
+                    )
                 }
             }
-    )
+            // Scrim tetap digambar langsung; murah karena hanya satu gradient linear
+            drawRect(scrimBrush)
+        }
+    }
+}
+
+// Scrim tidak berubah, jadi cukup dibuat sekali
+private val scrimBrush: Brush = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.30f),
+    0.45f to Color.Black.copy(alpha = 0.40f),
+    0.66f to Color.Black.copy(alpha = 0.76f),
+    1f to Color.Black.copy(alpha = 0.88f)
+)
+
+// Gambar tiga glow ke bitmap kecil. Dipanggil hanya saat palet berubah.
+private fun renderGlowBitmap(colors: List<Color>): ImageBitmap {
+    val bitmap = Bitmap.createBitmap(GLOW_BITMAP_WIDTH, GLOW_BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val w = GLOW_BITMAP_WIDTH.toFloat()
+    val h = GLOW_BITMAP_HEIGHT.toFloat()
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun glow(color: Color, cx: Float, cy: Float, radius: Float) {
+        val a = (color.alpha * 255).toInt()
+        val c = color.toArgb()
+        paint.shader = RadialGradient(
+            cx, cy, radius.coerceAtLeast(1f),
+            intArrayOf(
+                android.graphics.Color.argb((a * 0.80f).toInt(), android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)),
+                android.graphics.Color.argb((a * 0.36f).toInt(), android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)),
+                android.graphics.Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w, h, paint)
+    }
+
+    glow(colors[0], w * 0.45f, h * 0.38f, w * 1.05f)
+    glow(colors[1], w * 0.15f, h * 0.05f, w * 0.95f)
+    glow(colors[2], w * 1.00f, h * 0.60f, w * 0.90f)
+
+    return bitmap.asImageBitmap()
 }
 
 private suspend fun extractPalette(context: Context, artworkUri: String?): List<Color>? {
