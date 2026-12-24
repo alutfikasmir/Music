@@ -139,7 +139,13 @@ private var GlassFill by mutableStateOf(Color(0xFF141518))
 private var SheetGlassBg by mutableStateOf(Color(0xFF111214))
 private var AccentMint by mutableStateOf(Color(0xFFF2F2F2))
 private var OnAccent by mutableStateOf(Color(0xFF0A0A0B))
-private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.14f))
+private val GlassBorderWidth = 0.5.dp
+private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.085f))
+private var GlassBorderTop by mutableStateOf(Color.White.copy(alpha = 0.14f))
+private var GlassBorderBottom by mutableStateOf(Color.White.copy(alpha = 0.04f))
+private fun glassBorderBrush(): Brush = Brush.verticalGradient(
+    colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
+)
 private var TextPrimary by mutableStateOf(Color(0xFFF5F5F5))
 private var TextMuted by mutableStateOf(Color(0xFF9499A0))
 private val DangerRed = Color(0xFFFF6B6B)
@@ -168,7 +174,7 @@ private fun GlassFloatingSheet(
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .clip(FloatingSheetShape)
             .background(SheetGlassBg.copy(alpha = 0.96f))
-            .border(1.dp, GlassBorder, FloatingSheetShape)
+            .border(GlassBorderWidth, glassBorderBrush(), FloatingSheetShape)
     ) {
         Box(
             modifier = Modifier
@@ -218,7 +224,9 @@ private fun applyThemePalette(
             SurfaceElevated = Color(0xFF1E2024)
             GlassFill = Color(0xFF141518)
             SheetGlassBg = Color(0xFF111214)
-            GlassBorder = Color.White.copy(alpha = 0.14f)
+            GlassBorder = Color.White.copy(alpha = 0.085f)
+            GlassBorderTop = Color.White.copy(alpha = 0.14f)
+            GlassBorderBottom = Color.White.copy(alpha = 0.04f)
             TextPrimary = Color(0xFFF5F5F5)
             TextMuted = Color(0xFF9499A0)
         }
@@ -228,7 +236,9 @@ private fun applyThemePalette(
             SurfaceElevated = Color(0xFF16171B)
             GlassFill = Color(0xFF0C0D10)
             SheetGlassBg = Color(0xFF0A0B0D)
-            GlassBorder = Color.White.copy(alpha = 0.13f)
+            GlassBorder = Color.White.copy(alpha = 0.08f)
+            GlassBorderTop = Color.White.copy(alpha = 0.13f)
+            GlassBorderBottom = Color.White.copy(alpha = 0.035f)
             TextPrimary = Color(0xFFF7F7F7)
             TextMuted = Color(0xFF8C9197)
         }
@@ -238,7 +248,9 @@ private fun applyThemePalette(
             SurfaceElevated = Color(0xFFECEEF2)
             GlassFill = Color(0xFFFFFFFF)
             SheetGlassBg = Color(0xFFF8F9FB)
-            GlassBorder = Color.Black.copy(alpha = 0.10f)
+            GlassBorder = Color.Black.copy(alpha = 0.06f)
+            GlassBorderTop = Color.Black.copy(alpha = 0.09f)
+            GlassBorderBottom = Color.Black.copy(alpha = 0.03f)
             TextPrimary = Color(0xFF121316)
             TextMuted = Color(0xFF636A72)
         }
@@ -1210,7 +1222,7 @@ private fun MusicAppRoot(
                     modifier = Modifier
                         .clip(RoundedCornerShape(AppRadius.pill))
                         .background(GlassFill)
-                        .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                        .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -1243,7 +1255,7 @@ private fun MusicAppRoot(
                         modifier = Modifier
                             .clip(RoundedCornerShape(AppRadius.pill))
                             .background(GlassFill)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                            .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     ) { Text(msg, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                 }
@@ -1403,7 +1415,7 @@ private fun MusicAppRoot(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(AppRadius.dock))
                     .background(GlassFill)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.dock))
+                    .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.dock))
                     .animateContentSize(
                         animationSpec = spring(
                             dampingRatio = 0.85f,
@@ -1428,7 +1440,7 @@ private fun MusicAppRoot(
                 if (showMiniPlayer && showBottomNav) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 18.dp),
-                        thickness = 0.8.dp,
+                        thickness = GlassBorderWidth,
                         color = GlassBorder
                     )
                 }
@@ -1679,7 +1691,7 @@ private fun HomeScreen(
                             
                             .clip(CircleShape).bounceClick(onSettingsClick)
                             .background(GlassFill)
-                            .border(1.dp, GlassBorder, CircleShape),
+                            .border(GlassBorderWidth, glassBorderBrush(), CircleShape),
                         contentAlignment = Alignment.Center
                     ) { SettingsOutlineIcon(tint = TextPrimary, size = 20.dp) }
                 }
@@ -1701,7 +1713,7 @@ private fun HomeScreen(
                         modifier = Modifier.weight(1f).height(48.dp)
                             .clip(RoundedCornerShape(AppRadius.pill))
                             .background(GlassFill.copy(alpha = if (hasSongs) 1f else 0.5f))
-                            .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                            .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                             .let { if (hasSongs) it.bounceClick(onPlayNow) else it },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
@@ -1736,7 +1748,7 @@ private fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                             
                             .clip(RoundedCornerShape(AppRadius.card)).bounceClick { onOpenMixPage(mix) }
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card))
+                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card))
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -1878,7 +1890,7 @@ private fun LibraryScreen(
                     .height(44.dp)
                     .clip(RoundedCornerShape(AppRadius.pill))
                     .background(GlassFill)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                    .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                     .padding(4.dp)
             ) {
                 val segmentWidth = maxWidth / tabs.size
@@ -1899,7 +1911,7 @@ private fun LibraryScreen(
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(AppRadius.pill))
                         .background(TextPrimary.copy(alpha = 0.06f))
-                        .border(1.dp, TextPrimary.copy(alpha = 0.65f), RoundedCornerShape(AppRadius.pill))
+                        .border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill))
                 )
 
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -1949,7 +1961,7 @@ private fun LibraryScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(AppRadius.pill))
                             .background(GlassFill)
-                            .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                            .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -2021,7 +2033,8 @@ private fun LibraryScreen(
                             if (filter == LibraryFilter.SONGS && activeSongIndex >= 0) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(AppRadius.pill))
+                                        .size(34.dp)
+                                        .clip(CircleShape)
                                         .bounceClick {
                                             scope.launch {
                                                 val firstVisible = listState.firstVisibleItemIndex
@@ -2038,19 +2051,19 @@ private fun LibraryScreen(
                                             }
                                         }
                                         .background(GlassFill)
-                                        .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .border(GlassBorderWidth, glassBorderBrush(), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    JumpToPlayingIcon(tint = TextPrimary, size = 15.dp)
+                                    JumpToPlayingIcon(tint = TextPrimary, size = 14.dp)
                                 }
                             }
                             Row(
                                 modifier = Modifier
+                                    .height(34.dp)
                                     .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }
                                     .background(GlassFill)
-                                    .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
+                                    .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
@@ -2490,7 +2503,7 @@ private fun AscDescToggle(isAsc: Boolean, onChange: (Boolean) -> Unit) {
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(AppRadius.pill))
                 .background(TextPrimary.copy(alpha = 0.08f))
-                .border(1.dp, TextPrimary.copy(alpha = 0.65f), RoundedCornerShape(AppRadius.pill))
+                .border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill))
         )
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -2681,7 +2694,7 @@ private fun PlaylistsScreen(
                 .height(44.dp)
                 .clip(RoundedCornerShape(AppRadius.pill))
                 .background(GlassFill)
-                .border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2689,12 +2702,12 @@ private fun PlaylistsScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showCreate = true },
                 contentAlignment = Alignment.Center
             ) { Text("New", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-            Box(Modifier.width(1.dp).height(18.dp).background(GlassBorder))
+            Box(Modifier.width(GlassBorderWidth).height(18.dp).background(GlassBorder))
             Box(
                 modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(AppRadius.pill)).bounceClick(onImportClick),
                 contentAlignment = Alignment.Center
             ) { Text("Import", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium) }
-            Box(Modifier.width(1.dp).height(18.dp).background(GlassBorder))
+            Box(Modifier.width(GlassBorderWidth).height(18.dp).background(GlassBorder))
             Box(
                 modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showExportChoice = true },
                 contentAlignment = Alignment.Center
@@ -2733,7 +2746,7 @@ private fun PlaylistsScreen(
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(AppRadius.card))
-                            .background(SurfaceSolid).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card)),
+                            .background(SurfaceSolid).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card)),
                         contentAlignment = Alignment.Center
                     ) {
                         if (favArt != null) AsyncImage(model = rememberArtworkRequest(favArt, targetSize = 180.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -2773,7 +2786,7 @@ private fun PlaylistsScreen(
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(AppRadius.card))
                             .background(SurfaceSolid)
                             .border(
-                                width = if (isPinned) 1.2.dp else 1.dp,
+                                width = if (isPinned) 0.8.dp else GlassBorderWidth,
                                 color = if (isPinned) AccentMint.copy(alpha = 0.45f) else GlassBorder,
                                 shape = RoundedCornerShape(AppRadius.card)
                             ),
@@ -2790,7 +2803,7 @@ private fun PlaylistsScreen(
                                     .size(26.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.62f))
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                    .border(GlassBorderWidth, Color.White.copy(alpha = 0.18f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 PinIcon(tint = Color.White, filled = true, size = 13.dp)
@@ -2807,7 +2820,7 @@ private fun PlaylistsScreen(
                 item(key = "pl_empty_prompt") {
                     Column(
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(AppRadius.card))
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card))
+                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card))
                             .bounceClick { showCreate = true }.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -3146,10 +3159,10 @@ private fun PlaylistDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onBack).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape), contentAlignment = Alignment.Center) {
                         ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
                     }
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick { showMenu = true }.background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick { showMenu = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(tint = TextPrimary, size = 16.dp)
                     }
                 }
@@ -3174,7 +3187,7 @@ private fun PlaylistDetailFullScreen(
                         modifier = Modifier.weight(1f).height(48.dp)
                             
                             .clip(RoundedCornerShape(AppRadius.pill)).bounceClick(onShuffleAll)
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill)),
+                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
@@ -3582,7 +3595,7 @@ private fun ArtistDetailFullScreen(
                             modifier = Modifier.weight(1f).height(46.dp)
                                 
                                 .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { onShuffleAll(sortedSongs) }
-                                .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill)),
+                                .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                         ) {
                             ShuffleIcon(tint = TextPrimary, size = 15.dp); Spacer(Modifier.width(6.dp))
@@ -3616,7 +3629,7 @@ private fun ArtistDetailFullScreen(
             ) {
                 Text("Songs", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Row(
-                    modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                    modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -3736,7 +3749,7 @@ private fun AlbumDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onBack).background(GlassFill).border(1.dp, GlassBorder, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape), contentAlignment = Alignment.Center) {
                         ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
                     }
                 }
@@ -3758,7 +3771,7 @@ private fun AlbumDetailFullScreen(
                         modifier = Modifier.weight(1f).height(48.dp)
                             
                             .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { onShuffleAll(sortedSongs) }
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill)),
+                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
@@ -3772,7 +3785,7 @@ private fun AlbumDetailFullScreen(
                 ) {
                     Text("Tracks", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Row(
-                        modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                        modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -3893,7 +3906,7 @@ private fun SongShelfLimited(
                         modifier = Modifier.width(114.dp).height(132.dp)
                             
                             .clip(RoundedCornerShape(AppRadius.control)).bounceClick(onViewAll)
-                            .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.control)),
+                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.control)),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                     ) {
                         ChevronRightIcon(tint = TextPrimary, size = 24.dp); Spacer(Modifier.height(8.dp))
@@ -3950,7 +3963,7 @@ private fun FullSongListSheet(
                             sortAsc -> sortAsc = false
                             else -> { sortOption = null; sortAsc = true }
                         }
-                    }.clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill))
+                    }.clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -4117,7 +4130,7 @@ private fun SearchScreen(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(44.dp)
                                     
                                     .clip(RoundedCornerShape(AppRadius.control)).bounceClick { showAllSongs = true }
-                                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.control)),
+                                    .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.control)),
                                 contentAlignment = Alignment.Center
                             ) { Text("Show more (${matchedSongs.size - 8})", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
@@ -4285,7 +4298,7 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(AppRadius.dockInner))
                 .background(TextPrimary.copy(alpha = 0.08f))
-                .border(0.8.dp, AccentMint.copy(alpha = 0.25f), RoundedCornerShape(AppRadius.dockInner))
+                .border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner))
         )
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -4498,7 +4511,7 @@ private fun NowPlayingFullScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
                         ChevronDownIcon(TextPrimary, 22.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -4509,7 +4522,7 @@ private fun NowPlayingFullScreen(
                             }
                         }
                     }
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(TextPrimary, 20.dp)
                     }
                 }
@@ -4568,7 +4581,7 @@ private fun NowPlayingFullScreen(
                     } else {
                         Box(
                             modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 360.dp).aspectRatio(1f).clip(RoundedCornerShape(AppRadius.thumbLg))
-                                .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.thumbLg)),
+                                .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.thumbLg)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (lyrics.isEmpty()) {
@@ -4679,13 +4692,13 @@ private fun NowPlayingFullScreen(
                         animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
                         label = "FavPop"
                     )
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
                         Box(modifier = Modifier.graphicsLayer { scaleX = favPop; scaleY = favPop }) {
                             HeartOutlineIcon(favTint, isFavorite, 22.dp)
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(1.dp, GlassBorder, CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
                         PlusIcon(TextPrimary, 21.dp)
                     }
                 }
@@ -4804,7 +4817,7 @@ private fun NowPlayingFullScreen(
                         .size(64.dp)
                         .clip(CircleShape)
                         .background(GlassFill)
-                        .border(1.dp, GlassBorder, CircleShape)
+                        .border(GlassBorderWidth, glassBorderBrush(), CircleShape)
                         .bounceClick(onPrev),
                     contentAlignment = Alignment.Center
                 ) { PrevFillIcon(TextPrimary, 28.dp) }
@@ -4820,7 +4833,7 @@ private fun NowPlayingFullScreen(
                         .size(64.dp)
                         .clip(CircleShape)
                         .background(GlassFill)
-                        .border(1.dp, GlassBorder, CircleShape)
+                        .border(GlassBorderWidth, glassBorderBrush(), CircleShape)
                         .bounceClick(onNext),
                     contentAlignment = Alignment.Center
                 ) { NextFillIcon(TextPrimary, 28.dp) }
@@ -4833,11 +4846,11 @@ private fun NowPlayingFullScreen(
                 val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(180), label = "LyricsTint")
                 val queueTint by animateColorAsState(if (showUpNext) AccentMint else TextMuted, tween(180), label = "QueueTint")
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill)).padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) { ShuffleIcon(shuffleTint, 21.dp) }
-                    Box(Modifier.width(1.dp).height(20.dp).background(GlassBorder))
+                    Box(Modifier.width(GlassBorderWidth).height(20.dp).background(GlassBorder))
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
                         RepeatIcon(
                             tint = repeatTint,
@@ -4847,11 +4860,11 @@ private fun NowPlayingFullScreen(
                     }
                 }
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.pill)).padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) { LyricsMinimalIcon(lyricsTint, 21.dp) }
-                    Box(Modifier.width(1.dp).height(20.dp).background(GlassBorder))
+                    Box(Modifier.width(GlassBorderWidth).height(20.dp).background(GlassBorder))
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) { QueueMinimalIcon(queueTint, 21.dp) }
                 }
             }
@@ -4887,7 +4900,7 @@ private fun NowPlayingFullScreen(
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .clip(FloatingSheetShape)
                     .background(SheetGlassBg.copy(alpha = 0.96f))
-                    .border(1.dp, GlassBorder, FloatingSheetShape)
+                    .border(GlassBorderWidth, glassBorderBrush(), FloatingSheetShape)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Column(
@@ -5172,7 +5185,7 @@ private fun NowPlayingFullScreen(
                         .padding(horizontal = 24.dp)
                         .clip(FloatingSheetShape)
                         .background(SheetGlassBg.copy(alpha = 0.98f))
-                        .border(1.dp, GlassBorder, FloatingSheetShape)
+                        .border(GlassBorderWidth, glassBorderBrush(), FloatingSheetShape)
                         .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -5230,7 +5243,7 @@ private fun ConceptMenuRow(
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(GlassFill)
-                    .border(1.dp, iconBorderColor ?: GlassBorder, CircleShape),
+                    .border(GlassBorderWidth, iconBorderColor?.let { Brush.verticalGradient(listOf(it, it)) } ?: glassBorderBrush(), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 icon()
@@ -5303,7 +5316,7 @@ private fun SongActionSheet(
                 QuickCircleAction(if (isFavorite) "Liked" else "Like", { HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp) }, Modifier.weight(1f)) { onDismiss(); onToggleFavorite() }
             }
 
-            HorizontalDivider(color = GlassBorder, thickness = 0.8.dp)
+            HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 ConceptMenuRow("Go to album", TextPrimary, icon = { DiscIcon(TextPrimary, 17.dp) }) { onDismiss(); onGoToAlbum() }
@@ -5346,7 +5359,7 @@ private fun QuickCircleAction(label: String, icon: @Composable () -> Unit, modif
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(
-            modifier = Modifier.size(54.dp).clip(CircleShape).background(circleBg).border(1.dp, circleBorder, CircleShape),
+            modifier = Modifier.size(54.dp).clip(CircleShape).background(circleBg).border(GlassBorderWidth, circleBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) { icon() }
         Text(label, color = if (actionPressed) TextPrimary else TextMuted, fontSize = 12.sp, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
@@ -5455,7 +5468,7 @@ private fun TrackInfoSheet(song: Song, onDismiss: () -> Unit) {
         ) {
             Text("Track info", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Surface(
-                modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card)),
+                modifier = Modifier.fillMaxWidth().border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card)),
                 shape = RoundedCornerShape(AppRadius.card),
                 color = GlassFill
             ) {
@@ -5606,7 +5619,7 @@ private fun SettingsEqualizerSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("Settings", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Surface(modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
+            Surface(modifier = Modifier.fillMaxWidth().border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Theme", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5617,7 +5630,7 @@ private fun SettingsEqualizerSheet(
                                     
                                     .clip(RoundedCornerShape(AppRadius.control)).bounceClick { onThemeModeChange(mode) }
                                     .background(if (selected) TextPrimary.copy(alpha = 0.08f) else SurfaceElevated)
-                                    .border(1.dp, if (selected) TextPrimary.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(AppRadius.control)),
+                                    .border(0.75.dp, if (selected) TextPrimary.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(AppRadius.control)),
                                 contentAlignment = Alignment.Center
                             ) { Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
@@ -5632,7 +5645,7 @@ private fun SettingsEqualizerSheet(
                 }
             }
 
-            Surface(modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
+            Surface(modifier = Modifier.fillMaxWidth().border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Hide short audio", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -5642,7 +5655,7 @@ private fun SettingsEqualizerSheet(
                 }
             }
 
-            Surface(modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
+            Surface(modifier = Modifier.fillMaxWidth().border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Crossfade (Blend)", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -5656,7 +5669,7 @@ private fun SettingsEqualizerSheet(
                 }
             }
 
-            Surface(modifier = Modifier.fillMaxWidth().border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
+            Surface(modifier = Modifier.fillMaxWidth().border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card)), shape = RoundedCornerShape(AppRadius.control), color = GlassFill) {
                 Column(
                     modifier = Modifier.padding(16.dp).animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -5735,7 +5748,7 @@ private fun SettingsEqualizerSheet(
                 modifier = Modifier.fillMaxWidth().height(48.dp)
                     
                     .clip(RoundedCornerShape(AppRadius.control)).bounceClick { onRescan(); onDismiss() }
-                    .background(GlassFill).border(1.dp, GlassBorder, RoundedCornerShape(AppRadius.control)),
+                    .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.control)),
                 contentAlignment = Alignment.Center
             ) { Text("Rescan local library", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
         }
@@ -5954,7 +5967,7 @@ private fun MorphingPlayPauseButton(
             .size(size)
             .clip(CircleShape)
             .background(containerColor)
-            .border(1.dp, GlassBorder, CircleShape)
+            .border(GlassBorderWidth, glassBorderBrush(), CircleShape)
             .bounceClick(onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -5981,13 +5994,13 @@ private fun JumpToPlayingIcon(tint: Color, size: Dp) {
         val cx = w / 2f
         val cy = h / 2f
         val sw = w * 0.095f
-        val r = w * 0.28f
+        val r = w * 0.25f
         drawCircle(color = tint, radius = r, center = Offset(cx, cy), style = Stroke(width = sw))
-        drawCircle(color = tint, radius = w * 0.08f, center = Offset(cx, cy))
-        drawLine(color = tint, start = Offset(cx, h * 0.06f), end = Offset(cx, cy - r), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color = tint, start = Offset(cx, cy + r), end = Offset(cx, h * 0.94f), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color = tint, start = Offset(w * 0.06f, cy), end = Offset(cx - r, cy), strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color = tint, start = Offset(cx + r, cy), end = Offset(w * 0.94f, cy), strokeWidth = sw, cap = StrokeCap.Round)
+        drawCircle(color = tint, radius = w * 0.065f, center = Offset(cx, cy))
+        drawLine(color = tint, start = Offset(cx, h * 0.12f), end = Offset(cx, cy - r), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(cx, cy + r), end = Offset(cx, h * 0.88f), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(w * 0.12f, cy), end = Offset(cx - r, cy), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(cx + r, cy), end = Offset(w * 0.88f, cy), strokeWidth = sw, cap = StrokeCap.Round)
     }
 }
 
