@@ -3344,7 +3344,7 @@ private fun LibraryScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .clip(CircleShape)
+                                        .clip(activeButtonShape())
                                         .bounceClick {
                                             scope.launch {
                                                 val firstVisible = listState.firstVisibleItemIndex
@@ -6912,11 +6912,14 @@ private fun NowPlayingFullScreen(
                 isNpDraggingState = isNpDraggingState
             )
         } else {
-            NowPlayingPaletteBackground(
-                songId = song.id,
-                artworkUri = song.albumArtUri?.toString(),
-                baseColor = BgMatte
-            )
+            if (!NeuEnabled) {
+                NowPlayingPaletteBackground(
+                    songId = song.id,
+                    artworkUri = song.albumArtUri?.toString(),
+                    baseColor = BgMatte,
+                    animate = !showUpNext && !isNpDragging
+                )
+            }
             DefaultNowPlaying(
                 song = song,
                 sourceName = sourceName,
