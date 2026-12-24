@@ -8,7 +8,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Color as AndroidColor
+import android.graphics.Paint as AndroidPaint
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
@@ -79,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -88,6 +91,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -140,7 +146,20 @@ private var SurfaceSolid by mutableStateOf(Color(0xFF141517))
 private var SurfaceElevated by mutableStateOf(Color(0xFF1E2024))
 private var GlassFill by mutableStateOf(Color(0xFF141518))
 private var SheetGlassBg by mutableStateOf(Color(0xFF111214))
+private enum class UiStyleMode(val key: String, val label: String) {
+    DEFAULT("default", "Glass"),
+    M3_EXPRESSIVE("m3_expressive", "M3 Expressive"),
+    NEUMORPHISM("neumorphism", "Neumorphism")
+}
+private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
+
 private var ExpressiveEnabled by mutableStateOf(false)
+private var NeuEnabled by mutableStateOf(false)
+private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
+private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
+private var NeuGradientLight by mutableStateOf(Color(0xFF31363C))
+private var NeuGradientDark by mutableStateOf(Color(0xFF23272B))
+private var NeuAccentBorder by mutableStateOf(Color(0xFF60A5FA))
 private var AccentMint by mutableStateOf(Color(0xFFF2F2F2))
 private var OnAccent by mutableStateOf(Color(0xFF0A0A0B))
 private var PrimaryContainer by mutableStateOf(Color(0xFF1E2024))
@@ -163,14 +182,129 @@ private fun glassBorderBrush(): Brush = Brush.verticalGradient(
 )
 private const val UI_STYLE_PREFS_NAME = "suara_lokal_ui_style"
 private const val KEY_M3_EXPRESSIVE = "m3_expressive_enabled"
-private fun loadM3Expressive(context: Context): Boolean =
-    context.getSharedPreferences(UI_STYLE_PREFS_NAME, Context.MODE_PRIVATE)
-        .getBoolean(KEY_M3_EXPRESSIVE, false)
-private fun saveM3Expressive(context: Context, enabled: Boolean) {
+private const val KEY_UI_STYLE_MODE = "ui_style_mode"
+private fun loadUiStyleMode(context: Context): UiStyleMode {
+    val prefs = context.getSharedPreferences(UI_STYLE_PREFS_NAME, Context.MODE_PRIVATE)
+    val saved = prefs.getString(KEY_UI_STYLE_MODE, null)
+    if (saved != null) {
+        return UiStyleMode.values().firstOrNull { it.key == saved } ?: UiStyleMode.DEFAULT
+    }
+    return if (prefs.getBoolean(KEY_M3_EXPRESSIVE, false)) UiStyleMode.M3_EXPRESSIVE else UiStyleMode.DEFAULT
+}
+private fun saveUiStyleMode(context: Context, mode: UiStyleMode) {
     context.getSharedPreferences(UI_STYLE_PREFS_NAME, Context.MODE_PRIVATE)
         .edit()
-        .putBoolean(KEY_M3_EXPRESSIVE, enabled)
+        .putString(KEY_UI_STYLE_MODE, mode.key)
+        .putBoolean(KEY_M3_EXPRESSIVE, mode == UiStyleMode.M3_EXPRESSIVE)
         .apply()
+}
+
+private fun Modifier.neumorphicSurface(
+    type: NeuSurfaceType = NeuSurfaceType.FLAT,
+    cornerRadius: Dp = 18.dp,
+    offset: Dp = 6.dp,
+    blurRadius: Dp = offset * 2f,
+    baseColor: Color = BgMatte,
+    highlightColor: Color = NeuLightShadow,
+    shadowColor: Color = NeuDarkShadow,
+    accentBorder: Boolean = false,
+    borderWidth: Dp = 1.dp
+): Modifier {
+    val shape = RoundedCornerShape(cornerRadius)
+    val outerShadowMod = if (type != NeuSurfaceType.PRESSED) {
+        this.drawBehind {
+            val offsetPx = offset.toPx()
+            val blurPx = blurRadius.toPx().coerceAtLeast(1f)
+            val radPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+            drawIntoCanvas { canvas ->
+                val lightPaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    color = highlightColor.toArgb()
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                val darkPaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    color = shadowColor.toArgb()
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                // Light source from 135° (top-left): highlight top-left, dark shadow bottom-right
+                canvas.nativeCanvas.drawRoundRect(
+                    -offsetPx, -offsetPx,
+                    size.width - offsetPx, size.height - offsetPx,
+                    radPx, radPx, lightPaint
+                )
+                canvas.nativeCanvas.drawRoundRect(
+                    offsetPx, offsetPx,
+                    size.width + offsetPx, size.height + offsetPx,
+                    radPx, radPx, darkPaint
+                )
+            }
+        }
+    } else this
+
+    val fillBrush = when (type) {
+        NeuSurfaceType.FLAT -> Brush.linearGradient(listOf(baseColor, baseColor))
+        NeuSurfaceType.CONVEX -> Brush.linearGradient(
+            colors = listOf(NeuGradientLight, NeuGradientDark),
+            start = Offset.Zero,
+            end = Offset.Infinite
+        )
+        NeuSurfaceType.CONCAVE -> Brush.linearGradient(
+            colors = listOf(NeuGradientDark, NeuGradientLight),
+            start = Offset.Zero,
+            end = Offset.Infinite
+        )
+        NeuSurfaceType.PRESSED -> Brush.linearGradient(listOf(baseColor, baseColor))
+    }
+
+    val innerShadowMod = if (type == NeuSurfaceType.PRESSED) {
+        Modifier.drawWithContent {
+            drawContent()
+            val offsetPx = (offset * 0.7f).toPx()
+            val blurPx = (blurRadius * 0.7f).toPx().coerceAtLeast(1f)
+            val radPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) / 2f)
+            val strokePx = blurPx * 1.4f
+            drawIntoCanvas { canvas ->
+                val darkPaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    color = shadowColor.toArgb()
+                    style = AndroidPaint.Style.STROKE
+                    strokeWidth = strokePx
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                val lightPaint = AndroidPaint().apply {
+                    isAntiAlias = true
+                    color = highlightColor.toArgb()
+                    style = AndroidPaint.Style.STROKE
+                    strokeWidth = strokePx
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                val half = strokePx / 2f
+                // Dark inner shadow on top-left edge
+                canvas.nativeCanvas.drawRoundRect(
+                    -half + offsetPx, -half + offsetPx,
+                    size.width + half + offsetPx, size.height + half + offsetPx,
+                    radPx + half * 0.4f, radPx + half * 0.4f, darkPaint
+                )
+                // Light inner shadow on bottom-right edge
+                canvas.nativeCanvas.drawRoundRect(
+                    -half - offsetPx, -half - offsetPx,
+                    size.width + half - offsetPx, size.height + half - offsetPx,
+                    radPx + half * 0.4f, radPx + half * 0.4f, lightPaint
+                )
+            }
+        }
+    } else Modifier
+
+    val borderMod = if (accentBorder) {
+        Modifier.border(borderWidth, NeuAccentBorder.copy(alpha = 0.75f), shape)
+    } else Modifier
+
+    return outerShadowMod
+        .clip(shape)
+        .background(fillBrush, shape)
+        .then(innerShadowMod)
+        .then(borderMod)
 }
 private fun shiftColorHue(base: Color, hueShiftDeg: Float, satScale: Float = 1f, valScale: Float = 1f): Color {
     val hsv = FloatArray(3)
@@ -211,6 +345,38 @@ private object AppRadius {
     val dockInner = 23.dp // Indikator aktif BottomNavBar (selaras dengan dock)
     const val pill = 50   // Semua tombol & bar kapsul penuh
 }
+private fun activeCardRadius(): Dp = if (ExpressiveEnabled) 24.dp else AppRadius.card
+private fun activeSheetRadius(): Dp = if (ExpressiveEnabled) 32.dp else AppRadius.sheet
+private fun activeDockRadius(): Dp = if (ExpressiveEnabled) 32.dp else AppRadius.dock
+private fun activeControlShape(): androidx.compose.ui.graphics.Shape =
+    if (ExpressiveEnabled) RoundedCornerShape(AppRadius.pill) else RoundedCornerShape(AppRadius.control)
+
+private class ExpressiveOrganicShape(
+    private val lobes: Int = 4,
+    private val amplitude: Float = 0.08f
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density
+    ): androidx.compose.ui.graphics.Outline {
+        val path = Path()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val baseR = minOf(size.width, size.height) / 2f * (1f - amplitude)
+        val steps = 72
+        for (i in 0..steps) {
+            val theta = (i.toFloat() / steps) * 2.0 * Math.PI
+            val r = baseR * (1.0 + amplitude * kotlin.math.cos(lobes * theta))
+            val x = cx + (r * kotlin.math.cos(theta)).toFloat()
+            val y = cy + (r * kotlin.math.sin(theta)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
 private val FloatingSheetShape = RoundedCornerShape(AppRadius.sheet)
 
 @Composable
@@ -222,9 +388,12 @@ private fun GlassFloatingSheet(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 12.dp)
-            .clip(FloatingSheetShape)
-            .background(if (ExpressiveEnabled) SheetGlassBg else SheetGlassBg.copy(alpha = 0.96f))
-            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), FloatingSheetShape) }
+            .let { m ->
+                val shape = RoundedCornerShape(activeSheetRadius())
+                m.clip(shape)
+                    .background(if (ExpressiveEnabled) SheetGlassBg else SheetGlassBg.copy(alpha = 0.96f))
+                    .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), shape) }
+            }
     ) {
         Box(
             modifier = Modifier
@@ -247,83 +416,129 @@ private fun applyThemePalette(
     mode: ThemeMode,
     useDynamic: Boolean,
     artworkAccent: Color?,
-    m3Expressive: Boolean = false
+    uiStyleMode: UiStyleMode = UiStyleMode.DEFAULT
 ) {
-    ExpressiveEnabled = m3Expressive
+    ExpressiveEnabled = uiStyleMode == UiStyleMode.M3_EXPRESSIVE
+    NeuEnabled = uiStyleMode == UiStyleMode.NEUMORPHISM
     val isLight = mode == ThemeMode.LIGHT
 
-    if (m3Expressive) {
-        val rawSeed = if (useDynamic && artworkAccent != null) artworkAccent
-        else if (isLight) Color(0xFF6750A4) else Color(0xFF9A82DB)
+    if (uiStyleMode == UiStyleMode.NEUMORPHISM) {
+        // Low-saturation neutral base: avoid pure #FFFFFF and #000000
+        val base = if (isLight) Color(0xFFE0E5EC) else Color(0xFF292D32)
+        // ~10-15% lighter highlight & ~10-15% darker shadow for 135° light source
+        val lightSh = if (isLight) Color(0xFFF6F9FD) else Color(0xFF363C44)
+        val darkSh = if (isLight) Color(0xFFBCC4D0) else Color(0xFF1C1F23)
+        // Subtle 5-6% diagonal gradients for Concave / Convex surfaces
+        val gradLight = blendColors(base, lightSh, 0.55f)
+        val gradDark = blendColors(base, darkSh, 0.45f)
 
-        val primary = if (isLight) {
-            shiftColorHue(rawSeed, 0f, satScale = 1.1f, valScale = 0.78f)
-        } else {
-            shiftColorHue(rawSeed, 0f, satScale = 0.78f, valScale = 0.96f)
-        }
-        val secondary = if (isLight) {
-            shiftColorHue(primary, 36f, satScale = 0.55f, valScale = 0.72f)
-        } else {
-            shiftColorHue(primary, 36f, satScale = 0.45f, valScale = 0.88f)
-        }
-        val tertiary = if (isLight) {
-            shiftColorHue(primary, -58f, satScale = 0.95f, valScale = 0.76f)
-        } else {
-            shiftColorHue(primary, -58f, satScale = 0.82f, valScale = 0.95f)
-        }
+        val defaultAccent = if (isLight) Color(0xFF2563EB) else Color(0xFF60A5FA)
+        val accent = if (useDynamic && artworkAccent != null) {
+            shiftColorHue(artworkAccent, 0f, satScale = 1.05f, valScale = if (isLight) 0.78f else 0.96f)
+        } else defaultAccent
+        val onAcc = if (accent.luminance() > 0.46f) Color(0xFF14181F) else Color(0xFFF2F5F9)
 
-        val onPri = if (primary.luminance() > 0.42f) Color(0xFF1A1128) else Color(0xFFFFFFFF)
-        val onSec = if (secondary.luminance() > 0.42f) Color(0xFF1A1922) else Color(0xFFFFFFFF)
-        val onTer = if (tertiary.luminance() > 0.42f) Color(0xFF28121B) else Color(0xFFFFFFFF)
+        BgMatte = base
+        SurfaceSolid = base
+        SurfaceElevated = if (isLight) Color(0xFFD5DCE6) else Color(0xFF32373E)
+        GlassFill = base
+        SheetGlassBg = base
+        NeuLightShadow = lightSh
+        NeuDarkShadow = darkSh
+        NeuGradientLight = gradLight
+        NeuGradientDark = gradDark
+        NeuAccentBorder = accent
+        TextPrimary = if (isLight) Color(0xFF2B313A) else Color(0xFFEAEEF3)
+        TextMuted = if (isLight) Color(0xFF626C7A) else Color(0xFF9AA3B2)
+        GlassBorder = accent.copy(alpha = if (isLight) 0.22f else 0.24f)
+        GlassBorderTop = lightSh.copy(alpha = 0.65f)
+        GlassBorderBottom = darkSh.copy(alpha = 0.65f)
+        AccentMint = accent
+        OnAccent = onAcc
+        PrimaryContainer = blendColors(base, accent, 0.16f)
+        OnPrimaryContainer = accent
+        SecondaryAccent = accent
+        OnSecondary = onAcc
+        SecondaryContainer = blendColors(base, accent, 0.12f)
+        OnSecondaryContainer = TextPrimary
+        TertiaryAccent = accent
+        OnTertiary = onAcc
+        TertiaryContainer = blendColors(base, accent, 0.12f)
+        OnTertiaryContainer = TextPrimary
+        return
+    }
+
+    if (uiStyleMode == UiStyleMode.M3_EXPRESSIVE) {
+        val useArtwork = useDynamic && artworkAccent != null
+        val primary = if (useArtwork) {
+            if (isLight) shiftColorHue(artworkAccent!!, 0f, satScale = 0.85f, valScale = 0.65f)
+            else shiftColorHue(artworkAccent!!, 0f, satScale = 0.55f, valScale = 0.85f)
+        } else {
+            if (isLight) Color(0xFF3B6939) else Color(0xFFA1D39A)
+        }
+        val onPri = if (useArtwork) {
+            if (primary.luminance() > 0.45f) Color(0xFF0A390F) else Color(0xFFFFFFFF)
+        } else {
+            if (isLight) Color(0xFFFFFFFF) else Color(0xFF0A390F)
+        }
+        val secondary = if (useArtwork) {
+            shiftColorHue(primary, 24f, satScale = 0.45f, valScale = if (isLight) 0.68f else 0.82f)
+        } else {
+            if (isLight) Color(0xFF52634F) else Color(0xFFB9CCB4)
+        }
+        val onSec = if (isLight) Color(0xFFFFFFFF) else Color(0xFF253423)
+        val tertiary = if (useArtwork) {
+            shiftColorHue(primary, 52f, satScale = 0.58f, valScale = if (isLight) 0.62f else 0.84f)
+        } else {
+            if (isLight) Color(0xFF38656A) else Color(0xFFA0CFD4)
+        }
+        val onTer = if (isLight) Color(0xFFFFFFFF) else Color(0xFF052023)
 
         when (mode) {
             ThemeMode.DARK -> {
-                val base = blendColors(Color(0xFF111015), primary, 0.06f)
-                BgMatte = base
-                SurfaceSolid = blendColors(base, primary, 0.09f)
-                GlassFill = blendColors(base, primary, 0.13f)
-                SurfaceElevated = blendColors(base, secondary, 0.21f)
-                SheetGlassBg = blendColors(base, primary, 0.11f)
-                TextPrimary = Color(0xFFF3EFF7)
-                TextMuted = Color(0xFFABA5B8)
-                PrimaryContainer = blendColors(base, primary, 0.34f)
-                OnPrimaryContainer = blendColors(Color.White, primary, 0.20f)
-                SecondaryContainer = blendColors(base, secondary, 0.28f)
-                OnSecondaryContainer = blendColors(Color.White, secondary, 0.18f)
-                TertiaryContainer = blendColors(base, tertiary, 0.32f)
-                OnTertiaryContainer = blendColors(Color.White, tertiary, 0.18f)
+                BgMatte = Color(0xFF10150E)            // Surface
+                SurfaceSolid = Color(0xFF181D16)       // Surface Container Low
+                SurfaceElevated = Color(0xFF262B24)    // Surface Container High
+                GlassFill = Color(0xFF262B24)          // Surface Container High (floating nav / active cards)
+                SheetGlassBg = Color(0xFF181D16)       // Surface Container Low
+                TextPrimary = Color(0xFFE0E4DA)        // On Surface
+                TextMuted = Color(0xFFC2C9BD)          // On Surface Variant
+                PrimaryContainer = if (useArtwork) blendColors(Color(0xFF10150E), primary, 0.34f) else Color(0xFF235024)
+                OnPrimaryContainer = if (useArtwork) blendColors(Color.White, primary, 0.25f) else Color(0xFFBCF0B4)
+                SecondaryContainer = Color(0xFF3B4B39)
+                OnSecondaryContainer = Color(0xFFD5E8CF)
+                TertiaryContainer = if (useArtwork) blendColors(Color(0xFF10150E), tertiary, 0.30f) else Color(0xFF1E4D52)
+                OnTertiaryContainer = if (useArtwork) blendColors(Color.White, tertiary, 0.25f) else Color(0xFFBBEBF0)
             }
             ThemeMode.AMOLED -> {
-                val base = Color(0xFF000000)
-                BgMatte = base
-                SurfaceSolid = blendColors(Color(0xFF0E0D12), primary, 0.07f)
-                GlassFill = blendColors(Color(0xFF14131A), primary, 0.11f)
-                SurfaceElevated = blendColors(Color(0xFF1E1C26), secondary, 0.18f)
-                SheetGlassBg = blendColors(Color(0xFF121118), primary, 0.09f)
-                TextPrimary = Color(0xFFF5F2FA)
-                TextMuted = Color(0xFFA6A0B2)
-                PrimaryContainer = blendColors(Color(0xFF14121C), primary, 0.36f)
-                OnPrimaryContainer = blendColors(Color.White, primary, 0.18f)
-                SecondaryContainer = blendColors(Color(0xFF14131A), secondary, 0.28f)
-                OnSecondaryContainer = blendColors(Color.White, secondary, 0.18f)
-                TertiaryContainer = blendColors(Color(0xFF181116), tertiary, 0.34f)
-                OnTertiaryContainer = blendColors(Color.White, tertiary, 0.18f)
+                BgMatte = Color(0xFF000000)            // True Black Surface
+                SurfaceSolid = Color(0xFF111610)       // Surface Container Low
+                SurfaceElevated = Color(0xFF1E241C)    // Surface Container High
+                GlassFill = Color(0xFF1E241C)          // Surface Container High
+                SheetGlassBg = Color(0xFF111610)       // Surface Container Low
+                TextPrimary = Color(0xFFE0E4DA)        // On Surface
+                TextMuted = Color(0xFFC2C9BD)          // On Surface Variant
+                PrimaryContainer = if (useArtwork) blendColors(Color(0xFF0E130D), primary, 0.36f) else Color(0xFF235024)
+                OnPrimaryContainer = if (useArtwork) blendColors(Color.White, primary, 0.25f) else Color(0xFFBCF0B4)
+                SecondaryContainer = Color(0xFF334231)
+                OnSecondaryContainer = Color(0xFFD5E8CF)
+                TertiaryContainer = if (useArtwork) blendColors(Color(0xFF0D1415), tertiary, 0.32f) else Color(0xFF1E4D52)
+                OnTertiaryContainer = if (useArtwork) blendColors(Color.White, tertiary, 0.25f) else Color(0xFFBBEBF0)
             }
             ThemeMode.LIGHT -> {
-                val base = blendColors(Color(0xFFFDF8FF), primary, 0.03f)
-                BgMatte = base
-                SurfaceSolid = blendColors(Color(0xFFF5EFFA), primary, 0.05f)
-                GlassFill = blendColors(Color(0xFFEEE8F5), primary, 0.07f)
-                SurfaceElevated = blendColors(Color(0xFFE4DDF0), secondary, 0.11f)
-                SheetGlassBg = blendColors(Color(0xFFF7F2FC), primary, 0.04f)
-                TextPrimary = Color(0xFF1D1B20)
-                TextMuted = Color(0xFF5D5866)
-                PrimaryContainer = blendColors(Color.White, primary, 0.20f)
-                OnPrimaryContainer = blendColors(Color(0xFF140D21), primary, 0.45f)
-                SecondaryContainer = blendColors(Color.White, secondary, 0.22f)
-                OnSecondaryContainer = blendColors(Color(0xFF181620), secondary, 0.42f)
-                TertiaryContainer = blendColors(Color.White, tertiary, 0.22f)
-                OnTertiaryContainer = blendColors(Color(0xFF26121A), tertiary, 0.45f)
+                BgMatte = Color(0xFFF7FBF2)            // Surface
+                SurfaceSolid = Color(0xFFF1F5EC)       // Surface Container Low
+                SurfaceElevated = Color(0xFFE5EAE0)    // Surface Container High
+                GlassFill = Color(0xFFE5EAE0)          // Surface Container High (floating nav / active cards)
+                SheetGlassBg = Color(0xFFF1F5EC)       // Surface Container Low
+                TextPrimary = Color(0xFF181D16)        // On Surface
+                TextMuted = Color(0xFF424940)          // On Surface Variant
+                PrimaryContainer = if (useArtwork) blendColors(Color.White, primary, 0.24f) else Color(0xFFBCF0B4)
+                OnPrimaryContainer = if (useArtwork) blendColors(Color(0xFF0A200B), primary, 0.45f) else Color(0xFF0A390F)
+                SecondaryContainer = Color(0xFFD5E8CF)
+                OnSecondaryContainer = Color(0xFF101F10)
+                TertiaryContainer = if (useArtwork) blendColors(Color.White, tertiary, 0.24f) else Color(0xFFBBEBF0)
+                OnTertiaryContainer = if (useArtwork) blendColors(Color(0xFF052023), tertiary, 0.45f) else Color(0xFF052023)
             }
         }
         // Borderless tonal surface hierarchy for M3 Expressive
@@ -565,11 +780,11 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             var themeMode by remember { mutableStateOf(LocalStore.getThemeMode(context)) }
             var useDynamicColor by remember { mutableStateOf(LocalStore.getUseDynamicColor(context)) }
-            var m3Expressive by remember { mutableStateOf(loadM3Expressive(context)) }
+            var uiStyleMode by remember { mutableStateOf(loadUiStyleMode(context)) }
             var artworkAccent by remember { mutableStateOf<Color?>(null) }
 
-            remember(themeMode, useDynamicColor, artworkAccent, m3Expressive) {
-                applyThemePalette(themeMode, useDynamicColor, artworkAccent, m3Expressive)
+            remember(themeMode, useDynamicColor, artworkAccent, uiStyleMode) {
+                applyThemePalette(themeMode, useDynamicColor, artworkAccent, uiStyleMode)
             }
 
             LaunchedEffect(themeMode) {
@@ -611,7 +826,7 @@ class MainActivity : ComponentActivity() {
                     MusicAppRoot(
                         themeMode = themeMode,
                         useDynamicColor = useDynamicColor,
-                        m3Expressive = m3Expressive,
+                        uiStyleMode = uiStyleMode,
                         onArtworkAccentChange = { artworkAccent = it },
                         onThemeModeChange = {
                             themeMode = it
@@ -621,9 +836,9 @@ class MainActivity : ComponentActivity() {
                             useDynamicColor = it
                             LocalStore.setUseDynamicColor(context, it)
                         },
-                        onM3ExpressiveChange = {
-                            m3Expressive = it
-                            saveM3Expressive(context, it)
+                        onUiStyleModeChange = {
+                            uiStyleMode = it
+                            saveUiStyleMode(context, it)
                         }
                     )
                 }
@@ -729,11 +944,11 @@ private fun savePinnedPlaylistIds(context: Context, ids: List<String>) {
 private fun MusicAppRoot(
     themeMode: ThemeMode,
     useDynamicColor: Boolean,
-    m3Expressive: Boolean,
+    uiStyleMode: UiStyleMode,
     onArtworkAccentChange: (Color?) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
-    onM3ExpressiveChange: (Boolean) -> Unit
+    onUiStyleModeChange: (UiStyleMode) -> Unit
 ) {
     val context = LocalContext.current
     val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1707,14 +1922,23 @@ private fun MusicAppRoot(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(start = if (NeuEnabled) 20.dp else 16.dp, end = if (NeuEnabled) 20.dp else 16.dp, top = if (NeuEnabled) 14.dp else 10.dp, bottom = if (ExpressiveEnabled) 16.dp else if (NeuEnabled) 14.dp else 10.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(AppRadius.dock))
-                    .background(GlassFill)
-                    .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.dock)) }
+                    .let {
+                        if (NeuEnabled) it.neumorphicSurface(
+                            type = NeuSurfaceType.FLAT,
+                            cornerRadius = AppRadius.dock,
+                            offset = 6.dp,
+                            accentBorder = true,
+                            borderWidth = 1.dp
+                        ) else it
+                            .clip(RoundedCornerShape(activeDockRadius()))
+                            .background(GlassFill)
+                            .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(activeDockRadius())) }
+                    }
                     .animateContentSize(
                         animationSpec = spring(
                             dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.85f,
@@ -1737,11 +1961,15 @@ private fun MusicAppRoot(
                     }
                 }
                 if (showMiniPlayer && showBottomNav) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 18.dp),
-                        thickness = GlassBorderWidth,
-                        color = GlassBorder
-                    )
+                    if (ExpressiveEnabled) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                    } else {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                            thickness = GlassBorderWidth,
+                            color = GlassBorder
+                        )
+                    }
                 }
                 if (showBottomNav) {
                     BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
@@ -1930,13 +2158,13 @@ private fun MusicAppRoot(
         SettingsEqualizerSheet(
             themeMode = themeMode,
             useDynamicColor = useDynamicColor,
-            m3Expressive = m3Expressive,
+            uiStyleMode = uiStyleMode,
             crossfadeSec = crossfadeSec,
             eqEnabled = eqEnabled,
             hideShortAudio = hideShortAudio,
             onThemeModeChange = onThemeModeChange,
             onDynamicColorChange = onDynamicColorChange,
-            onM3ExpressiveChange = onM3ExpressiveChange,
+            onUiStyleModeChange = onUiStyleModeChange,
             onCrossfadeChange = {
                 crossfadeSec = it
                 CrossfadeConfig.seconds = it
@@ -1999,32 +2227,53 @@ private fun HomeScreen(
                     }
                     Box(
                         modifier = Modifier.size(44.dp)
-                            .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else CircleShape)
-                            .bounceClick(onSettingsClick)
-                            .background(if (ExpressiveEnabled) TertiaryContainer else GlassFill)
-                            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) },
+                            .let {
+                                if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.CONVEX, cornerRadius = 22.dp, offset = 4.dp)
+                                else it
+                                    .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else CircleShape)
+                                    .background(if (ExpressiveEnabled) TertiaryContainer else GlassFill)
+                                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
+                            }
+                            .bounceClick(onSettingsClick),
                         contentAlignment = Alignment.Center
                     ) { SettingsOutlineIcon(tint = if (ExpressiveEnabled) OnTertiaryContainer else TextPrimary, size = 20.dp) }
                 }
 
                 Spacer(Modifier.height(20.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (NeuEnabled) 18.dp else 12.dp)) {
                     val hasSongs = totalSongs > 0
                     Row(
                         modifier = Modifier.weight(1f).height(48.dp)
-                            .clip(RoundedCornerShape(AppRadius.pill))
-                            .background(if (hasSongs) AccentMint else AccentMint.copy(alpha = 0.35f))
+                            .let {
+                                if (NeuEnabled) it.neumorphicSurface(
+                                    type = NeuSurfaceType.CONVEX,
+                                    cornerRadius = 24.dp,
+                                    offset = 5.dp,
+                                    accentBorder = hasSongs,
+                                    borderWidth = 1.dp
+                                ) else it
+                                    .clip(RoundedCornerShape(AppRadius.pill))
+                                    .background(if (hasSongs) AccentMint else AccentMint.copy(alpha = 0.35f))
+                            }
                             .let { if (hasSongs) it.bounceClick(onShuffleAll) else it },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
-                        ShuffleIcon(tint = OnAccent.copy(alpha = if (hasSongs) 1f else 0.55f), size = 18.dp); Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", color = OnAccent.copy(alpha = if (hasSongs) 1f else 0.55f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        val sTint = if (NeuEnabled) AccentMint.copy(alpha = if (hasSongs) 1f else 0.45f) else OnAccent.copy(alpha = if (hasSongs) 1f else 0.55f)
+                        ShuffleIcon(tint = sTint, size = 18.dp); Spacer(Modifier.width(8.dp))
+                        Text("Shuffle", color = sTint, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                     Row(
                         modifier = Modifier.weight(1f).height(48.dp)
-                            .clip(if (ExpressiveEnabled) RoundedCornerShape(20.dp) else RoundedCornerShape(AppRadius.pill))
-                            .background((if (ExpressiveEnabled) SecondaryContainer else GlassFill).copy(alpha = if (hasSongs) 1f else 0.5f))
-                            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }
+                            .let {
+                                if (NeuEnabled) it.neumorphicSurface(
+                                    type = NeuSurfaceType.CONCAVE,
+                                    cornerRadius = 24.dp,
+                                    offset = 5.dp
+                                ) else it
+                                    .clip(if (ExpressiveEnabled) RoundedCornerShape(20.dp) else RoundedCornerShape(AppRadius.pill))
+                                    .background((if (ExpressiveEnabled) SecondaryContainer else GlassFill).copy(alpha = if (hasSongs) 1f else 0.5f))
+                                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }
+                            }
                             .let { if (hasSongs) it.bounceClick(onPlayNow) else it },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
@@ -2057,10 +2306,15 @@ private fun HomeScreen(
                     Text("Today's Mix", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            
-                            .clip(RoundedCornerShape(AppRadius.card)).bounceClick { onOpenMixPage(mix) }
-                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.card))
-                            .padding(14.dp),
+                            .let {
+                                if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.FLAT, cornerRadius = AppRadius.card, offset = 6.dp)
+                                else it
+                                    .clip(RoundedCornerShape(activeCardRadius()))
+                                    .background(if (ExpressiveEnabled) SurfaceSolid else GlassFill)
+                                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(activeCardRadius())) }
+                            }
+                            .bounceClick { onOpenMixPage(mix) }
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         AlbumArtBox(uri = mix.songs.firstOrNull()?.albumArtUri, size = 64.dp, radius = AppRadius.thumbSm)
@@ -2205,9 +2459,13 @@ private fun LibraryScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(AppRadius.pill))
-                    .background(GlassFill)
-                    .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
+                    .let {
+                        if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = 22.dp, offset = 4.dp)
+                        else it
+                            .clip(RoundedCornerShape(AppRadius.pill))
+                            .background(GlassFill)
+                            .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
+                    }
                     .padding(4.dp)
                     .pointerInput(tabs) {
                         fun selectFromX(x: Float) {
@@ -2254,9 +2512,13 @@ private fun LibraryScreen(
                         .graphicsLayer { translationX = indicatorOffset.toPx() }
                         .width(segmentWidth)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(AppRadius.pill))
-                        .background(if (ExpressiveEnabled) SecondaryContainer else TextPrimary.copy(alpha = 0.06f))
-                        .let { if (ExpressiveEnabled) it else it.border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill)) }
+                        .let {
+                            if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.FLAT, cornerRadius = 18.dp, offset = 3.dp, accentBorder = true, borderWidth = 1.dp)
+                            else it
+                                .clip(RoundedCornerShape(AppRadius.pill))
+                                .background(if (ExpressiveEnabled) SecondaryContainer else TextPrimary.copy(alpha = 0.06f))
+                                .let { m -> if (ExpressiveEnabled) m else m.border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill)) }
+                        }
                 )
 
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -5073,13 +5335,16 @@ private fun SearchScreen(
                     ) { CloseIcon(tint = TextMuted, size = 14.dp) }
                 }
             },
-            shape = RoundedCornerShape(AppRadius.control),
+            shape = activeControlShape(),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = GlassFill, unfocusedContainerColor = GlassFill,
-                focusedBorderColor = AccentMint, unfocusedBorderColor = GlassBorder,
+                focusedContainerColor = if (NeuEnabled) Color.Transparent else if (ExpressiveEnabled) SurfaceElevated else GlassFill,
+                unfocusedContainerColor = if (NeuEnabled) Color.Transparent else GlassFill,
+                focusedBorderColor = AccentMint,
+                unfocusedBorderColor = if (NeuEnabled) Color.Transparent else GlassBorder,
                 focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary
             ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                .let { if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = AppRadius.control, offset = 4.dp) else it }
         )
         Spacer(Modifier.height(16.dp))
 
@@ -5357,9 +5622,13 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                 .graphicsLayer { translationX = indicatorOffset.toPx() }
                 .width(itemWidth)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(AppRadius.dockInner))
-                .background(if (ExpressiveEnabled) PrimaryContainer else TextPrimary.copy(alpha = 0.08f))
-                .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner)) }
+                .let {
+                    if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = AppRadius.dockInner, offset = 3.dp, accentBorder = true, borderWidth = 1.dp)
+                    else it
+                        .clip(RoundedCornerShape(AppRadius.dockInner))
+                        .background(if (ExpressiveEnabled) PrimaryContainer else TextPrimary.copy(alpha = 0.08f))
+                        .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner)) }
+                }
         )
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -5632,7 +5901,12 @@ private fun NowPlayingFullScreen(
                                 }
                         ) { _ ->
                             Box(
-                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(AppRadius.thumbLg)).background(SurfaceSolid),
+                                modifier = Modifier.fillMaxSize()
+                                    .let {
+                                        if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.FLAT, cornerRadius = AppRadius.thumbLg, offset = 8.dp)
+                                        else if (ExpressiveEnabled) it.clip(ExpressiveOrganicShape(lobes = 4, amplitude = if (isPlaying) 0.065f else 0.025f)).background(SurfaceSolid)
+                                        else it.clip(RoundedCornerShape(AppRadius.thumbLg)).background(SurfaceSolid)
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (song.albumArtUri != null) AsyncImage(model = rememberArtworkRequest(song.albumArtUri), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -5879,9 +6153,13 @@ private fun NowPlayingFullScreen(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(if (ExpressiveEnabled) RoundedCornerShape(22.dp) else CircleShape)
-                        .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
-                        .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
+                        .let {
+                            if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.CONCAVE, cornerRadius = 32.dp, offset = 5.dp)
+                            else it
+                                .clip(if (ExpressiveEnabled) RoundedCornerShape(22.dp) else CircleShape)
+                                .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+                                .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
+                        }
                         .bounceClick(onPrev),
                     contentAlignment = Alignment.Center
                 ) { PrevFillIcon(if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, 28.dp) }
@@ -5895,9 +6173,13 @@ private fun NowPlayingFullScreen(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(if (ExpressiveEnabled) RoundedCornerShape(22.dp) else CircleShape)
-                        .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
-                        .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
+                        .let {
+                            if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.CONCAVE, cornerRadius = 32.dp, offset = 5.dp)
+                            else it
+                                .clip(if (ExpressiveEnabled) RoundedCornerShape(22.dp) else CircleShape)
+                                .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+                                .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
+                        }
                         .bounceClick(onNext),
                     contentAlignment = Alignment.Center
                 ) { NextFillIcon(if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, 28.dp) }
@@ -6380,7 +6662,7 @@ private fun SongActionSheet(
                 QuickCircleAction(if (isFavorite) "Liked" else "Like", { HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp) }, Modifier.weight(1f)) { onDismiss(); onToggleFavorite() }
             }
 
-            HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
+            if (ExpressiveEnabled) Spacer(Modifier.height(4.dp)) else HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 ConceptMenuRow("Go to album", TextPrimary, icon = { DiscIcon(TextPrimary, 17.dp) }) { onDismiss(); onGoToAlbum() }
@@ -6650,13 +6932,13 @@ private fun InfoRow(label: String, value: String) {
 private fun SettingsEqualizerSheet(
     themeMode: ThemeMode,
     useDynamicColor: Boolean,
-    m3Expressive: Boolean,
+    uiStyleMode: UiStyleMode,
     crossfadeSec: Int,
     eqEnabled: Boolean,
     hideShortAudio: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
-    onM3ExpressiveChange: (Boolean) -> Unit,
+    onUiStyleModeChange: (UiStyleMode) -> Unit,
     onCrossfadeChange: (Int) -> Unit,
     onEqToggle: (Boolean) -> Unit,
     onHideShortChange: (Boolean) -> Unit,
@@ -6701,20 +6983,50 @@ private fun SettingsEqualizerSheet(
                             ) { Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("M3 Expressive", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Text("3-tone palette, borderless surfaces & spring morphing", color = TextMuted, fontSize = 12.sp)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (m3Expressive) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(10.dp).clip(CircleShape).background(AccentMint))
-                                    Box(Modifier.size(10.dp).clip(CircleShape).background(SecondaryAccent))
-                                    Box(Modifier.size(10.dp).clip(CircleShape).background(TertiaryAccent))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("UI Style", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            when (uiStyleMode) {
+                                UiStyleMode.DEFAULT -> "Minimal glass & monochrome hairlines"
+                                UiStyleMode.M3_EXPRESSIVE -> "Sage Green Expressive, organic shapes & floating dock"
+                                UiStyleMode.NEUMORPHISM -> "Soft UI dual shadows, 135° light & tactile depth"
+                            },
+                            color = TextMuted,
+                            fontSize = 12.sp
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            UiStyleMode.values().forEach { style ->
+                                val selected = uiStyleMode == style
+                                Box(
+                                    modifier = Modifier.weight(1f).height(40.dp)
+                                        .let {
+                                            if (NeuEnabled) it.neumorphicSurface(
+                                                type = if (selected) NeuSurfaceType.PRESSED else NeuSurfaceType.FLAT,
+                                                cornerRadius = AppRadius.control,
+                                                offset = 3.dp,
+                                                accentBorder = selected,
+                                                borderWidth = 1.dp
+                                            ) else it
+                                                .clip(RoundedCornerShape(AppRadius.control))
+                                                .background(if (selected) TextPrimary.copy(alpha = 0.08f) else SurfaceElevated)
+                                                .border(0.75.dp, if (selected) AccentMint.copy(alpha = 0.65f) else Color.Transparent, RoundedCornerShape(AppRadius.control))
+                                        }
+                                        .bounceClick { onUiStyleModeChange(style) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = when (style) {
+                                            UiStyleMode.DEFAULT -> "Glass"
+                                            UiStyleMode.M3_EXPRESSIVE -> "M3"
+                                            UiStyleMode.NEUMORPHISM -> "Soft UI"
+                                        },
+                                        color = if (selected) (if (NeuEnabled) AccentMint else TextPrimary) else TextMuted,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
                                 }
                             }
-                            Switch(checked = m3Expressive, onCheckedChange = onM3ExpressiveChange, colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint))
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -6859,8 +7171,15 @@ private fun rememberArtworkRequest(uri: Uri?, targetSize: Dp? = null, crossfade:
 @Composable
 private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp, seedText: String = "default") {
     val request = rememberArtworkRequest(uri, targetSize = size)
+    val artShape = if (ExpressiveEnabled && size >= 120.dp) {
+        ExpressiveOrganicShape(lobes = 4, amplitude = 0.055f)
+    } else if (ExpressiveEnabled && size >= 48.dp) {
+        RoundedCornerShape(radius.coerceAtLeast(14.dp))
+    } else {
+        RoundedCornerShape(radius)
+    }
     Box(
-        modifier = Modifier.size(size).clip(RoundedCornerShape(radius)).background(SurfaceElevated),
+        modifier = Modifier.size(size).clip(artShape).background(SurfaceElevated),
         contentAlignment = Alignment.Center
     ) {
         if (request != null) AsyncImage(
@@ -7061,9 +7380,18 @@ private fun MorphingPlayPauseButton(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(morphShape)
-            .background(animatedBg)
-            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), morphShape) }
+            .let {
+                if (NeuEnabled) it.neumorphicSurface(
+                    type = NeuSurfaceType.CONVEX,
+                    cornerRadius = size / 2f,
+                    offset = 7.dp,
+                    accentBorder = isPlaying,
+                    borderWidth = 1.dp
+                ) else it
+                    .clip(morphShape)
+                    .background(animatedBg)
+                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), morphShape) }
+            }
             .bounceClick(onClick),
         contentAlignment = Alignment.Center
     ) {
