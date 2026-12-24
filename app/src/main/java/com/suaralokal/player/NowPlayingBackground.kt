@@ -22,16 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint as ComposePaint
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
@@ -51,13 +49,12 @@ internal fun NowPlayingPaletteBackground(
     baseColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current.applicationContext
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val key = "$songId|$artworkUri"
 
     var target by remember { mutableStateOf(paletteCache.get(key) ?: FallbackColors) }
     // Satu nilai 0..1 untuk crossfade dari palet lama ke baru
     val progress = remember { Animatable(1f) }
-    var previous by remember { mutableStateOf(target) }
     var glowBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(key) {
@@ -65,7 +62,6 @@ internal fun NowPlayingPaletteBackground(
             ?: extractPalette(context, artworkUri)?.also { paletteCache.put(key, it) }
             ?: FallbackColors
         if (newTarget != target) {
-            previous = target
             target = newTarget
             progress.snapTo(0f)
             progress.animateTo(1f, tween(600))
@@ -89,9 +85,9 @@ internal fun NowPlayingPaletteBackground(
                     val paint = ComposePaint().apply { alpha = progress.value }
                     canvas.drawImageRect(
                         image = bmp,
-                        srcOffset = IntSize.Zero,
+                        srcOffset = IntOffset.Zero,
                         srcSize = IntSize(bmp.width, bmp.height),
-                        dstOffset = IntSize.Zero,
+                        dstOffset = IntOffset.Zero,
                         dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                         paint = paint
                     )
@@ -122,11 +118,14 @@ private fun renderGlowBitmap(colors: List<Color>): ImageBitmap {
     fun glow(color: Color, cx: Float, cy: Float, radius: Float) {
         val a = (color.alpha * 255).toInt()
         val c = color.toArgb()
+        val r = android.graphics.Color.red(c)
+        val g = android.graphics.Color.green(c)
+        val b = android.graphics.Color.blue(c)
         paint.shader = RadialGradient(
             cx, cy, radius.coerceAtLeast(1f),
             intArrayOf(
-                android.graphics.Color.argb((a * 0.80f).toInt(), android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)),
-                android.graphics.Color.argb((a * 0.36f).toInt(), android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)),
+                android.graphics.Color.argb((a * 0.80f).toInt(), r, g, b),
+                android.graphics.Color.argb((a * 0.36f).toInt(), r, g, b),
                 android.graphics.Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.5f, 1f),
