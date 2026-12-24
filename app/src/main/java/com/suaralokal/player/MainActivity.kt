@@ -140,15 +140,62 @@ private var SurfaceSolid by mutableStateOf(Color(0xFF141517))
 private var SurfaceElevated by mutableStateOf(Color(0xFF1E2024))
 private var GlassFill by mutableStateOf(Color(0xFF141518))
 private var SheetGlassBg by mutableStateOf(Color(0xFF111214))
+private var ExpressiveEnabled by mutableStateOf(false)
 private var AccentMint by mutableStateOf(Color(0xFFF2F2F2))
 private var OnAccent by mutableStateOf(Color(0xFF0A0A0B))
+private var PrimaryContainer by mutableStateOf(Color(0xFF1E2024))
+private var OnPrimaryContainer by mutableStateOf(Color(0xFFF5F5F5))
+private var SecondaryAccent by mutableStateOf(Color(0xFFD0D4DC))
+private var OnSecondary by mutableStateOf(Color(0xFF0A0A0B))
+private var SecondaryContainer by mutableStateOf(Color(0xFF1E2024))
+private var OnSecondaryContainer by mutableStateOf(Color(0xFFF5F5F5))
+private var TertiaryAccent by mutableStateOf(Color(0xFFF2F2F2))
+private var OnTertiary by mutableStateOf(Color(0xFF0A0A0B))
+private var TertiaryContainer by mutableStateOf(Color(0xFF1E2024))
+private var OnTertiaryContainer by mutableStateOf(Color(0xFFF5F5F5))
 private val GlassBorderWidth = 0.5.dp
 private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.085f))
 private var GlassBorderTop by mutableStateOf(Color.White.copy(alpha = 0.14f))
 private var GlassBorderBottom by mutableStateOf(Color.White.copy(alpha = 0.04f))
+private fun activeBorderWidth(): Dp = if (ExpressiveEnabled) 0.dp else GlassBorderWidth
 private fun glassBorderBrush(): Brush = Brush.verticalGradient(
     colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
 )
+private const val UI_STYLE_PREFS_NAME = "suara_lokal_ui_style"
+private const val KEY_M3_EXPRESSIVE = "m3_expressive_enabled"
+private fun loadM3Expressive(context: Context): Boolean =
+    context.getSharedPreferences(UI_STYLE_PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_M3_EXPRESSIVE, false)
+private fun saveM3Expressive(context: Context, enabled: Boolean) {
+    context.getSharedPreferences(UI_STYLE_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(KEY_M3_EXPRESSIVE, enabled)
+        .apply()
+}
+private fun shiftColorHue(base: Color, hueShiftDeg: Float, satScale: Float = 1f, valScale: Float = 1f): Color {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(
+        AndroidColor.rgb(
+            (base.red * 255f).roundToInt().coerceIn(0, 255),
+            (base.green * 255f).roundToInt().coerceIn(0, 255),
+            (base.blue * 255f).roundToInt().coerceIn(0, 255)
+        ),
+        hsv
+    )
+    hsv[0] = (hsv[0] + hueShiftDeg + 360f) % 360f
+    hsv[1] = (hsv[1] * satScale).coerceIn(0.18f, 0.92f)
+    hsv[2] = (hsv[2] * valScale).coerceIn(0.22f, 0.98f)
+    return Color(AndroidColor.HSVToColor(hsv))
+}
+private fun blendColors(a: Color, b: Color, ratioB: Float): Color {
+    val r = ratioB.coerceIn(0f, 1f)
+    return Color(
+        red = a.red * (1f - r) + b.red * r,
+        green = a.green * (1f - r) + b.green * r,
+        blue = a.blue * (1f - r) + b.blue * r,
+        alpha = 1f
+    )
+}
 private var TextPrimary by mutableStateOf(Color(0xFFF5F5F5))
 private var TextMuted by mutableStateOf(Color(0xFF9499A0))
 private val DangerRed = Color(0xFFFF6B6B)
@@ -176,8 +223,8 @@ private fun GlassFloatingSheet(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .clip(FloatingSheetShape)
-            .background(SheetGlassBg.copy(alpha = 0.96f))
-            .border(GlassBorderWidth, glassBorderBrush(), FloatingSheetShape)
+            .background(if (ExpressiveEnabled) SheetGlassBg else SheetGlassBg.copy(alpha = 0.96f))
+            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), FloatingSheetShape) }
     ) {
         Box(
             modifier = Modifier
@@ -199,8 +246,99 @@ private val FadeOutTween = fadeOut(tween(170, easing = FastOutSlowInEasing))
 private fun applyThemePalette(
     mode: ThemeMode,
     useDynamic: Boolean,
-    artworkAccent: Color?
+    artworkAccent: Color?,
+    m3Expressive: Boolean = false
 ) {
+    ExpressiveEnabled = m3Expressive
+    val isLight = mode == ThemeMode.LIGHT
+
+    if (m3Expressive) {
+        val rawSeed = if (useDynamic && artworkAccent != null) artworkAccent
+        else if (isLight) Color(0xFF6750A4) else Color(0xFF9A82DB)
+
+        val primary = if (isLight) {
+            shiftColorHue(rawSeed, 0f, satScale = 1.1f, valScale = 0.78f)
+        } else {
+            shiftColorHue(rawSeed, 0f, satScale = 0.78f, valScale = 0.96f)
+        }
+        val secondary = if (isLight) {
+            shiftColorHue(primary, 36f, satScale = 0.55f, valScale = 0.72f)
+        } else {
+            shiftColorHue(primary, 36f, satScale = 0.45f, valScale = 0.88f)
+        }
+        val tertiary = if (isLight) {
+            shiftColorHue(primary, -58f, satScale = 0.95f, valScale = 0.76f)
+        } else {
+            shiftColorHue(primary, -58f, satScale = 0.82f, valScale = 0.95f)
+        }
+
+        val onPri = if (primary.luminance() > 0.42f) Color(0xFF1A1128) else Color(0xFFFFFFFF)
+        val onSec = if (secondary.luminance() > 0.42f) Color(0xFF1A1922) else Color(0xFFFFFFFF)
+        val onTer = if (tertiary.luminance() > 0.42f) Color(0xFF28121B) else Color(0xFFFFFFFF)
+
+        when (mode) {
+            ThemeMode.DARK -> {
+                val base = blendColors(Color(0xFF111015), primary, 0.06f)
+                BgMatte = base
+                SurfaceSolid = blendColors(base, primary, 0.09f)
+                GlassFill = blendColors(base, primary, 0.13f)
+                SurfaceElevated = blendColors(base, secondary, 0.21f)
+                SheetGlassBg = blendColors(base, primary, 0.11f)
+                TextPrimary = Color(0xFFF3EFF7)
+                TextMuted = Color(0xFFABA5B8)
+                PrimaryContainer = blendColors(base, primary, 0.34f)
+                OnPrimaryContainer = blendColors(Color.White, primary, 0.20f)
+                SecondaryContainer = blendColors(base, secondary, 0.28f)
+                OnSecondaryContainer = blendColors(Color.White, secondary, 0.18f)
+                TertiaryContainer = blendColors(base, tertiary, 0.32f)
+                OnTertiaryContainer = blendColors(Color.White, tertiary, 0.18f)
+            }
+            ThemeMode.AMOLED -> {
+                val base = Color(0xFF000000)
+                BgMatte = base
+                SurfaceSolid = blendColors(Color(0xFF0E0D12), primary, 0.07f)
+                GlassFill = blendColors(Color(0xFF14131A), primary, 0.11f)
+                SurfaceElevated = blendColors(Color(0xFF1E1C26), secondary, 0.18f)
+                SheetGlassBg = blendColors(Color(0xFF121118), primary, 0.09f)
+                TextPrimary = Color(0xFFF5F2FA)
+                TextMuted = Color(0xFFA6A0B2)
+                PrimaryContainer = blendColors(Color(0xFF14121C), primary, 0.36f)
+                OnPrimaryContainer = blendColors(Color.White, primary, 0.18f)
+                SecondaryContainer = blendColors(Color(0xFF14131A), secondary, 0.28f)
+                OnSecondaryContainer = blendColors(Color.White, secondary, 0.18f)
+                TertiaryContainer = blendColors(Color(0xFF181116), tertiary, 0.34f)
+                OnTertiaryContainer = blendColors(Color.White, tertiary, 0.18f)
+            }
+            ThemeMode.LIGHT -> {
+                val base = blendColors(Color(0xFFFDF8FF), primary, 0.03f)
+                BgMatte = base
+                SurfaceSolid = blendColors(Color(0xFFF5EFFA), primary, 0.05f)
+                GlassFill = blendColors(Color(0xFFEEE8F5), primary, 0.07f)
+                SurfaceElevated = blendColors(Color(0xFFE4DDF0), secondary, 0.11f)
+                SheetGlassBg = blendColors(Color(0xFFF7F2FC), primary, 0.04f)
+                TextPrimary = Color(0xFF1D1B20)
+                TextMuted = Color(0xFF5D5866)
+                PrimaryContainer = blendColors(Color.White, primary, 0.20f)
+                OnPrimaryContainer = blendColors(Color(0xFF140D21), primary, 0.45f)
+                SecondaryContainer = blendColors(Color.White, secondary, 0.22f)
+                OnSecondaryContainer = blendColors(Color(0xFF181620), secondary, 0.42f)
+                TertiaryContainer = blendColors(Color.White, tertiary, 0.22f)
+                OnTertiaryContainer = blendColors(Color(0xFF26121A), tertiary, 0.45f)
+            }
+        }
+        // Borderless tonal surface hierarchy for M3 Expressive
+        GlassBorder = Color.Transparent
+        GlassBorderTop = Color.Transparent
+        GlassBorderBottom = Color.Transparent
+        AccentMint = primary
+        OnAccent = onPri
+        SecondaryAccent = secondary
+        OnSecondary = onSec
+        TertiaryAccent = tertiary
+        OnTertiary = onTer
+        return
+    }
+
     val defaultMono = if (mode == ThemeMode.LIGHT) Color(0xFF121316) else Color(0xFFF2F2F2)
     val accent = if (useDynamic && artworkAccent != null) {
         val lum = artworkAccent.luminance()
@@ -260,6 +398,16 @@ private fun applyThemePalette(
     }
     AccentMint = accent
     OnAccent = onAcc
+    PrimaryContainer = SurfaceElevated
+    OnPrimaryContainer = TextPrimary
+    SecondaryAccent = accent
+    OnSecondary = onAcc
+    SecondaryContainer = SurfaceElevated
+    OnSecondaryContainer = TextPrimary
+    TertiaryAccent = accent
+    OnTertiary = onAcc
+    TertiaryContainer = SurfaceElevated
+    OnTertiaryContainer = TextPrimary
 }
 
 private suspend fun readRealSampleRateHz(filePath: String?): Int? = withContext(Dispatchers.IO) {
@@ -334,8 +482,11 @@ private fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed) (if (ExpressiveEnabled) 0.91f else 0.96f) else 1f,
+        animationSpec = spring(
+            dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.72f,
+            stiffness = if (ExpressiveEnabled) Spring.StiffnessMediumLow else Spring.StiffnessMedium
+        ),
         label = "BounceScale"
     )
     this
@@ -414,10 +565,11 @@ class MainActivity : ComponentActivity() {
             val view = LocalView.current
             var themeMode by remember { mutableStateOf(LocalStore.getThemeMode(context)) }
             var useDynamicColor by remember { mutableStateOf(LocalStore.getUseDynamicColor(context)) }
+            var m3Expressive by remember { mutableStateOf(loadM3Expressive(context)) }
             var artworkAccent by remember { mutableStateOf<Color?>(null) }
 
-            remember(themeMode, useDynamicColor, artworkAccent) {
-                applyThemePalette(themeMode, useDynamicColor, artworkAccent)
+            remember(themeMode, useDynamicColor, artworkAccent, m3Expressive) {
+                applyThemePalette(themeMode, useDynamicColor, artworkAccent, m3Expressive)
             }
 
             LaunchedEffect(themeMode) {
@@ -431,6 +583,11 @@ class MainActivity : ComponentActivity() {
             val scheme = if (themeMode == ThemeMode.LIGHT) {
                 lightColorScheme(
                     primary = AccentMint, onPrimary = OnAccent,
+                    primaryContainer = PrimaryContainer, onPrimaryContainer = OnPrimaryContainer,
+                    secondary = SecondaryAccent, onSecondary = OnSecondary,
+                    secondaryContainer = SecondaryContainer, onSecondaryContainer = OnSecondaryContainer,
+                    tertiary = TertiaryAccent, onTertiary = OnTertiary,
+                    tertiaryContainer = TertiaryContainer, onTertiaryContainer = OnTertiaryContainer,
                     background = BgMatte, onBackground = TextPrimary,
                     surface = SurfaceSolid, onSurface = TextPrimary,
                     surfaceVariant = SurfaceElevated, onSurfaceVariant = TextMuted
@@ -438,6 +595,11 @@ class MainActivity : ComponentActivity() {
             } else {
                 darkColorScheme(
                     primary = AccentMint, onPrimary = OnAccent,
+                    primaryContainer = PrimaryContainer, onPrimaryContainer = OnPrimaryContainer,
+                    secondary = SecondaryAccent, onSecondary = OnSecondary,
+                    secondaryContainer = SecondaryContainer, onSecondaryContainer = OnSecondaryContainer,
+                    tertiary = TertiaryAccent, onTertiary = OnTertiary,
+                    tertiaryContainer = TertiaryContainer, onTertiaryContainer = OnTertiaryContainer,
                     background = BgMatte, onBackground = TextPrimary,
                     surface = SurfaceSolid, onSurface = TextPrimary,
                     surfaceVariant = SurfaceElevated, onSurfaceVariant = TextMuted
@@ -449,6 +611,7 @@ class MainActivity : ComponentActivity() {
                     MusicAppRoot(
                         themeMode = themeMode,
                         useDynamicColor = useDynamicColor,
+                        m3Expressive = m3Expressive,
                         onArtworkAccentChange = { artworkAccent = it },
                         onThemeModeChange = {
                             themeMode = it
@@ -457,8 +620,11 @@ class MainActivity : ComponentActivity() {
                         onDynamicColorChange = {
                             useDynamicColor = it
                             LocalStore.setUseDynamicColor(context, it)
+                        },
+                        onM3ExpressiveChange = {
+                            m3Expressive = it
+                            saveM3Expressive(context, it)
                         }
-
                     )
                 }
             }
@@ -563,9 +729,11 @@ private fun savePinnedPlaylistIds(context: Context, ids: List<String>) {
 private fun MusicAppRoot(
     themeMode: ThemeMode,
     useDynamicColor: Boolean,
+    m3Expressive: Boolean,
     onArtworkAccentChange: (Color?) -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
-    onDynamicColorChange: (Boolean) -> Unit
+    onDynamicColorChange: (Boolean) -> Unit,
+    onM3ExpressiveChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val requiredPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1153,14 +1321,8 @@ private fun MusicAppRoot(
         AnimatedContent(
             targetState = activeTab,
             transitionSpec = {
-                val forward = targetState.index >= initialState.index
-                if (forward) {
-                    (slideInHorizontally(MotionTween) { it / 6 } + FadeInTween)
-                        .togetherWith(slideOutHorizontally(MotionTween) { -it / 6 } + FadeOutTween)
-                } else {
-                    (slideInHorizontally(MotionTween) { -it / 6 } + FadeInTween)
-                        .togetherWith(slideOutHorizontally(MotionTween) { it / 6 } + FadeOutTween)
-                }
+                fadeIn(tween(120, easing = FastOutSlowInEasing))
+                    .togetherWith(fadeOut(tween(90, easing = FastOutSlowInEasing)))
             },
             label = "TabTransition"
         ) { tab ->
@@ -1552,10 +1714,10 @@ private fun MusicAppRoot(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(AppRadius.dock))
                     .background(GlassFill)
-                    .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.dock))
+                    .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.dock)) }
                     .animateContentSize(
                         animationSpec = spring(
-                            dampingRatio = 0.85f,
+                            dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.85f,
                             stiffness = Spring.StiffnessMediumLow
                         )
                     ),
@@ -1768,11 +1930,13 @@ private fun MusicAppRoot(
         SettingsEqualizerSheet(
             themeMode = themeMode,
             useDynamicColor = useDynamicColor,
+            m3Expressive = m3Expressive,
             crossfadeSec = crossfadeSec,
             eqEnabled = eqEnabled,
             hideShortAudio = hideShortAudio,
             onThemeModeChange = onThemeModeChange,
             onDynamicColorChange = onDynamicColorChange,
+            onM3ExpressiveChange = onM3ExpressiveChange,
             onCrossfadeChange = {
                 crossfadeSec = it
                 CrossfadeConfig.seconds = it
@@ -1835,12 +1999,12 @@ private fun HomeScreen(
                     }
                     Box(
                         modifier = Modifier.size(44.dp)
-                            
-                            .clip(CircleShape).bounceClick(onSettingsClick)
-                            .background(GlassFill)
-                            .border(GlassBorderWidth, glassBorderBrush(), CircleShape),
+                            .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else CircleShape)
+                            .bounceClick(onSettingsClick)
+                            .background(if (ExpressiveEnabled) TertiaryContainer else GlassFill)
+                            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) },
                         contentAlignment = Alignment.Center
-                    ) { SettingsOutlineIcon(tint = TextPrimary, size = 20.dp) }
+                    ) { SettingsOutlineIcon(tint = if (ExpressiveEnabled) OnTertiaryContainer else TextPrimary, size = 20.dp) }
                 }
 
                 Spacer(Modifier.height(20.dp))
@@ -1858,14 +2022,14 @@ private fun HomeScreen(
                     }
                     Row(
                         modifier = Modifier.weight(1f).height(48.dp)
-                            .clip(RoundedCornerShape(AppRadius.pill))
-                            .background(GlassFill.copy(alpha = if (hasSongs) 1f else 0.5f))
-                            .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
+                            .clip(if (ExpressiveEnabled) RoundedCornerShape(20.dp) else RoundedCornerShape(AppRadius.pill))
+                            .background((if (ExpressiveEnabled) SecondaryContainer else GlassFill).copy(alpha = if (hasSongs) 1f else 0.5f))
+                            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }
                             .let { if (hasSongs) it.bounceClick(onPlayNow) else it },
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
-                        PlayOutlineIcon(tint = TextPrimary.copy(alpha = if (hasSongs) 1f else 0.45f), size = 17.dp); Spacer(Modifier.width(8.dp))
-                        Text("Play now", color = TextPrimary.copy(alpha = if (hasSongs) 1f else 0.45f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        PlayOutlineIcon(tint = (if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary).copy(alpha = if (hasSongs) 1f else 0.45f), size = 17.dp); Spacer(Modifier.width(8.dp))
+                        Text("Play now", color = (if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary).copy(alpha = if (hasSongs) 1f else 0.45f), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     }
                 }
             }
@@ -1906,12 +2070,12 @@ private fun HomeScreen(
                         }
                         Box(
                             modifier = Modifier.size(44.dp)
-                                
-                                .clip(CircleShape).bounceClick { onPlayMix(mix) }
-                                .background(AccentMint),
+                                .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else CircleShape)
+                                .bounceClick { onPlayMix(mix) }
+                                .background(if (ExpressiveEnabled) TertiaryAccent else AccentMint),
                             contentAlignment = Alignment.Center
                         ) {
-                            PlayFillIcon(tint = OnAccent, size = 16.dp)
+                            PlayFillIcon(tint = if (ExpressiveEnabled) OnTertiary else OnAccent, size = 16.dp)
                         }
                     }
                 }
@@ -1991,7 +2155,7 @@ private fun LibraryScreen(
 
     val sortedSongs = remember(songs, songSort, songAsc, playCounts) {
         val base = when (songSort) {
-            SongSortOption.NAME -> songs.sortedBy { it.title.lowercase() }
+            SongSortOption.NAME -> songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
             SongSortOption.DATE -> songs.sortedBy { it.dateAdded }
             SongSortOption.PLAYS -> songs.sortedBy { playCounts[it.id] ?: 0 }
         }
@@ -1999,20 +2163,22 @@ private fun LibraryScreen(
     }
     val sortedArtists = remember(artists, artistSort, artistAsc) {
         val base = when (artistSort) {
-            GroupSortOption.NAME -> artists.sortedBy { it.name.lowercase() }
+            GroupSortOption.NAME -> artists.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             GroupSortOption.COUNT -> artists.sortedBy { it.songs.size }
         }
         if (artistAsc) base else base.reversed()
     }
     val sortedAlbums = remember(albums, albumSort, albumAsc) {
         val base = when (albumSort) {
-            GroupSortOption.NAME -> albums.sortedBy { it.name.lowercase() }
+            GroupSortOption.NAME -> albums.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             GroupSortOption.COUNT -> albums.sortedBy { it.songs.size }
         }
         if (albumAsc) base else base.reversed()
     }
 
     val listState = rememberLazyListState()
+    val artistsListState = rememberLazyListState()
+    val albumsListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val activeSongIndex = remember(sortedSongs, currentSongId) {
         sortedSongs.indexOfFirst { it.id == currentSongId }
@@ -2074,20 +2240,23 @@ private fun LibraryScreen(
                     animationSpec = if (libTabDragFraction != null) {
                         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
                     } else {
-                        spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                        spring(
+                            dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.78f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
                     },
                     label = "LibraryTabSlide"
                 )
 
-                // Thin border active indicator
+                // Thin border active indicator (or borderless SecondaryContainer in M3 Expressive)
                 Box(
                     modifier = Modifier
                         .graphicsLayer { translationX = indicatorOffset.toPx() }
                         .width(segmentWidth)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(AppRadius.pill))
-                        .background(TextPrimary.copy(alpha = 0.06f))
-                        .border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill))
+                        .background(if (ExpressiveEnabled) SecondaryContainer else TextPrimary.copy(alpha = 0.06f))
+                        .let { if (ExpressiveEnabled) it else it.border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill)) }
                 )
 
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -2251,18 +2420,12 @@ private fun LibraryScreen(
                 }
             }
 
-            // Smooth horizontal slide animation between Songs, Artists, Albums
+            // Fast lightweight crossfade between Songs, Artists, Albums
             AnimatedContent(
                 targetState = filter,
                 transitionSpec = {
-                    val forward = targetState.index >= initialState.index
-                    if (forward) {
-                        (slideInHorizontally(MotionTween) { it / 6 } + FadeInTween)
-                            .togetherWith(slideOutHorizontally(MotionTween) { -it / 6 } + FadeOutTween)
-                    } else {
-                        (slideInHorizontally(MotionTween) { -it / 6 } + FadeInTween)
-                            .togetherWith(slideOutHorizontally(MotionTween) { it / 6 } + FadeOutTween)
-                    }
+                    fadeIn(tween(110, easing = FastOutSlowInEasing))
+                        .togetherWith(fadeOut(tween(80, easing = FastOutSlowInEasing)))
                 },
                 label = "LibTabContent"
             ) { activeFilter ->
@@ -2284,7 +2447,7 @@ private fun LibraryScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                items(sortedSongs.size, key = { sortedSongs[it].id }) { idx ->
+                                items(sortedSongs.size, key = { sortedSongs[it].id }, contentType = { "lib_song" }) { idx ->
                                     val song = sortedSongs[idx]
                                     val checked = selectedIds.contains(song.id)
                                     val isActive = song.id == currentSongId
@@ -2484,11 +2647,12 @@ private fun LibraryScreen(
                                 Text("No artists found.", color = TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center)
                             }
                         } else LazyColumn(
+                            state = artistsListState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            items(sortedArtists, key = { it.name }) { art ->
+                            items(sortedArtists, key = { it.name }, contentType = { "lib_artist" }) { art ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AppRadius.control))
                                         .bounceClick { onArtistClick(art) }.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2510,11 +2674,12 @@ private fun LibraryScreen(
                                 Text("No albums found.", color = TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center)
                             }
                         } else LazyColumn(
+                            state = albumsListState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottomPadding),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            items(sortedAlbums, key = { "${it.name}_${it.artist}" }) { alb ->
+                            items(sortedAlbums, key = { "${it.name}_${it.artist}" }, contentType = { "lib_album" }) { alb ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AppRadius.control))
                                         .bounceClick { onAlbumClick(alb) }.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -2715,13 +2880,6 @@ private fun SwipeableSongRow(
     trailingContent: (@Composable RowScope.() -> Unit)? = null
 ) {
     val rowHaptic = LocalHapticFeedback.current
-    val rowInteraction = remember { MutableInteractionSource() }
-    val rowPressed by rowInteraction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (rowPressed) 0.975f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "SwipeRowPressScale"
-    )
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val animatedOffset by animateFloatAsState(
         targetValue = dragOffset,
@@ -2781,8 +2939,6 @@ private fun SwipeableSongRow(
             modifier = Modifier
                 .graphicsLayer {
                     translationX = animatedOffset
-                    scaleX = pressScale
-                    scaleY = pressScale
                 }
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(AppRadius.control))
@@ -2837,7 +2993,7 @@ private fun SwipeableSongRow(
                     }
                 }
                 .combinedClickable(
-                    interactionSource = rowInteraction,
+                    interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onClick,
                     onLongClick = {
@@ -5189,7 +5345,10 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
             animationSpec = if (dragFraction != null) {
                 spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
             } else {
-                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                spring(
+                    dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.78f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             },
             label = "BottomNavPill"
         )
@@ -5199,8 +5358,8 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                 .width(itemWidth)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(AppRadius.dockInner))
-                .background(TextPrimary.copy(alpha = 0.08f))
-                .border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner))
+                .background(if (ExpressiveEnabled) PrimaryContainer else TextPrimary.copy(alpha = 0.08f))
+                .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner)) }
         )
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -5585,16 +5744,19 @@ private fun NowPlayingFullScreen(
                         }
                     }
                     val favTint by animateColorAsState(
-                        targetValue = if (isFavorite) AccentMint else TextPrimary,
+                        targetValue = if (isFavorite) (if (ExpressiveEnabled) TertiaryAccent else AccentMint) else TextPrimary,
                         animationSpec = tween(200),
                         label = "FavTint"
                     )
                     val favPop by animateFloatAsState(
-                        targetValue = if (isFavorite) 1.12f else 1f,
-                        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+                        targetValue = if (isFavorite) (if (ExpressiveEnabled) 1.22f else 1.12f) else 1f,
+                        animationSpec = spring(
+                            dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioLowBouncy else 0.55f,
+                            stiffness = Spring.StiffnessMedium
+                        ),
                         label = "FavPop"
                     )
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).clip(if (ExpressiveEnabled && isFavorite) RoundedCornerShape(15.dp) else CircleShape).background(if (ExpressiveEnabled && isFavorite) TertiaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }.bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
                         Box(modifier = Modifier.graphicsLayer { scaleX = favPop; scaleY = favPop }) {
                             HeartOutlineIcon(favTint, isFavorite, 22.dp)
                         }
@@ -5717,28 +5879,28 @@ private fun NowPlayingFullScreen(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(CircleShape)
-                        .background(GlassFill)
-                        .border(GlassBorderWidth, glassBorderBrush(), CircleShape)
+                        .clip(if (ExpressiveEnabled) RoundedCornerShape(22.dp) else CircleShape)
+                        .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+                        .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
                         .bounceClick(onPrev),
                     contentAlignment = Alignment.Center
-                ) { PrevFillIcon(TextPrimary, 28.dp) }
+                ) { PrevFillIcon(if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, 28.dp) }
                 MorphingPlayPauseButton(
                     isPlaying = isPlaying,
                     onClick = onPlayPause,
-                    containerColor = SurfaceElevated,
-                    iconTint = TextPrimary,
+                    containerColor = if (ExpressiveEnabled) AccentMint else SurfaceElevated,
+                    iconTint = if (ExpressiveEnabled) OnAccent else TextPrimary,
                     size = 82.dp
                 )
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(CircleShape)
-                        .background(GlassFill)
-                        .border(GlassBorderWidth, glassBorderBrush(), CircleShape)
+                        .clip(if (ExpressiveEnabled) RoundedCornerShape(22.dp) else CircleShape)
+                        .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+                        .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
                         .bounceClick(onNext),
                     contentAlignment = Alignment.Center
-                ) { NextFillIcon(TextPrimary, 28.dp) }
+                ) { NextFillIcon(if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, 28.dp) }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -5748,11 +5910,11 @@ private fun NowPlayingFullScreen(
                 val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(180), label = "LyricsTint")
                 val queueTint by animateColorAsState(if (showUpNext) AccentMint else TextMuted, tween(180), label = "QueueTint")
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)).padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) { ShuffleIcon(shuffleTint, 21.dp) }
-                    Box(Modifier.width(GlassBorderWidth).height(20.dp).background(GlassBorder))
+                    Box(Modifier.width(activeBorderWidth()).height(20.dp).background(GlassBorder))
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
                         RepeatIcon(
                             tint = repeatTint,
@@ -5762,11 +5924,11 @@ private fun NowPlayingFullScreen(
                     }
                 }
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)).padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) TertiaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) { LyricsMinimalIcon(lyricsTint, 21.dp) }
-                    Box(Modifier.width(GlassBorderWidth).height(20.dp).background(GlassBorder))
+                    Box(Modifier.width(activeBorderWidth()).height(20.dp).background(GlassBorder))
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) { QueueMinimalIcon(queueTint, 21.dp) }
                 }
             }
@@ -6488,11 +6650,13 @@ private fun InfoRow(label: String, value: String) {
 private fun SettingsEqualizerSheet(
     themeMode: ThemeMode,
     useDynamicColor: Boolean,
+    m3Expressive: Boolean,
     crossfadeSec: Int,
     eqEnabled: Boolean,
     hideShortAudio: Boolean,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    onM3ExpressiveChange: (Boolean) -> Unit,
     onCrossfadeChange: (Int) -> Unit,
     onEqToggle: (Boolean) -> Unit,
     onHideShortChange: (Boolean) -> Unit,
@@ -6535,6 +6699,22 @@ private fun SettingsEqualizerSheet(
                                     .border(0.75.dp, if (selected) TextPrimary.copy(alpha = 0.45f) else Color.Transparent, RoundedCornerShape(AppRadius.control)),
                                 contentAlignment = Alignment.Center
                             ) { Text(label, color = if (selected) TextPrimary else TextMuted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("M3 Expressive", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            Text("3-tone palette, borderless surfaces & spring morphing", color = TextMuted, fontSize = 12.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (m3Expressive) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(AccentMint))
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(SecondaryAccent))
+                                    Box(Modifier.size(10.dp).clip(CircleShape).background(TertiaryAccent))
+                                }
+                            }
+                            Switch(checked = m3Expressive, onCheckedChange = onM3ExpressiveChange, colors = SwitchDefaults.colors(checkedThumbColor = OnAccent, checkedTrackColor = AccentMint))
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -6659,18 +6839,18 @@ private fun SettingsEqualizerSheet(
 }
 
 @Composable
-private fun rememberArtworkRequest(uri: Uri?, targetSize: Dp? = null): ImageRequest? {
+private fun rememberArtworkRequest(uri: Uri?, targetSize: Dp? = null, crossfade: Boolean = targetSize == null): ImageRequest? {
     val context = LocalContext.current
     val density = LocalDensity.current
     val sizePx = remember(density, targetSize) {
         targetSize?.let { with(density) { (it.toPx() * 2f).roundToInt().coerceAtLeast(64) } }
     }
-    return remember(context, uri, sizePx) {
+    return remember(context, uri, sizePx, crossfade) {
         uri?.let {
             ImageRequest.Builder(context)
                 .data(it)
                 .apply { if (sizePx != null) size(sizePx) }
-                .crossfade(true)
+                .crossfade(crossfade)
                 .build()
         }
     }
@@ -6864,19 +7044,33 @@ private fun MorphingPlayPauseButton(
     iconTint: Color,
     size: Dp = 72.dp
 ) {
+    val morphRadius by animateDpAsState(
+        targetValue = if (ExpressiveEnabled && isPlaying) size * 0.28f else size / 2f,
+        animationSpec = spring(
+            dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.85f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "MorphPlayRadius"
+    )
+    val morphShape = RoundedCornerShape(morphRadius)
+    val animatedBg by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = tween(220),
+        label = "MorphPlayBg"
+    )
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(containerColor)
-            .border(GlassBorderWidth, glassBorderBrush(), CircleShape)
+            .clip(morphShape)
+            .background(animatedBg)
+            .let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), morphShape) }
             .bounceClick(onClick),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(
             targetState = isPlaying,
             transitionSpec = {
-                (scaleIn(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(150))) togetherWith
+                (scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(150))) togetherWith
                     (scaleOut(tween(120)) + fadeOut(tween(120)))
             },
             label = "playPauseMorph"
