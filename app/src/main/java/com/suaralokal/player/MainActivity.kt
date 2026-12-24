@@ -6292,8 +6292,10 @@ private fun NowPlayingFullScreen(
         ctrl?.addListener(listener)
         onDispose { ctrl?.removeListener(listener) }
     }
-    var showLyrics by remember { mutableStateOf(false) }
-    var showUpNext by remember { mutableStateOf(false) }
+    val showLyricsState = remember { mutableStateOf(false) }
+    var showLyrics by showLyricsState
+    val showUpNextState = remember { mutableStateOf(false) }
+    var showUpNext by showUpNextState
 
     LaunchedEffect(controller, isPlaying, song.id, showUpNext) {
         if (controller != null) {
@@ -6309,8 +6311,10 @@ private fun NowPlayingFullScreen(
     }
     var confirmClearQueue by remember { mutableStateOf(false) }
     BackHandler(enabled = showUpNext) { showUpNext = false }
-    var npDragY by remember { mutableFloatStateOf(0f) }
-    var isNpDragging by remember { mutableStateOf(false) }
+    val npDragYState = remember { mutableFloatStateOf(0f) }
+    var npDragY by npDragYState
+    val isNpDraggingState = remember { mutableStateOf(false) }
+    var isNpDragging by isNpDraggingState
     val animatedNpDragY by animateFloatAsState(
         targetValue = npDragY,
         animationSpec = if (isNpDragging) spring(stiffness = Spring.StiffnessHigh) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -6861,563 +6865,18 @@ private fun NowPlayingFullScreen(
                 }
             }
         } else if (CassetteEnabled) {
-            val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
-            val totalInQueue = queue.size.coerceAtLeast(1)
-            val cassetteFormatBadge = remember(song.filePath) {
-                val ext = song.filePath?.substringAfterLast('.', "")?.uppercase().orEmpty()
-                when {
-                    ext == "FLAC" -> "FLAC 96kHz"
-                    ext == "WAV" -> "WAV 48kHz"
-                    ext == "MP3" -> "MP3 320k"
-                    ext.isNotBlank() && ext.length <= 4 -> "$ext HI-RES"
-                    else -> "OFFLINE"
-                }
-            }
-            val tapeReelTransition = rememberInfiniteTransition(label = "CassetteReelSpin")
-            val reelAngle by tapeReelTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 3600, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "CassetteReelAngle"
+            CassetteNowPlaying(
+                song = song, queue = queue, lyrics = lyrics, isPlaying = isPlaying,
+                isFavorite = isFavorite, isShuffle = isShuffle, repeatMode = repeatMode,
+                positionMs = positionMs, durationMs = durationMs, synced = synced,
+                activeLyricIndex = activeLyricIndex, qHaptic = qHaptic,
+                showLyricsState = showLyricsState, showUpNextState = showUpNextState,
+                npDragYState = npDragYState, isNpDraggingState = isNpDraggingState,
+                onDismiss = onDismiss, onSeek = onSeek, onPlayPause = onPlayPause,
+                onPrev = onPrev, onNext = onNext, onToggleFavorite = onToggleFavorite,
+                onToggleShuffle = onToggleShuffle, onToggleRepeat = onToggleRepeat,
+                onOpenMoreSheet = onOpenMoreSheet, onArtistClick = onArtistClick
             )
-            var isDraggingSlider by remember(song.id) { mutableStateOf(false) }
-            var sliderDragValue by remember(song.id) { mutableFloatStateOf(0f) }
-            val playbackProgress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
-            val shownProgress = if (isDraggingSlider) sliderDragValue else playbackProgress
-            val shownPositionMs = if (isDraggingSlider) (sliderDragValue * durationMs).toLong() else positionMs
-            val deckLabelMins = remember(durationMs) {
-                val mins = (durationMs / 60_000L).coerceAtLeast(1L)
-                if (mins >= 60) "90 MIN" else "${mins.toString().padStart(2, '0')} MIN"
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(BgMatte)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
-                    .pointerInput(showLyrics) {
-                        if (!showLyrics) {
-                            detectVerticalDragGestures(
-                                onDragStart = { isNpDragging = true },
-                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
-                                onDragCancel = { isNpDragging = false; npDragY = 0f },
-                                onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
-                            )
-                        }
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // 1. Walkman Top Status Bar: WM-90 // DECK A  •  ● RUN
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(SurfaceSolid)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
-                                .bounceClick(onDismiss),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ChevronDownIcon(TextPrimary, 17.dp)
-                        }
-                        Text(
-                            text = "WM-90 // DECK A",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 1.4.sp
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isPlaying) AccentMint else TextMuted.copy(alpha = 0.5f))
-                            )
-                            Text(
-                                text = if (isPlaying) "RUN" else "IDLE",
-                                color = if (isPlaying) AccentMint else TextMuted,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.0.sp
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(SurfaceSolid)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
-                                .bounceClick(onOpenMoreSheet),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            MoreDotsIcon(TextPrimary, 16.dp)
-                        }
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = GlassBorder.copy(alpha = 0.7f))
-
-                Spacer(Modifier.weight(0.55f))
-
-                // 2. Transparent Cassette Shell Card (or Lyrics inside cassette window)
-                AnimatedContent(
-                    targetState = showLyrics,
-                    transitionSpec = { FadeInTween togetherWith FadeOutTween },
-                    label = "CassetteArtLyrics"
-                ) { lyricsMode ->
-                    if (!lyricsMode) {
-                        var coverDragX by remember(song.id) { mutableFloatStateOf(0f) }
-                        val coverAnimX by animateFloatAsState(
-                            targetValue = coverDragX,
-                            animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
-                            label = "CassetteSwipeX"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    translationX = coverAnimX
-                                    alpha = 1f - (abs(coverAnimX) / 900f).coerceIn(0f, 0.25f)
-                                }
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF131519))
-                                .border(1.5.dp, GlassBorder, RoundedCornerShape(8.dp))
-                                .pointerInput(song.id) {
-                                    val skipThreshold = 72.dp.toPx()
-                                    val maxCoverDrag = 110.dp.toPx()
-                                    detectHorizontalDragGestures(
-                                        onDragEnd = {
-                                            if (coverDragX < -skipThreshold) {
-                                                qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onNext()
-                                            } else if (coverDragX > skipThreshold) {
-                                                qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onPrev()
-                                            }
-                                            coverDragX = 0f
-                                        },
-                                        onDragCancel = { coverDragX = 0f },
-                                        onHorizontalDrag = { _, delta ->
-                                            coverDragX = (coverDragX + delta).coerceIn(-maxCoverDrag, maxCoverDrag)
-                                        }
-                                    )
-                                }
-                                .padding(14.dp)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                // Vintage sticker label
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFFECEAE4))
-                                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "SIDE A • ${String.format("%02d/%02d", activePosInQueue + 1, totalInQueue)}",
-                                            color = Color(0xFF214A4D),
-                                            fontSize = 11.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 0.8.sp,
-                                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                                        )
-                                        Text(
-                                            text = "TYPE II CrO2",
-                                            color = Color(0xFF4A4F57),
-                                            fontSize = 10.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Medium,
-                                            letterSpacing = 0.6.sp
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    HorizontalDivider(thickness = 1.dp, color = Color(0xFFD2CEC4))
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = song.title,
-                                        color = Color(0xFF141518),
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        modifier = Modifier.fillMaxWidth().basicMarquee()
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "${song.artist} — ${song.album}",
-                                        color = Color(0xFF4A4F57),
-                                        fontSize = 12.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.noRippleClickable(onArtistClick)
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-
-                                    // Transparent dark cassette window with synchronized rotating reels & dynamic tape thickness
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(92.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(Color(0xFF111215))
-                                            .border(1.dp, Color(0xFF2A2E35), RoundedCornerShape(6.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Canvas(modifier = Modifier.fillMaxSize()) {
-                                            val cy = size.height / 2f
-                                            val leftCx = size.width * 0.22f
-                                            val rightCx = size.width * 0.78f
-                                            val hubRadius = 17.dp.toPx()
-                                            val minTape = hubRadius + 3.dp.toPx()
-                                            val maxTape = 34.dp.toPx()
-
-                                            // Dynamic magnetic tape spool thickness synced with playback progress
-                                            val leftTapeR = maxTape - (maxTape - minTape) * shownProgress
-                                            val rightTapeR = minTape + (maxTape - minTape) * shownProgress
-
-                                            // Magnetic tape coils (warm dark oxide brown)
-                                            drawCircle(color = Color(0xFF2C1E16), radius = leftTapeR, center = Offset(leftCx, cy))
-                                            drawCircle(color = Color(0xFF2C1E16), radius = rightTapeR, center = Offset(rightCx, cy))
-                                            drawCircle(color = Color(0xFF3E2A1E), radius = leftTapeR, center = Offset(leftCx, cy), style = Stroke(1.dp.toPx()))
-                                            drawCircle(color = Color(0xFF3E2A1E), radius = rightTapeR, center = Offset(rightCx, cy), style = Stroke(1.dp.toPx()))
-
-                                            val angleDeg = if (isPlaying) reelAngle else 0f
-                                            val angleRad = Math.toRadians(angleDeg.toDouble())
-
-                                            fun drawReelHub(cx: Float) {
-                                                // Outer hub ring
-                                                drawCircle(color = Color(0xFFEAE8E1), radius = hubRadius, center = Offset(cx, cy))
-                                                drawCircle(color = Color(0xFF111215), radius = hubRadius - 3.5.dp.toPx(), center = Offset(cx, cy))
-                                                // 4 rotating mechanical spokes
-                                                for (k in 0..3) {
-                                                    val theta = angleRad + (k * Math.PI / 2.0)
-                                                    val sx = cx + (kotlin.math.cos(theta) * (hubRadius - 2.dp.toPx())).toFloat()
-                                                    val sy = cy + (kotlin.math.sin(theta) * (hubRadius - 2.dp.toPx())).toFloat()
-                                                    drawLine(
-                                                        color = Color(0xFFEAE8E1),
-                                                        start = Offset(cx, cy),
-                                                        end = Offset(sx, sy),
-                                                        strokeWidth = 3.2.dp.toPx(),
-                                                        cap = StrokeCap.Round
-                                                    )
-                                                }
-                                                // Center spindle
-                                                drawCircle(color = Color(0xFFEAE8E1), radius = 4.dp.toPx(), center = Offset(cx, cy))
-                                            }
-
-                                            drawReelHub(leftCx)
-                                            drawReelHub(rightCx)
-                                        }
-
-                                        // Center amber indicator dash + tape length
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .width(22.dp)
-                                                    .height(2.5.dp)
-                                                    .background(AccentMint)
-                                            )
-                                            Text(
-                                                text = deckLabelMins,
-                                                color = TextMuted,
-                                                fontSize = 10.sp,
-                                                fontFamily = FontFamily.Monospace,
-                                                letterSpacing = 1.sp,
-                                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Lower trapezoidal mechanical bridge with pin holes
-                                Spacer(Modifier.height(10.dp))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 32.dp)
-                                        .height(20.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color(0xFF1A1D22))
-                                        .border(1.dp, Color(0xFF2C3038), RoundedCornerShape(4.dp)),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF3A3F47)))
-                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF3A3F47)))
-                                }
-                            }
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(264.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(SurfaceSolid)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(6.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (lyrics.isEmpty()) {
-                                Text(
-                                    "NO LYRICS DATA FOUND.",
-                                    color = TextMuted,
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    letterSpacing = 1.sp,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(24.dp)
-                                )
-                            } else {
-                                val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    items(lyrics.size, key = { "cs_ly_$it" }) { idx ->
-                                        val isCurr = synced && idx == cIdx
-                                        Text(
-                                            text = lyrics[idx].text,
-                                            color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.48f else 0.9f),
-                                            fontSize = if (isCurr) 16.sp else 13.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = if (isCurr) FontWeight.Bold else FontWeight.Normal,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.weight(0.55f))
-
-                // 3. Mini LCD Status & Progress Window
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(SurfaceSolid)
-                        .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (isPlaying) "▶ PLAYING" else "❚❚ PAUSED",
-                            color = AccentMint,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                        Text(
-                            text = cassetteFormatBadge,
-                            color = AccentMint.copy(alpha = 0.85f),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.6.sp,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = formatTime(shownPositionMs),
-                            color = AccentMint,
-                            fontSize = 36.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.5.sp,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                        )
-                        Text(
-                            text = "/ ${formatTime(durationMs)}",
-                            color = AccentMint.copy(alpha = 0.58f),
-                            fontSize = 15.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(bottom = 5.dp),
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    // Interactive Glowing Amber Progress Bar
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(24.dp)
-                            .pointerInput(song.id, durationMs) {
-                                detectTapGestures { offset ->
-                                    val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                    qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSeek((frac * durationMs).toLong())
-                                }
-                            }
-                            .pointerInput(song.id, durationMs) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { offset ->
-                                        isDraggingSlider = true
-                                        sliderDragValue = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                        qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    },
-                                    onDragEnd = {
-                                        onSeek((sliderDragValue * durationMs).toLong())
-                                        isDraggingSlider = false
-                                    },
-                                    onDragCancel = { isDraggingSlider = false },
-                                    onHorizontalDrag = { change, _ ->
-                                        change.consume()
-                                        sliderDragValue = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFF1F2227))
-                                .border(1.dp, Color(0xFF2D3138), RoundedCornerShape(4.dp))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(shownProgress.coerceIn(0f, 1f))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(Color(0xFFE66A00), AccentMint, Color(0xFFFFB259))
-                                        )
-                                    )
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                // 4. Three Chamfered Mechanical Transport Buttons (REW / PAUSE|PLAY / FWD)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(74.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF23262B))
-                            .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
-                            .bounceClick(onPrev),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        PrevFillIcon(TextPrimary, 20.dp)
-                        Spacer(Modifier.height(6.dp))
-                        Text("REW", color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(74.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (isPlaying) AccentMint.copy(alpha = 0.14f) else Color(0xFF23262B))
-                            .border(if (isPlaying) 1.5.dp else 1.dp, if (isPlaying) AccentMint else GlassBorder, RoundedCornerShape(6.dp))
-                            .bounceClick(onPlayPause),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        if (isPlaying) PauseFillIcon(AccentMint, 20.dp) else PlayFillIcon(TextPrimary, 20.dp)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            if (isPlaying) "PAUSE" else "PLAY",
-                            color = if (isPlaying) AccentMint else TextMuted,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(74.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF23262B))
-                            .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
-                            .bounceClick(onNext),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        NextFillIcon(TextPrimary, 20.dp)
-                        Spacer(Modifier.height(6.dp))
-                        Text("FWD", color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                // 5. Compact Utility Controls (keep all app actions accessible)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
-                        HeartOutlineIcon(if (isFavorite) AccentMint else TextMuted, isFavorite, 18.dp)
-                    }
-                    Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
-                        ShuffleIcon(if (isShuffle) AccentMint else TextMuted, 18.dp)
-                    }
-                    Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
-                        RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
-                    }
-                    Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) {
-                        LyricsMinimalIcon(if (showLyrics) AccentMint else TextMuted, 18.dp)
-                    }
-                    Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) {
-                        QueueMinimalIcon(if (showUpNext) AccentMint else TextMuted, 18.dp)
-                    }
-                }
-            }
         } else if (VinylEnabled) {
             val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
             val previewItems = remember(queue, activePosInQueue) {
@@ -9407,6 +8866,598 @@ private fun NowPlayingFullScreen(
         }
     }
 }
+@Composable
+private fun CassetteNowPlaying(
+    song: Song,
+    queue: List<Song>,
+    lyrics: List<LyricLine>,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    isShuffle: Boolean,
+    repeatMode: Int,
+    positionMs: Long,
+    durationMs: Long,
+    synced: Boolean,
+    activeLyricIndex: Int,
+    qHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    showLyricsState: MutableState<Boolean>,
+    showUpNextState: MutableState<Boolean>,
+    npDragYState: MutableState<Float>,
+    isNpDraggingState: MutableState<Boolean>,
+    onDismiss: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onPlayPause: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onToggleRepeat: () -> Unit,
+    onOpenMoreSheet: () -> Unit,
+    onArtistClick: () -> Unit
+) {
+    var showLyrics by showLyricsState
+    var showUpNext by showUpNextState
+    var npDragY by npDragYState
+    var isNpDragging by isNpDraggingState
+    val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
+    val totalInQueue = queue.size.coerceAtLeast(1)
+    val cassetteFormatBadge = remember(song.filePath) {
+        val ext = song.filePath?.substringAfterLast('.', "")?.uppercase().orEmpty()
+        when {
+            ext == "FLAC" -> "FLAC 96kHz"
+            ext == "WAV" -> "WAV 48kHz"
+            ext == "MP3" -> "MP3 320k"
+            ext.isNotBlank() && ext.length <= 4 -> "$ext HI-RES"
+            else -> "OFFLINE"
+        }
+    }
+    val tapeReelTransition = rememberInfiniteTransition(label = "CassetteReelSpin")
+    val reelAngle by tapeReelTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "CassetteReelAngle"
+    )
+    var isDraggingSlider by remember(song.id) { mutableStateOf(false) }
+    var sliderDragValue by remember(song.id) { mutableFloatStateOf(0f) }
+    val playbackProgress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val shownProgress = if (isDraggingSlider) sliderDragValue else playbackProgress
+    val shownPositionMs = if (isDraggingSlider) (sliderDragValue * durationMs).toLong() else positionMs
+    val deckLabelMins = remember(durationMs) {
+        val mins = (durationMs / 60_000L).coerceAtLeast(1L)
+        if (mins >= 60) "90 MIN" else "${mins.toString().padStart(2, '0')} MIN"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgMatte)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .pointerInput(showLyrics) {
+                if (!showLyrics) {
+                    detectVerticalDragGestures(
+                        onDragStart = { isNpDragging = true },
+                        onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                        onDragCancel = { isNpDragging = false; npDragY = 0f },
+                        onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                    )
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // 1. Walkman Top Status Bar: WM-90 // DECK A  •  ● RUN
+        Row(
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(SurfaceSolid)
+                        .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
+                        .bounceClick(onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ChevronDownIcon(TextPrimary, 17.dp)
+                }
+                Text(
+                    text = "WM-90 // DECK A",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.4.sp
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (isPlaying) AccentMint else TextMuted.copy(alpha = 0.5f))
+                    )
+                    Text(
+                        text = if (isPlaying) "RUN" else "IDLE",
+                        color = if (isPlaying) AccentMint else TextMuted,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.0.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(SurfaceSolid)
+                        .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
+                        .bounceClick(onOpenMoreSheet),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MoreDotsIcon(TextPrimary, 16.dp)
+                }
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = GlassBorder.copy(alpha = 0.7f))
+
+        Spacer(Modifier.weight(0.55f))
+
+        // 2. Transparent Cassette Shell Card (or Lyrics inside cassette window)
+        AnimatedContent(
+            targetState = showLyrics,
+            transitionSpec = { FadeInTween togetherWith FadeOutTween },
+            label = "CassetteArtLyrics"
+        ) { lyricsMode ->
+            if (!lyricsMode) {
+                var coverDragX by remember(song.id) { mutableFloatStateOf(0f) }
+                val coverAnimX by animateFloatAsState(
+                    targetValue = coverDragX,
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow),
+                    label = "CassetteSwipeX"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            translationX = coverAnimX
+                            alpha = 1f - (abs(coverAnimX) / 900f).coerceIn(0f, 0.25f)
+                        }
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF131519))
+                        .border(1.5.dp, GlassBorder, RoundedCornerShape(8.dp))
+                        .pointerInput(song.id) {
+                            val skipThreshold = 72.dp.toPx()
+                            val maxCoverDrag = 110.dp.toPx()
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    if (coverDragX < -skipThreshold) {
+                                        qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onNext()
+                                    } else if (coverDragX > skipThreshold) {
+                                        qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onPrev()
+                                    }
+                                    coverDragX = 0f
+                                },
+                                onDragCancel = { coverDragX = 0f },
+                                onHorizontalDrag = { _, delta ->
+                                    coverDragX = (coverDragX + delta).coerceIn(-maxCoverDrag, maxCoverDrag)
+                                }
+                            )
+                        }
+                        .padding(14.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Vintage sticker label
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFECEAE4))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "SIDE A • ${String.format("%02d/%02d", activePosInQueue + 1, totalInQueue)}",
+                                    color = Color(0xFF214A4D),
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                )
+                                Text(
+                                    text = "TYPE II CrO2",
+                                    color = Color(0xFF4A4F57),
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Medium,
+                                    letterSpacing = 0.6.sp
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            HorizontalDivider(thickness = 1.dp, color = Color(0xFFD2CEC4))
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = song.title,
+                                color = Color(0xFF141518),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.fillMaxWidth().basicMarquee()
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${song.artist} — ${song.album}",
+                                color = Color(0xFF4A4F57),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.noRippleClickable(onArtistClick)
+                            )
+                            Spacer(Modifier.height(12.dp))
+
+                            // Transparent dark cassette window with synchronized rotating reels & dynamic tape thickness
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(92.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFF111215))
+                                    .border(1.dp, Color(0xFF2A2E35), RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val cy = size.height / 2f
+                                    val leftCx = size.width * 0.22f
+                                    val rightCx = size.width * 0.78f
+                                    val hubRadius = 17.dp.toPx()
+                                    val minTape = hubRadius + 3.dp.toPx()
+                                    val maxTape = 34.dp.toPx()
+
+                                    // Dynamic magnetic tape spool thickness synced with playback progress
+                                    val leftTapeR = maxTape - (maxTape - minTape) * shownProgress
+                                    val rightTapeR = minTape + (maxTape - minTape) * shownProgress
+
+                                    // Magnetic tape coils (warm dark oxide brown)
+                                    drawCircle(color = Color(0xFF2C1E16), radius = leftTapeR, center = Offset(leftCx, cy))
+                                    drawCircle(color = Color(0xFF2C1E16), radius = rightTapeR, center = Offset(rightCx, cy))
+                                    drawCircle(color = Color(0xFF3E2A1E), radius = leftTapeR, center = Offset(leftCx, cy), style = Stroke(1.dp.toPx()))
+                                    drawCircle(color = Color(0xFF3E2A1E), radius = rightTapeR, center = Offset(rightCx, cy), style = Stroke(1.dp.toPx()))
+
+                                    val angleDeg = if (isPlaying) reelAngle else 0f
+                                    val angleRad = Math.toRadians(angleDeg.toDouble())
+
+                                    fun drawReelHub(cx: Float) {
+                                        // Outer hub ring
+                                        drawCircle(color = Color(0xFFEAE8E1), radius = hubRadius, center = Offset(cx, cy))
+                                        drawCircle(color = Color(0xFF111215), radius = hubRadius - 3.5.dp.toPx(), center = Offset(cx, cy))
+                                        // 4 rotating mechanical spokes
+                                        for (k in 0..3) {
+                                            val theta = angleRad + (k * Math.PI / 2.0)
+                                            val sx = cx + (kotlin.math.cos(theta) * (hubRadius - 2.dp.toPx())).toFloat()
+                                            val sy = cy + (kotlin.math.sin(theta) * (hubRadius - 2.dp.toPx())).toFloat()
+                                            drawLine(
+                                                color = Color(0xFFEAE8E1),
+                                                start = Offset(cx, cy),
+                                                end = Offset(sx, sy),
+                                                strokeWidth = 3.2.dp.toPx(),
+                                                cap = StrokeCap.Round
+                                            )
+                                        }
+                                        // Center spindle
+                                        drawCircle(color = Color(0xFFEAE8E1), radius = 4.dp.toPx(), center = Offset(cx, cy))
+                                    }
+
+                                    drawReelHub(leftCx)
+                                    drawReelHub(rightCx)
+                                }
+
+                                // Center amber indicator dash + tape length
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(22.dp)
+                                            .height(2.5.dp)
+                                            .background(AccentMint)
+                                    )
+                                    Text(
+                                        text = deckLabelMins,
+                                        color = TextMuted,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.sp,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                    )
+                                }
+                            }
+                        }
+
+                        // Lower trapezoidal mechanical bridge with pin holes
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 32.dp)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color(0xFF1A1D22))
+                                .border(1.dp, Color(0xFF2C3038), RoundedCornerShape(4.dp)),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF3A3F47)))
+                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF3A3F47)))
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(264.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(SurfaceSolid)
+                        .border(1.dp, GlassBorder, RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (lyrics.isEmpty()) {
+                        Text(
+                            "NO LYRICS DATA FOUND.",
+                            color = TextMuted,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(24.dp)
+                        )
+                    } else {
+                        val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(lyrics.size, key = { "cs_ly_$it" }) { idx ->
+                                val isCurr = synced && idx == cIdx
+                                Text(
+                                    text = lyrics[idx].text,
+                                    color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.48f else 0.9f),
+                                    fontSize = if (isCurr) 16.sp else 13.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = if (isCurr) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(0.55f))
+
+        // 3. Mini LCD Status & Progress Window
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(6.dp))
+                .background(SurfaceSolid)
+                .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (isPlaying) "▶ PLAYING" else "❚❚ PAUSED",
+                    color = AccentMint,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = cassetteFormatBadge,
+                    color = AccentMint.copy(alpha = 0.85f),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.6.sp,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = formatTime(shownPositionMs),
+                    color = AccentMint,
+                    fontSize = 36.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                )
+                Text(
+                    text = "/ ${formatTime(durationMs)}",
+                    color = AccentMint.copy(alpha = 0.58f),
+                    fontSize = 15.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(bottom = 5.dp),
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            // Interactive Glowing Amber Progress Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .pointerInput(song.id, durationMs) {
+                        detectTapGestures { offset ->
+                            val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSeek((frac * durationMs).toLong())
+                        }
+                    }
+                    .pointerInput(song.id, durationMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                isDraggingSlider = true
+                                sliderDragValue = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                            onDragEnd = {
+                                onSeek((sliderDragValue * durationMs).toLong())
+                                isDraggingSlider = false
+                            },
+                            onDragCancel = { isDraggingSlider = false },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                sliderDragValue = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF1F2227))
+                        .border(1.dp, Color(0xFF2D3138), RoundedCornerShape(4.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(shownProgress.coerceIn(0f, 1f))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color(0xFFE66A00), AccentMint, Color(0xFFFFB259))
+                                )
+                            )
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // 4. Three Chamfered Mechanical Transport Buttons (REW / PAUSE|PLAY / FWD)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF23262B))
+                    .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
+                    .bounceClick(onPrev),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                PrevFillIcon(TextPrimary, 20.dp)
+                Spacer(Modifier.height(6.dp))
+                Text("REW", color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (isPlaying) AccentMint.copy(alpha = 0.14f) else Color(0xFF23262B))
+                    .border(if (isPlaying) 1.5.dp else 1.dp, if (isPlaying) AccentMint else GlassBorder, RoundedCornerShape(6.dp))
+                    .bounceClick(onPlayPause),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (isPlaying) PauseFillIcon(AccentMint, 20.dp) else PlayFillIcon(TextPrimary, 20.dp)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (isPlaying) "PAUSE" else "PLAY",
+                    color = if (isPlaying) AccentMint else TextMuted,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(74.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF23262B))
+                    .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
+                    .bounceClick(onNext),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                NextFillIcon(TextPrimary, 20.dp)
+                Spacer(Modifier.height(6.dp))
+                Text("FWD", color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // 5. Compact Utility Controls (keep all app actions accessible)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                HeartOutlineIcon(if (isFavorite) AccentMint else TextMuted, isFavorite, 18.dp)
+            }
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
+                ShuffleIcon(if (isShuffle) AccentMint else TextMuted, 18.dp)
+            }
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
+                RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
+            }
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) {
+                LyricsMinimalIcon(if (showLyrics) AccentMint else TextMuted, 18.dp)
+            }
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) {
+                QueueMinimalIcon(if (showUpNext) AccentMint else TextMuted, 18.dp)
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun ConceptMenuRow(
@@ -10000,10 +10051,9 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.M3_EXPRESSIVE -> "M3"
                                             UiStyleMode.NEUMORPHISM -> "Soft UI"
                                             UiStyleMode.SWISS_BRUTALIST -> "Swiss"
-                                             UiStyleMode.VINYL_ANALOG -> "Vinyl"
-                                            UiStyleMode.CASSETTE_DECK -> "Cassette"
+                                            UiStyleMode.VINYL_ANALOG -> "Vinyl"
                                         },
-                                        color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) AccentMint else TextPrimary) else TextMuted,
+                                        color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
