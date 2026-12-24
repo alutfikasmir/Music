@@ -10000,9 +10000,10 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.M3_EXPRESSIVE -> "M3"
                                             UiStyleMode.NEUMORPHISM -> "Soft UI"
                                             UiStyleMode.SWISS_BRUTALIST -> "Swiss"
-                                            UiStyleMode.VINYL_ANALOG -> "Vinyl"
+                                             UiStyleMode.VINYL_ANALOG -> "Vinyl"
+                                            UiStyleMode.CASSETTE_DECK -> "Cassette"
                                         },
-                                        color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
+                                        color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
