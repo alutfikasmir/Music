@@ -114,6 +114,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -405,7 +407,6 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
-        enableHighRefreshRate()
         setContent {
             val context = LocalContext.current
             val view = LocalView.current
@@ -457,20 +458,6 @@ class MainActivity : ComponentActivity() {
                         }
 
                     )
-                }
-            }
-        }
-    }
-
-    private fun enableHighRefreshRate() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            runCatching {
-                val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
-                else @Suppress("DEPRECATION") windowManager.defaultDisplay
-                val modes = activeDisplay?.supportedModes ?: return
-                val preferred = modes.maxByOrNull { it.refreshRate } ?: return
-                window.attributes = window.attributes.apply {
-                    preferredDisplayModeId = preferred.modeId
                 }
             }
         }
@@ -631,18 +618,38 @@ private fun MusicAppRoot(
     }
 
     LaunchedEffect(currentSong?.id, activeQueue, currentSourceName, isPlaying) {
-        while (currentSong != null) {
-            val pos = controller?.currentPosition ?: 0L
-            LocalStore.saveLastSession(
-                context = context,
-                songId = currentSong!!.id,
-                positionMs = pos,
-                queueIds = activeQueue.map { it.id },
-                sourceName = currentSourceName
-            )
-            if (!isPlaying) break
-            delay(4000)
+        val song = currentSong ?: return@LaunchedEffect
+        val pos = controller?.currentPosition ?: 0L
+        LocalStore.saveLastSession(
+            context = context,
+            songId = song.id,
+            positionMs = pos,
+            queueIds = activeQueue.map { it.id },
+            sourceName = currentSourceName
+        )
+    }
+
+    val latestSong by rememberUpdatedState(currentSong)
+    val latestQueue by rememberUpdatedState(activeQueue)
+    val latestSourceName by rememberUpdatedState(currentSourceName)
+    val latestController by rememberUpdatedState(controller)
+    DisposableEffect(context) {
+        val activity = context as? ComponentActivity
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                val song = latestSong ?: return@LifecycleEventObserver
+                val pos = latestController?.currentPosition ?: 0L
+                LocalStore.saveLastSession(
+                    context = context,
+                    songId = song.id,
+                    positionMs = pos,
+                    queueIds = latestQueue.map { it.id },
+                    sourceName = latestSourceName
+                )
+            }
         }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
 
     LaunchedEffect(currentSong?.albumArtUri, useDynamicColor) {
