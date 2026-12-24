@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -47,6 +48,8 @@ internal fun NowPlayingPaletteBackground(
     songId: Long,
     artworkUri: String?,
     baseColor: Color,
+    // false = perpindahan palet langsung selesai tanpa crossfade (misalnya saat Up Next terbuka atau NP di-drag)
+    animate: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -55,6 +58,7 @@ internal fun NowPlayingPaletteBackground(
     var target by remember { mutableStateOf(paletteCache.get(key) ?: FallbackColors) }
     // Satu nilai 0..1 untuk crossfade dari palet lama ke baru
     val progress = remember { Animatable(1f) }
+    val animateState = rememberUpdatedState(animate)
     var glowBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(key) {
@@ -63,8 +67,12 @@ internal fun NowPlayingPaletteBackground(
             ?: FallbackColors
         if (newTarget != target) {
             target = newTarget
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(600))
+            if (animateState.value) {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(600))
+            } else {
+                progress.snapTo(1f)
+            }
         }
     }
 
