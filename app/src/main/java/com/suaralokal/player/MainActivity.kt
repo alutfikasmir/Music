@@ -66,6 +66,12 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -156,6 +162,7 @@ private var SurfaceContainerLow by mutableStateOf(Color(0xFF141517))
 private var SurfaceContainerHigh by mutableStateOf(Color(0xFF1E2024))
 private var SurfaceContainerHighest by mutableStateOf(Color(0xFF282B30))
 private fun m3eHeaderWeight(): FontWeight = when {
+    ZineEnabled -> FontWeight.Black
     SwissEnabled -> FontWeight.Black
     CassetteEnabled -> FontWeight.Bold
     VinylEnabled -> FontWeight.Bold
@@ -163,6 +170,7 @@ private fun m3eHeaderWeight(): FontWeight = when {
     else -> FontWeight.Bold
 }
 private fun m3eHeaderTracking() = when {
+    ZineEnabled -> 0.sp
     SwissEnabled -> (-0.8).sp
     CassetteEnabled -> 0.8.sp
     VinylEnabled -> 0.2.sp
@@ -170,17 +178,19 @@ private fun m3eHeaderTracking() = when {
     else -> 0.sp
 }
 private fun activeHeaderFontFamily(): FontFamily = when {
+    ZineEnabled -> FontFamily.Monospace
     CassetteEnabled -> FontFamily.Monospace
     VinylEnabled -> FontFamily.Serif
     else -> InterFontFamily
 }
 private fun activeButtonShape(): androidx.compose.ui.graphics.Shape = when {
+    ZineEnabled -> RoundedCornerShape(4.dp)
     BraunEnabled -> CircleShape
     SwissEnabled -> RoundedCornerShape(0.dp)
     CassetteEnabled -> RoundedCornerShape(6.dp)
     else -> CircleShape
 }
-private fun m3eNumFeature(): String? = if (ExpressiveEnabled || SwissEnabled || VinylEnabled || CassetteEnabled || BraunEnabled) "tnum" else null
+private fun m3eNumFeature(): String? = if (ExpressiveEnabled || SwissEnabled || VinylEnabled || CassetteEnabled || BraunEnabled || ZineEnabled) "tnum" else null
 private enum class UiStyleMode(val key: String, val label: String) {
     DEFAULT("default", "Glass"),
     M3_EXPRESSIVE("m3_expressive", "M3 Expressive"),
@@ -188,7 +198,8 @@ private enum class UiStyleMode(val key: String, val label: String) {
     SWISS_BRUTALIST("swiss_brutalist", "Swiss"),
     VINYL_ANALOG("vinyl_analog", "Vinyl"),
     CASSETTE_DECK("cassette_deck", "Cassette Deck"),
-    BRAUN_SWISS_MINIMAL("braun_swiss_minimal", "Braun Swiss")
+    BRAUN_SWISS_MINIMAL("braun_swiss_minimal", "Braun Swiss"),
+    ZINE_PHOTOCOPY("zine_photocopy", "Zine Photocopy")
 }
 private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
@@ -198,6 +209,7 @@ private var SwissEnabled by mutableStateOf(false)
 private var VinylEnabled by mutableStateOf(false)
 private var CassetteEnabled by mutableStateOf(false)
 private var BraunEnabled by mutableStateOf(false)
+private var ZineEnabled by mutableStateOf(false)
 private var AmoledEnabled by mutableStateOf(false)
 private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
 private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
@@ -220,8 +232,8 @@ private var GlassBorderWidth by mutableStateOf(0.5.dp)
 private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.085f))
 private var GlassBorderTop by mutableStateOf(Color.White.copy(alpha = 0.14f))
 private var GlassBorderBottom by mutableStateOf(Color.White.copy(alpha = 0.04f))
-private fun activeBorderWidth(): Dp = if (AmoledEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) 1.dp else if (ExpressiveEnabled) 0.dp else GlassBorderWidth
-private fun glassBorderBrush(): Brush = if (BraunEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) {
+private fun activeBorderWidth(): Dp = if (ZineEnabled) 2.dp else if (AmoledEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) 1.dp else if (ExpressiveEnabled) 0.dp else GlassBorderWidth
+private fun glassBorderBrush(): Brush = if (ZineEnabled || BraunEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) {
     androidx.compose.ui.graphics.SolidColor(GlassBorder)
 } else {
     Brush.verticalGradient(
@@ -411,12 +423,14 @@ private val DangerRed = Color(0xFFFF6B6B)
 private val SheetScrim = Color.Black.copy(alpha = 0.62f)
 private object AppRadius {
     val thumbSm: Dp get() = when {
+        ZineEnabled -> 2.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 4.dp
         VinylEnabled -> 8.dp
         else -> 10.dp
     }
     val thumbMd: Dp get() = when {
+        ZineEnabled -> 4.dp
         BraunEnabled -> 8.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -424,6 +438,7 @@ private object AppRadius {
         else -> 14.dp
     }
     val thumbLg: Dp get() = when {
+        ZineEnabled -> 4.dp
         BraunEnabled -> 8.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -431,6 +446,7 @@ private object AppRadius {
         else -> 24.dp
     }
     val control: Dp get() = when {
+        ZineEnabled -> 4.dp
         BraunEnabled -> 14.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -438,6 +454,7 @@ private object AppRadius {
         else -> 14.dp
     }
     val card: Dp get() = when {
+        ZineEnabled -> 4.dp
         BraunEnabled -> 16.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -445,12 +462,14 @@ private object AppRadius {
         else -> 18.dp
     }
     val sheet: Dp get() = when {
+        ZineEnabled -> 4.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
         VinylEnabled -> 18.dp
         else -> 28.dp
     }
     val dock: Dp get() = when {
+        ZineEnabled -> 4.dp
         BraunEnabled -> 18.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 6.dp
@@ -458,6 +477,7 @@ private object AppRadius {
         else -> 30.dp
     }
     val dockInner: Dp get() = when {
+        ZineEnabled -> 2.dp
         BraunEnabled -> 14.dp
         SwissEnabled -> 0.dp
         CassetteEnabled -> 4.dp
@@ -465,6 +485,7 @@ private object AppRadius {
         else -> 23.dp
     }
     val pill: Int get() = when {
+        ZineEnabled -> 8
         SwissEnabled -> 0
         CassetteEnabled -> 6
         VinylEnabled -> 24
@@ -472,6 +493,7 @@ private object AppRadius {
     }
 }
 private fun activeCardRadius(): Dp = when {
+    ZineEnabled -> 4.dp
     BraunEnabled -> 16.dp
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
@@ -480,6 +502,7 @@ private fun activeCardRadius(): Dp = when {
     else -> AppRadius.card
 }
 private fun activeSheetRadius(): Dp = when {
+    ZineEnabled -> 4.dp
     BraunEnabled -> 16.dp
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
@@ -488,6 +511,7 @@ private fun activeSheetRadius(): Dp = when {
     else -> AppRadius.sheet
 }
 private fun activeDockRadius(): Dp = when {
+    ZineEnabled -> 4.dp
     BraunEnabled -> 18.dp
     SwissEnabled -> 0.dp
     CassetteEnabled -> 6.dp
@@ -496,6 +520,7 @@ private fun activeDockRadius(): Dp = when {
     else -> AppRadius.dock
 }
 private fun activeControlShape(): androidx.compose.ui.graphics.Shape = when {
+    ZineEnabled -> RoundedCornerShape(4.dp)
     BraunEnabled -> RoundedCornerShape(12.dp)
     SwissEnabled -> RoundedCornerShape(0.dp)
     CassetteEnabled -> RoundedCornerShape(6.dp)
@@ -618,10 +643,34 @@ private fun applyThemePalette(
     VinylEnabled = uiStyleMode == UiStyleMode.VINYL_ANALOG
     CassetteEnabled = uiStyleMode == UiStyleMode.CASSETTE_DECK
     BraunEnabled = uiStyleMode == UiStyleMode.BRAUN_SWISS_MINIMAL
+    ZineEnabled = uiStyleMode == UiStyleMode.ZINE_PHOTOCOPY
     AmoledEnabled = mode == ThemeMode.AMOLED
     val isLight = mode == ThemeMode.LIGHT
     val isAmoled = mode == ThemeMode.AMOLED
     GlassBorderWidth = if (isAmoled) 1.dp else 0.5.dp
+
+    if (ZineEnabled) {
+        // Terang = fotokopi di kertas. Gelap/AMOLED = fotokopi negatif.
+        // Warna tinta sengaja tetap: tidak mengikuti dynamic color.
+        fun c(light: Long, dark: Long, amoled: Long = dark) =
+            Color(if (isLight) light else if (isAmoled) amoled else dark)
+        BgMatte = c(0xFFF6F4EE, 0xFF121110, 0xFF000000)
+        SurfaceSolid = c(0xFFFCFBF7, 0xFF1A1917, 0xFF0C0B0A)
+        SurfaceElevated = c(0xFFE7E4DA, 0xFF282622, 0xFF191816)
+        GlassFill = SurfaceSolid; SheetGlassBg = BgMatte
+        TextPrimary = c(0xFF111111, 0xFFEEEBE2)
+        TextMuted = c(0xFF4F4C46, 0xFFA8A49A)
+        GlassBorder = c(0xFF111111, 0xFF8A867D, 0xFF77736B)
+        GlassBorderTop = GlassBorder; GlassBorderBottom = GlassBorder; GlassBorderWidth = 1.5.dp
+        AccentMint = c(0xFF9E2A2B, 0xFFE06262)
+        OnAccent = c(0xFFF6F4EE, 0xFF121110)
+        PrimaryContainer = SurfaceElevated; OnPrimaryContainer = TextPrimary
+        SecondaryAccent = TextPrimary; OnSecondary = BgMatte
+        SecondaryContainer = SurfaceElevated; OnSecondaryContainer = TextPrimary
+        TertiaryAccent = AccentMint; OnTertiary = OnAccent
+        TertiaryContainer = SurfaceElevated; OnTertiaryContainer = TextPrimary
+        return
+    }
 
     if (BraunEnabled) {
         val l = mode == ThemeMode.LIGHT
@@ -1188,6 +1237,7 @@ private fun Modifier.bounceClickPressable(onClick: () -> Unit, onPressChange: ((
     val scale by animateFloatAsState(
         targetValue = when {
             !pressed -> 1f
+            ZineEnabled -> 0.95f
             SwissEnabled -> 0.985f
             CassetteEnabled -> 0.97f
             VinylEnabled -> 0.955f
@@ -1195,6 +1245,7 @@ private fun Modifier.bounceClickPressable(onClick: () -> Unit, onPressChange: ((
             else -> 0.96f
         },
         animationSpec = when {
+            ZineEnabled -> tween(durationMillis = 60, easing = LinearEasing)
             SwissEnabled -> tween(durationMillis = 65, easing = LinearEasing)
             CassetteEnabled -> tween(durationMillis = 80, easing = FastOutSlowInEasing)
             VinylEnabled -> spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
@@ -1267,6 +1318,19 @@ private val AppTypography = Typography().let { base ->
 }
 
 private fun activeTypography(): Typography = when {
+    ZineEnabled -> AppTypography.copy(
+        displayLarge = AppTypography.displayLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
+        displayMedium = AppTypography.displayMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
+        displaySmall = AppTypography.displaySmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
+        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
+        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
+        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+        titleLarge = AppTypography.titleLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
+        titleMedium = AppTypography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+        labelLarge = AppTypography.labelLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+        labelMedium = AppTypography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
+        labelSmall = AppTypography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+    )
     SwissEnabled -> AppTypography.copy(
         displayLarge = AppTypography.displayLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp),
         displayMedium = AppTypography.displayMedium.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp),
@@ -3935,7 +3999,7 @@ private fun SwipeableSongRow(
                 MoreDotsIcon(tint = TextMuted, size = 15.dp)
             }
         }
-        if (SwissEnabled || VinylEnabled || CassetteEnabled) {
+        if (ZineEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) {
             HorizontalDivider(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = if (SwissEnabled) 0.dp else 12.dp),
                 thickness = if (SwissEnabled || CassetteEnabled) 1.dp else 0.75.dp,
@@ -6297,7 +6361,7 @@ private fun MiniPlayerBar(
             label = "MiniVinylAngle"
         )
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            if (SwissEnabled || CassetteEnabled) {
+            if (SwissEnabled || CassetteEnabled || ZineEnabled) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
@@ -6394,9 +6458,9 @@ private fun MiniPlayerBar(
                 label = "MiniM3eBtnRadius"
             )
             val miniPlayShape = if (ExpressiveEnabled) RoundedCornerShape(miniM3eRadius) else activeButtonShape()
-            val miniPlayBg = if (ExpressiveEnabled || BraunEnabled) AccentMint else SurfaceElevated
-            val miniPlayTint = if (ExpressiveEnabled || BraunEnabled) OnAccent else TextPrimary
-            Box(modifier = Modifier.size(42.dp).clip(miniPlayShape).background(miniPlayBg).let { if (SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, if (CassetteEnabled && isPlaying) AccentMint else GlassBorder, miniPlayShape) else it }.bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
+            val miniPlayBg = if (ExpressiveEnabled || BraunEnabled || ZineEnabled) AccentMint else SurfaceElevated
+            val miniPlayTint = if (ExpressiveEnabled || BraunEnabled || ZineEnabled) OnAccent else TextPrimary
+            Box(modifier = Modifier.size(42.dp).clip(miniPlayShape).background(miniPlayBg).let { if (ZineEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, if (CassetteEnabled && isPlaying) AccentMint else GlassBorder, miniPlayShape) else it }.bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = {
@@ -6411,7 +6475,7 @@ private fun MiniPlayerBar(
             val miniNextShape = if (ExpressiveEnabled) RoundedCornerShape(14.dp) else activeButtonShape()
             val miniNextBg = if (ExpressiveEnabled) SurfaceContainerLow else SurfaceElevated
             val miniNextTint = if (ExpressiveEnabled) TextPrimary else TextPrimary
-            Box(modifier = Modifier.size(42.dp).clip(miniNextShape).background(miniNextBg).let { if (SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, GlassBorder, miniNextShape) else it }.bounceClick(onNext), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(42.dp).clip(miniNextShape).background(miniNextBg).let { if (ZineEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, GlassBorder, miniNextShape) else it }.bounceClick(onNext), contentAlignment = Alignment.Center) {
                 NextFillIcon(miniNextTint, 16.dp)
             }
         }
@@ -6483,6 +6547,9 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                         SwissEnabled -> it
                             .clip(RoundedCornerShape(0.dp))
                             .background(AccentMint)
+                        ZineEnabled -> it
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(AccentMint)
                         BraunEnabled -> it
                             .clip(RoundedCornerShape(14.dp))
                             .background(AccentMint)
@@ -6527,7 +6594,7 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            active && (SwissEnabled || BraunEnabled) -> OnAccent
+            active && (SwissEnabled || BraunEnabled || ZineEnabled) -> OnAccent
             active -> AccentMint
             else -> TextMuted
         },
@@ -6541,7 +6608,7 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
         Box(modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
             icon(iconTint)
         }
-        if (!SwissEnabled) {
+        if (!SwissEnabled && !ZineEnabled) {
             Spacer(Modifier.height(4.dp))
             Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(AccentMint))
         }
@@ -6747,6 +6814,14 @@ private fun NowPlayingFullScreen(
                 showUpNextState = showUpNextState,
                 npDragYState = npDragYState,
                 isNpDraggingState = isNpDraggingState
+            )
+        } else if (ZineEnabled) {
+            ZineNowPlaying(
+                song, sourceName, lyrics, isPlaying, isFavorite, isShuffle, repeatMode,
+                positionMs, durationMs, synced, activeLyricIndex,
+                showLyricsState, showUpNextState, npDragYState, isNpDraggingState,
+                onDismiss, onSeek, onPlayPause, onPrev, onNext, onToggleFavorite,
+                onToggleShuffle, onToggleRepeat, onOpenMoreSheet, onArtistClick
             )
         } else if (BraunEnabled) {
             BraunNowPlaying(
@@ -8359,6 +8434,7 @@ private fun SettingsEqualizerSheet(
                                 UiStyleMode.VINYL_ANALOG -> "Warm charcoal & brass Hi-Fi with spinning vinyl disc"
                                 UiStyleMode.CASSETTE_DECK -> "Gunmetal Walkman retro, reel kaset berputar & LCD amber"
                                 UiStyleMode.BRAUN_SWISS_MINIMAL -> "Industrial minimal, hairline & Signal Orange"
+                                UiStyleMode.ZINE_PHOTOCOPY -> "Fotokopi zine: tinta tegas, bintik toner & aksen crimson"
                             },
                             color = TextMuted,
                             fontSize = 12.sp
@@ -8401,6 +8477,7 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.VINYL_ANALOG -> "Vinyl"
                                             UiStyleMode.CASSETTE_DECK -> "Cassette"
                                             UiStyleMode.BRAUN_SWISS_MINIMAL -> "Braun"
+                                            UiStyleMode.ZINE_PHOTOCOPY -> "Zine"
                                         },
                                         color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
@@ -11803,6 +11880,311 @@ private fun BraunNowPlaying(
                     .padding(horizontal = 18.dp, vertical = 8.dp)
             )
             BraunSwitch(showLyrics) { showLyrics = !showLyrics }
+        }
+    }
+}
+
+/* ========================================================================
+ * Zine Photocopy
+ * ======================================================================== */
+
+private fun formatZineTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    return "${totalSec / 60L}:${(totalSec % 60L).toString().padStart(2, '0')}"
+}
+
+// Bintik toner khas mesin fotokopi. Posisi dihitung sekali per ukuran layar.
+private fun Modifier.tonerGrain(ink: Color): Modifier = drawWithCache {
+    val random = kotlin.random.Random(7)
+    val dots = List(2600) { Offset(random.nextFloat() * size.width, random.nextFloat() * size.height) }
+    val dotSize = 1.dp.toPx()
+    onDrawBehind {
+        drawPoints(dots, PointMode.Points, ink.copy(alpha = 0.14f), strokeWidth = dotSize)
+    }
+}
+
+// Tombol bersudut tegas dengan bayangan cetak solid.
+// Isi tombol harus buram agar bayangan tidak tembus ke ikon.
+@Composable
+private fun ZineButton(
+    width: Dp,
+    height: Dp,
+    onClick: () -> Unit,
+    fill: Color = BgMatte,
+    hasShadow: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(Modifier.size(width, height).bounceClick(onClick)) {
+        if (hasShadow) {
+            Box(Modifier.matchParentSize().offset(x = 3.dp, y = 3.dp).background(TextPrimary, shape))
+        }
+        Box(
+            Modifier.matchParentSize().background(fill, shape).border(2.dp, TextPrimary, shape),
+            contentAlignment = Alignment.Center
+        ) { content() }
+    }
+}
+
+@Composable
+private fun ZineTickSeekbar(progress: Float, onDrag: (Float) -> Unit, onDone: () -> Unit) {
+    val drag by rememberUpdatedState(onDrag)
+    val done by rememberUpdatedState(onDone)
+    val past = AccentMint
+    val ink = TextPrimary
+
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    drag((it.x / size.width).coerceIn(0f, 1f))
+                    done()
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { done() },
+                    onDragCancel = { done() }
+                ) { change, _ ->
+                    change.consume()
+                    drag((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+    ) {
+        val count = (this.size.width / 5.dp.toPx()).toInt().coerceAtLeast(10)
+        val gap = this.size.width / (count - 1)
+        val activeX = progress.coerceIn(0f, 1f) * this.size.width
+        val centerY = this.size.height / 2f
+
+        repeat(count) { i ->
+            val x = i * gap
+            val halfH = if (i % 5 == 0) 11.dp.toPx() else 6.dp.toPx()
+            val played = x <= activeX
+            drawLine(
+                if (played) past else ink,
+                Offset(x, centerY - halfH),
+                Offset(x, centerY + halfH),
+                if (played) 2.5.dp.toPx() else 1.dp.toPx()
+            )
+        }
+        drawRect(
+            color = ink,
+            topLeft = Offset(activeX - 3.dp.toPx(), centerY - 16.dp.toPx()),
+            size = Size(6.dp.toPx(), 32.dp.toPx())
+        )
+    }
+}
+
+@Composable
+private fun ZineNowPlaying(
+    song: Song, sourceName: String, lyrics: List<LyricLine>, isPlaying: Boolean, isFavorite: Boolean,
+    isShuffle: Boolean, repeatMode: Int, positionMs: Long, durationMs: Long, synced: Boolean, activeLyricIndex: Int,
+    showLyricsState: MutableState<Boolean>, showUpNextState: MutableState<Boolean>,
+    npDragYState: MutableState<Float>, isNpDraggingState: MutableState<Boolean>,
+    onDismiss: () -> Unit, onSeek: (Long) -> Unit, onPlayPause: () -> Unit, onPrev: () -> Unit, onNext: () -> Unit,
+    onToggleFavorite: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit,
+    onOpenMoreSheet: () -> Unit, onArtistClick: () -> Unit
+) {
+    var showLyrics by showLyricsState
+    var showUpNext by showUpNextState
+    var npDragY by npDragYState
+    var isNpDragging by isNpDraggingState
+    var seek by remember(song.id) { mutableStateOf<Float?>(null) }
+    val progress = seek ?: if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val shownMs = seek?.let { (it * durationMs).toLong() } ?: positionMs
+    val tnum = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum")
+    val format = song.filePath?.substringAfterLast('.', "")?.uppercase()?.takeIf { it.length in 1..4 } ?: "AUDIO"
+    val repeatOn = repeatMode != Player.REPEAT_MODE_OFF
+    val tint = AccentMint.copy(alpha = 0.18f).compositeOver(BgMatte)
+
+    // Grayscale kontras tinggi seperti hasil fotokopi
+    val photocopyFilter = remember {
+        val c = 1.6f
+        val r = 0.2126f * c
+        val g = 0.7152f * c
+        val b = 0.0722f * c
+        val t = -60f
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    r, g, b, 0f, t,
+                    r, g, b, 0f, t,
+                    r, g, b, 0f, t,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(BgMatte)
+            .tonerGrain(TextPrimary)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { isNpDragging = true },
+                    onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                    onDragCancel = { isNpDragging = false; npDragY = 0f },
+                    onVerticalDrag = { _, d -> npDragY = (npDragY + d).coerceAtLeast(0f) }
+                )
+            }
+    ) {
+        // 1. Top bar
+        Box(Modifier.fillMaxWidth().height(48.dp)) {
+            Box(Modifier.align(Alignment.CenterStart)) {
+                ZineButton(40.dp, 40.dp, onDismiss, hasShadow = false) { ChevronDownIcon(TextPrimary, 20.dp) }
+            }
+            Text(
+                sourceName,
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 92.dp)
+            )
+            Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ZineButton(40.dp, 40.dp, { showUpNext = true }, hasShadow = false) { QueueMinimalIcon(TextPrimary, 20.dp) }
+                ZineButton(40.dp, 40.dp, onOpenMoreSheet, hasShadow = false) { MoreDotsIcon(TextPrimary, 20.dp) }
+            }
+        }
+
+        // 2. Header lagu
+        Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(108.dp)
+                    .background(BgMatte)
+                    .border(2.dp, TextPrimary, RoundedCornerShape(4.dp))
+                    .padding(5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                DiscIcon(TextPrimary, 28.dp)
+                song.albumArtUri?.let {
+                    AsyncImage(
+                        model = rememberArtworkRequest(it, targetSize = 108.dp),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        colorFilter = photocopyFilter,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 18.dp)) {
+                Text(
+                    song.title,
+                    color = TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    song.artist,
+                    color = TextMuted,
+                    fontSize = 15.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
+                )
+            }
+        }
+
+        // 3. Area tengah: lirik
+        Column(
+            Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (showLyrics) {
+                if (lyrics.isEmpty()) Text("Lirik tidak tersedia", color = TextMuted, fontFamily = FontFamily.Monospace)
+                lyrics.drop(if (synced) activeLyricIndex else 0).take(4).forEachIndexed { i, line ->
+                    val current = i == 0 && synced
+                    Text(
+                        line.text,
+                        color = if (current) OnAccent else TextPrimary,
+                        fontSize = 16.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(vertical = 3.dp)
+                            .background(if (current) AccentMint else Color.Transparent)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+
+        // 4. Waktu besar
+        HorizontalDivider(thickness = 2.dp, color = TextPrimary)
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 18.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(formatZineTime(shownMs), color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Black, style = tnum, maxLines = 1)
+            Text(" / ", color = TextPrimary, fontSize = 32.sp, style = tnum, maxLines = 1)
+            Text(formatZineTime(durationMs), color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Black, style = tnum, maxLines = 1)
+        }
+        HorizontalDivider(thickness = 2.dp, color = TextPrimary)
+
+        // 5. Seekbar
+        Spacer(Modifier.height(14.dp))
+        ZineTickSeekbar(progress, { seek = it }) {
+            seek?.let { onSeek((it * durationMs).toLong()) }
+            seek = null
+        }
+
+        // 6. Kontrol utama
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 24.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ZineButton(56.dp, 44.dp, onToggleShuffle, fill = if (isShuffle) tint else BgMatte) {
+                ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 20.dp)
+            }
+            ZineButton(54.dp, 54.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
+            ZineButton(78.dp, 78.dp, onPlayPause, fill = AccentMint) {
+                if (isPlaying) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
+            }
+            ZineButton(54.dp, 54.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
+            ZineButton(56.dp, 44.dp, onToggleRepeat, fill = if (repeatOn) tint else BgMatte) {
+                RepeatIcon(if (repeatOn) AccentMint else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
+            }
+        }
+
+        // 7. Baris bawah
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ZineButton(66.dp, 38.dp, onToggleFavorite) {
+                HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp)
+            }
+            Text(
+                format,
+                color = TextPrimary,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                modifier = Modifier.border(2.dp, TextPrimary, RoundedCornerShape(4.dp)).padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+            ZineButton(66.dp, 38.dp, { showLyrics = !showLyrics }, fill = if (showLyrics) tint else BgMatte) {
+                LyricsMinimalIcon(if (showLyrics) AccentMint else TextPrimary, 18.dp)
+            }
         }
     }
 }
