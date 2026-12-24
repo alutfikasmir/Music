@@ -6,10 +6,14 @@ import android.media.audiofx.Equalizer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import kotlin.math.PI
@@ -86,7 +90,14 @@ object CrossfadeConfig {
         }
 }
 
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
+
+    companion object {
+        private const val NOTIFICATION_ID = 1001
+        private const val NOTIFICATION_CHANNEL_ID = "suaralokal_playback_channel"
+    }
+
     private var mediaSession: MediaSession? = null
     private lateinit var activePlayer: ExoPlayer
     private lateinit var standbyPlayer: ExoPlayer
@@ -157,7 +168,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
-        override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (!isCrossfading) {
                 activePlayer.volume = 1f
             }
@@ -191,7 +202,7 @@ class PlaybackService : MediaSessionService() {
                     return
                 }
 
-                // Tunggu sampai standbyPlayer benar-benar siap & berbunyi agar tidak ada lompatan volume
+                // Tunggu sampai standbyPlayer benar-benar siap & berbunyi agar tidak ada sendakan volume
                 if (!isFadeClockStarted) {
                     if (standbyPlayer.playbackState == Player.STATE_READY && standbyPlayer.isPlaying) {
                         isFadeClockStarted = true
@@ -206,7 +217,7 @@ class PlaybackService : MediaSessionService() {
 
                 val elapsed = SystemClock.elapsedRealtime() - crossfadeStartMs
                 val t = (elapsed.toFloat() / crossfadeDurationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-                // Equal-power curve (sin/cos) so perceived loudness stays even at midpoint
+                // Kurva equal-power (sin/cos) agar loudness tetap rata di titik tengah crossfade
                 val angle = t * (PI / 2.0)
                 activePlayer.volume = cos(angle).toFloat().coerceIn(0f, 1f)
                 standbyPlayer.volume = sin(angle).toFloat().coerceIn(0f, 1f)
@@ -279,9 +290,11 @@ class PlaybackService : MediaSessionService() {
         val newActive = standbyPlayer
 
         oldActive.removeListener(sessionListener)
+        // Pastikan volume lagu lama 0 sebelum dilepas agar tidak ada pop/sendakan
+        oldActive.volume = 0f
 
         // 1. Transfer audio focus & pasang player baru ke MediaSession LEBIH DULU
-        // supaya SystemUI tidak pernah menerima state IDLE / clearMediaItems dari lagu lama
+        // supaya MediaSessionService tidak pernah memancarkan STATE_IDLE / queue kosong ke XOS 16
         oldActive.setAudioAttributes(musicAudioAttributes, false)
         newActive.setAudioAttributes(musicAudioAttributes, true)
         newActive.volume = 1f
@@ -289,14 +302,18 @@ class PlaybackService : MediaSessionService() {
 
         activePlayer = newActive
         standbyPlayer = oldActive
-        mediaSession?.player = activePlayer
+        mediaSession?.let { session ->
+            session.player = activePlayer
+            // Paksa XOS 16 menimpa notifikasi pada NOTIFICATION_ID yang sama
+            onUpdateNotification(session, true)
+        }
 
-        // 2. Baru hentikan & bersihkan player lama
+        // 2. Baru hentikan & bersihkan player lama setelah sesi benar-benar pindah
         oldActive.stop()
         oldActive.clearMediaItems()
         oldActive.volume = 1f
 
-        // 3. Sinkronkan equalizer ke sesi audio player yang baru
+        // 3. Sinkronkan equalizer ke sesi audio player baru
         EqualizerController.attachToSession(newActive.audioSessionId)
     }
 
@@ -312,6 +329,14 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         CrossfadeConfig.seconds = LocalStore.getCrossfadeSeconds(this)
+
+        // Kunci satu Notification ID tetap agar XOS 16 selalu menimpa kartu media yang sama
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this)
+                .setNotificationId(NOTIFICATION_ID)
+                .setChannelId(NOTIFICATION_CHANNEL_ID)
+                .build()
+        )
 
         activePlayer = buildCleanPlayer(handleAudioFocus = true)
         standbyPlayer = buildCleanPlayer(handleAudioFocus = false)
