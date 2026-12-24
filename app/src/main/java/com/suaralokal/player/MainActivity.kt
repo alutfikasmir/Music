@@ -154,13 +154,20 @@ private var SurfaceContainerHigh by mutableStateOf(Color(0xFF1E2024))
 private var SurfaceContainerHighest by mutableStateOf(Color(0xFF282B30))
 private fun m3eHeaderWeight(): FontWeight = when {
     SwissEnabled -> FontWeight.Black
+    VinylEnabled -> FontWeight.Bold
     ExpressiveEnabled -> FontWeight.ExtraBold
     else -> FontWeight.Bold
 }
 private fun m3eHeaderTracking() = when {
-    SwissEnabled -> (-0.6).sp
+    SwissEnabled -> (-0.8).sp
+    VinylEnabled -> 0.2.sp
     ExpressiveEnabled -> (-0.4).sp
     else -> 0.sp
+}
+private fun activeHeaderFontFamily(): FontFamily = if (VinylEnabled) FontFamily.Serif else InterFontFamily
+private fun activeButtonShape(): androidx.compose.ui.graphics.Shape = when {
+    SwissEnabled -> RoundedCornerShape(0.dp)
+    else -> CircleShape
 }
 private fun m3eNumFeature(): String? = if (ExpressiveEnabled || SwissEnabled || VinylEnabled) "tnum" else null
 private enum class UiStyleMode(val key: String, val label: String) {
@@ -199,9 +206,13 @@ private var GlassBorder by mutableStateOf(Color.White.copy(alpha = 0.085f))
 private var GlassBorderTop by mutableStateOf(Color.White.copy(alpha = 0.14f))
 private var GlassBorderBottom by mutableStateOf(Color.White.copy(alpha = 0.04f))
 private fun activeBorderWidth(): Dp = if (AmoledEnabled || SwissEnabled || VinylEnabled) 1.dp else if (ExpressiveEnabled) 0.dp else GlassBorderWidth
-private fun glassBorderBrush(): Brush = Brush.verticalGradient(
-    colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
-)
+private fun glassBorderBrush(): Brush = if (SwissEnabled || VinylEnabled) {
+    androidx.compose.ui.graphics.SolidColor(GlassBorder)
+} else {
+    Brush.verticalGradient(
+        colors = listOf(GlassBorderTop, GlassBorder, GlassBorderBottom)
+    )
+}
 private const val UI_STYLE_PREFS_NAME = "suara_lokal_ui_style"
 private const val KEY_M3_EXPRESSIVE = "m3_expressive_enabled"
 private const val KEY_UI_STYLE_MODE = "ui_style_mode"
@@ -384,18 +395,54 @@ private var TextMuted by mutableStateOf(Color(0xFF9499A0))
 private val DangerRed = Color(0xFFFF6B6B)
 private val SheetScrim = Color.Black.copy(alpha = 0.62f)
 private object AppRadius {
-    val thumbSm = 10.dp   // Semua list thumbnail lagu/album (44.dp - 52.dp)
-    val thumbMd = 14.dp   // Kartu shelf Home, album di Artist/Search, header action sheet
-    val thumbLg = 24.dp   // Cover header 196.dp (Playlist/Album) + Cover & Lirik Now Playing
-    val control = 14.dp   // OutlinedTextField, tombol kotak, row list, segmented selector
-    val card = 18.dp      // Today's Mix, kartu Settings, TrackInfo, dan grid Playlists
-    val sheet = 28.dp     // FloatingSheetShape & confirmClearQueue
-    val dock = 30.dp      // Unified Floating Dock
-    val dockInner = 23.dp // Indikator aktif BottomNavBar (selaras dengan dock)
-    const val pill = 50   // Semua tombol & bar kapsul penuh
+    val thumbSm: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 8.dp
+        else -> 10.dp
+    }
+    val thumbMd: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 12.dp
+        else -> 14.dp
+    }
+    val thumbLg: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 16.dp
+        else -> 24.dp
+    }
+    val control: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 10.dp
+        else -> 14.dp
+    }
+    val card: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 14.dp
+        else -> 18.dp
+    }
+    val sheet: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 18.dp
+        else -> 28.dp
+    }
+    val dock: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 18.dp
+        else -> 30.dp
+    }
+    val dockInner: Dp get() = when {
+        SwissEnabled -> 0.dp
+        VinylEnabled -> 12.dp
+        else -> 23.dp
+    }
+    val pill: Int get() = when {
+        SwissEnabled -> 0
+        VinylEnabled -> 24
+        else -> 50
+    }
 }
 private fun activeCardRadius(): Dp = when {
-    SwissEnabled -> 2.dp
+    SwissEnabled -> 0.dp
     VinylEnabled -> 14.dp
     ExpressiveEnabled -> 16.dp
     else -> AppRadius.card
@@ -413,7 +460,7 @@ private fun activeDockRadius(): Dp = when {
     else -> AppRadius.dock
 }
 private fun activeControlShape(): androidx.compose.ui.graphics.Shape = when {
-    SwissEnabled -> RoundedCornerShape(2.dp)
+    SwissEnabled -> RoundedCornerShape(0.dp)
     VinylEnabled -> RoundedCornerShape(10.dp)
     ExpressiveEnabled -> RoundedCornerShape(AppRadius.pill)
     else -> RoundedCornerShape(AppRadius.control)
@@ -445,7 +492,7 @@ private class ExpressiveOrganicShape(
     }
 }
 
-private val FloatingSheetShape = RoundedCornerShape(AppRadius.sheet)
+private val FloatingSheetShape: androidx.compose.ui.graphics.Shape get() = RoundedCornerShape(activeSheetRadius())
 
 @Composable
 private fun GlassFloatingSheet(
@@ -459,7 +506,13 @@ private fun GlassFloatingSheet(
             .let { m ->
                 val shape = RoundedCornerShape(activeSheetRadius())
                 m.clip(shape)
-                    .background(if (ExpressiveEnabled) SurfaceContainerHighest else SheetGlassBg.copy(alpha = 0.96f))
+                    .background(
+                        when {
+                            ExpressiveEnabled -> SurfaceContainerHighest
+                            SwissEnabled || VinylEnabled -> SheetGlassBg
+                            else -> SheetGlassBg.copy(alpha = 0.96f)
+                        }
+                    )
                     .let { if (ExpressiveEnabled && !AmoledEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), shape) }
             }
     ) {
@@ -467,10 +520,10 @@ private fun GlassFloatingSheet(
             modifier = Modifier
                 .padding(top = 12.dp, bottom = 6.dp)
                 .align(Alignment.CenterHorizontally)
-                .width(42.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(TextMuted.copy(alpha = 0.45f))
+                .width(if (SwissEnabled) 48.dp else 42.dp)
+                .height(if (SwissEnabled) 2.dp else 4.dp)
+                .clip(RoundedCornerShape(if (SwissEnabled) 0.dp else 2.dp))
+                .background(if (SwissEnabled) TextPrimary else if (VinylEnabled) AccentMint.copy(alpha = 0.55f) else TextMuted.copy(alpha = 0.45f))
         )
         content()
     }
@@ -959,11 +1012,19 @@ private fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) (if (ExpressiveEnabled) 0.94f else 0.96f) else 1f,
-        animationSpec = spring(
-            dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioLowBouncy else 0.72f,
-            stiffness = if (ExpressiveEnabled) Spring.StiffnessMediumLow else Spring.StiffnessMedium
-        ),
+        targetValue = when {
+            !pressed -> 1f
+            SwissEnabled -> 0.985f
+            VinylEnabled -> 0.955f
+            ExpressiveEnabled -> 0.94f
+            else -> 0.96f
+        },
+        animationSpec = when {
+            SwissEnabled -> tween(durationMillis = 65, easing = LinearEasing)
+            VinylEnabled -> spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+            ExpressiveEnabled -> spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)
+            else -> spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)
+        },
         label = "BounceScale"
     )
     this
@@ -1029,6 +1090,29 @@ private val AppTypography = Typography().let { base ->
     )
 }
 
+private fun activeTypography(): Typography = when {
+    SwissEnabled -> AppTypography.copy(
+        displayLarge = AppTypography.displayLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp),
+        displayMedium = AppTypography.displayMedium.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp),
+        headlineLarge = AppTypography.headlineLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.6).sp),
+        headlineMedium = AppTypography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+        titleLarge = AppTypography.titleLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.4).sp),
+        titleMedium = AppTypography.titleMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+        labelLarge = AppTypography.labelLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+    )
+    VinylEnabled -> AppTypography.copy(
+        displayLarge = AppTypography.displayLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+        displayMedium = AppTypography.displayMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+        displaySmall = AppTypography.displaySmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
+        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
+        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
+        titleLarge = AppTypography.titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
+        titleMedium = AppTypography.titleMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold)
+    )
+    else -> AppTypography
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1083,7 +1167,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            MaterialTheme(colorScheme = scheme, typography = AppTypography) {
+            MaterialTheme(colorScheme = scheme, typography = activeTypography()) {
                 Surface(modifier = Modifier.fillMaxSize(), color = BgMatte) {
                     MusicAppRoot(
                         themeMode = themeMode,
@@ -2492,9 +2576,9 @@ private fun HomeScreen(
                             .let {
                                 if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.CONVEX, cornerRadius = 22.dp, offset = 4.dp)
                                 else it
-                                    .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else CircleShape)
+                                    .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else activeButtonShape())
                                     .background(if (ExpressiveEnabled) TertiaryContainer else GlassFill)
-                                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), CircleShape) }
+                                    .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()) }
                             }
                             .bounceClick(onSettingsClick),
                         contentAlignment = Alignment.Center
@@ -2586,7 +2670,7 @@ private fun HomeScreen(
                         }
                         Box(
                             modifier = Modifier.size(44.dp)
-                                .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else CircleShape)
+                                .clip(if (ExpressiveEnabled) RoundedCornerShape(16.dp) else activeButtonShape())
                                 .bounceClick { onPlayMix(mix) }
                                 .background(if (ExpressiveEnabled) TertiaryAccent else AccentMint),
                             contentAlignment = Alignment.Center
@@ -2921,7 +3005,7 @@ private fun LibraryScreen(
                                             }
                                         }
                                         .background(GlassFill)
-                                        .border(GlassBorderWidth, glassBorderBrush(), CircleShape),
+                                        .border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     JumpToPlayingIcon(tint = TextPrimary, size = 14.dp)
@@ -4292,10 +4376,10 @@ private fun PlaylistDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
                         ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
                     }
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick { showMenu = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick { showMenu = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(tint = TextPrimary, size = 16.dp)
                     }
                 }
@@ -5103,7 +5187,7 @@ private fun AlbumDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(40.dp).clip(CircleShape).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
                         ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
                     }
                 }
@@ -5813,7 +5897,7 @@ private fun MiniPlayerBar(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(42.dp).clip(activeButtonShape()).background(SurfaceElevated).let { if (SwissEnabled || VinylEnabled) it.border(GlassBorderWidth, GlassBorder, activeButtonShape()) else it }.bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
                 AnimatedContent(
                     targetState = isPlaying,
                     transitionSpec = {
@@ -5825,7 +5909,7 @@ private fun MiniPlayerBar(
                     if (playing) PauseFillIcon(TextPrimary, 16.dp) else PlayFillIcon(TextPrimary, 15.dp)
                 }
             }
-            Box(modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceElevated).bounceClick(onNext), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(42.dp).clip(activeButtonShape()).background(SurfaceElevated).let { if (SwissEnabled || VinylEnabled) it.border(GlassBorderWidth, GlassBorder, activeButtonShape()) else it }.bounceClick(onNext), contentAlignment = Alignment.Center) {
                 NextFillIcon(TextPrimary, 16.dp)
             }
         }
