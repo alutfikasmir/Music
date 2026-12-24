@@ -6915,7 +6915,7 @@ private fun NowPlayingFullScreen(
                 isNpDraggingState = isNpDraggingState
             )
         } else {
-            if (!NeuEnabled && ) {
+            if (!NeuEnabled && NP_PALETTE_BACKGROUND_ENABLED) {
                 NowPlayingPaletteBackground(
                     songId = song.id,
                     artworkUri = song.albumArtUri?.toString(),
