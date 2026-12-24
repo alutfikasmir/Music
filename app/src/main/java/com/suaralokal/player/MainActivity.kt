@@ -60,7 +60,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -1389,6 +1389,18 @@ class MainActivity : ComponentActivity() {
 
 private data class QueueBackup(val queue: List<Song>, val song: Song?, val index: Int, val positionMs: Long, val sourceName: String, val wasPlaying: Boolean)
 
+// Single source of truth for tab-to-tab motion (bottom navigation and Library sub-tabs)
+private fun androidx.compose.animation.AnimatedContentTransitionScope<*>.tabSlideTransform(forward: Boolean): androidx.compose.animation.ContentTransform {
+    val dir = if (forward) 1 else -1
+    return (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it * dir / 10 } +
+        fadeIn(tween(200, easing = FastOutSlowInEasing)))
+        .togetherWith(
+            slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it * dir / 10 } +
+                fadeOut(tween(160, easing = FastOutSlowInEasing))
+        )
+        .using(SizeTransform(clip = false))
+}
+
 private enum class AppTab(val index: Int) { HOME(0), LIBRARY(1), PLAYLISTS(2), SEARCH(3) }
 private enum class LibraryFilter(val index: Int, val label: String) {
     SONGS(0, "Songs"),
@@ -2046,16 +2058,7 @@ private fun MusicAppRoot(
     Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
         AnimatedContent(
             targetState = activeTab,
-            transitionSpec = {
-                val dir = if (targetState.index > initialState.index) 1 else -1
-                (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it * dir / 10 } +
-                    fadeIn(tween(200, easing = FastOutSlowInEasing)))
-                    .togetherWith(
-                        slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it * dir / 10 } +
-                            fadeOut(tween(160, easing = FastOutSlowInEasing))
-                    )
-                    .using(SizeTransform(clip = false))
-            },
+            transitionSpec = { tabSlideTransform(forward = targetState.index > initialState.index) },
             label = "TabTransition"
         ) { tab ->
             when (tab) {
@@ -3064,20 +3067,24 @@ private fun LibraryScreen(
                         fun selectFromX(x: Float) {
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val clamped = (x / w).coerceIn(0f, 1f)
-                            val segF = (clamped * tabs.size - 0.5f).coerceIn(0f, (tabs.size - 1).toFloat())
-                            libTabDragFraction = segF
-                            val targetIdx = segF.roundToInt().coerceIn(0, tabs.lastIndex)
-                            val targetTab = tabs[targetIdx]
-                            if (targetTab != currentFilterState) {
-                                libTabHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                if (isSelectingState && targetTab != LibraryFilter.SONGS) selectedIds = emptySet()
-                                filter = targetTab
+                            libTabDragFraction = (clamped * tabs.size - 0.5f).coerceIn(0f, (tabs.size - 1).toFloat())
+                        }
+                        fun commitDrag() {
+                            val f = libTabDragFraction
+                            libTabDragFraction = null
+                            if (f != null) {
+                                val targetTab = tabs[f.roundToInt().coerceIn(0, tabs.lastIndex)]
+                                if (targetTab != currentFilterState) {
+                                    libTabHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (isSelectingState && targetTab != LibraryFilter.SONGS) selectedIds = emptySet()
+                                    filter = targetTab
+                                }
                             }
                         }
                         detectHorizontalDragGestures(
                             onDragStart = { offset -> selectFromX(offset.x) },
-                            onDragEnd = { libTabDragFraction = null },
-                            onDragCancel = { libTabDragFraction = null },
+                            onDragEnd = { commitDrag() },
+                            onDragCancel = { commitDrag() },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
                                 selectFromX(change.position.x)
@@ -3275,13 +3282,10 @@ private fun LibraryScreen(
                 }
             }
 
-            // Fast lightweight crossfade between Songs, Artists, Albums
+            // Same directional slide as the bottom navigation tabs
             AnimatedContent(
                 targetState = filter,
-                transitionSpec = {
-                    fadeIn(tween(110, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(tween(80, easing = FastOutSlowInEasing)))
-                },
+                transitionSpec = { tabSlideTransform(forward = targetState.index > initialState.index) },
                 label = "LibTabContent"
             ) { activeFilter ->
                 when (activeFilter) {
@@ -4715,6 +4719,8 @@ private fun PlaylistDetailFullScreen(
             val isActive = s.id == currentSongId
             val isDragging = draggingIdx == idx
             val checked = selectedIds.contains(s.id)
+            // pointerInput outlives moves (stable key), so it must read the latest index
+            val latestIdx by rememberUpdatedState(idx)
             val dragScale by animateFloatAsState(
                 targetValue = if (isDragging) 1.025f else 1f,
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -4744,80 +4750,6 @@ private fun PlaylistDetailFullScreen(
                         width = if (isDragging) 1.dp else 0.dp,
                         color = if (isDragging) AccentMint.copy(alpha = 0.45f) else Color.Transparent,
                         shape = RoundedCornerShape(AppRadius.control)
-                    )
-                    .then(
-                        if (reorderMode && !isReadOnly && customOrder) {
-                            Modifier.pointerInput(plKeys[idx]) {
-                                detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            if (idx in currentSongsState.value.indices) {
-                                                plHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                draggingIdx = idx
-                                                dragOffsetY = 0f
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggingIdx = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            draggingIdx = null
-                                            dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            val delta = dragAmount.y
-                                            change.consume()
-                                            val currentIdx = draggingIdx ?: return@detectDragGesturesAfterLongPress
-                                            val list = currentSongsState.value
-                                            if (currentIdx !in list.indices) return@detectDragGesturesAfterLongPress
-                                            dragOffsetY += delta
-    
-                                            val layoutInfo = plListState.layoutInfo
-                                            val listItemIdx = currentIdx + 1 // +1 for pl_header
-                                            val rowStepPx = layoutInfo.visibleItemsInfo
-                                                .find { it.index == listItemIdx }
-                                                ?.size
-                                                ?.toFloat()
-                                                ?.takeIf { it > 0f }
-                                                ?: defaultRowHeightPx
-                                            val threshold = rowStepPx * 0.50f
-    
-                                            if (dragOffsetY > threshold && currentIdx < list.lastIndex) {
-                                                plHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onMoveSongState.value(currentIdx, currentIdx + 1)
-                                                draggingIdx = currentIdx + 1
-                                                dragOffsetY -= rowStepPx
-                                            } else if (dragOffsetY < -threshold && currentIdx > 0) {
-                                                plHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onMoveSongState.value(currentIdx, currentIdx - 1)
-                                                draggingIdx = currentIdx - 1
-                                                dragOffsetY += rowStepPx
-                                            }
-    
-                                            val updatedListItemIdx = (draggingIdx ?: return@detectDragGesturesAfterLongPress) + 1
-                                            val visible = layoutInfo.visibleItemsInfo.find { it.index == updatedListItemIdx }
-                                            if (visible != null) {
-                                                val itemCenter = visible.offset + visible.size / 2f + dragOffsetY
-                                                val vpStart = layoutInfo.viewportStartOffset.toFloat()
-                                                val vpEnd = layoutInfo.viewportEndOffset.toFloat()
-                                                if (itemCenter < vpStart + plAutoScrollEdgePx && plListState.canScrollBackward) {
-                                                    plScope.launch {
-                                                        plListState.scrollToItem(
-                                                            (plListState.firstVisibleItemIndex - 1).coerceAtLeast(0)
-                                                        )
-                                                    }
-                                                } else if (itemCenter > vpEnd - plAutoScrollEdgePx && plListState.canScrollForward) {
-                                                    plScope.launch {
-                                                        plListState.scrollToItem(
-                                                            (plListState.firstVisibleItemIndex + 1).coerceAtMost(list.size)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    )
-                            }
-                        } else Modifier
                     )
                     .combinedClickable(
                         onClick = {
@@ -4850,8 +4782,88 @@ private fun PlaylistDetailFullScreen(
                             .border(1.dp, if (checked) AccentMint else TextMuted, CircleShape)
                     )
                 }
-                Box(modifier = Modifier.size(32.dp).bounceClick { if (!isReadOnly) songToRemove = s else onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
-                    MoreDotsIcon(tint = TextMuted, size = 14.dp)
+                if (reorderMode && !isReadOnly && customOrder) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .pointerInput(plKeys[idx]) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    if (latestIdx in currentSongsState.value.indices) {
+                                        plHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        draggingIdx = latestIdx
+                                        dragOffsetY = 0f
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingIdx = null
+                                    dragOffsetY = 0f
+                                },
+                                onDragCancel = {
+                                    draggingIdx = null
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    val delta = dragAmount.y
+                                    change.consume()
+                                    val currentIdx = draggingIdx ?: return@detectDragGestures
+                                    val list = currentSongsState.value
+                                    if (currentIdx !in list.indices) return@detectDragGestures
+                                    dragOffsetY += delta
+
+                                    val layoutInfo = plListState.layoutInfo
+                                    val listItemIdx = currentIdx + 1 // +1 for pl_header
+                                    val rowStepPx = layoutInfo.visibleItemsInfo
+                                        .find { it.index == listItemIdx }
+                                        ?.size
+                                        ?.toFloat()
+                                        ?.takeIf { it > 0f }
+                                        ?: defaultRowHeightPx
+                                    val threshold = rowStepPx * 0.50f
+
+                                    if (dragOffsetY > threshold && currentIdx < list.lastIndex) {
+                                        plHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onMoveSongState.value(currentIdx, currentIdx + 1)
+                                        draggingIdx = currentIdx + 1
+                                        dragOffsetY -= rowStepPx
+                                    } else if (dragOffsetY < -threshold && currentIdx > 0) {
+                                        plHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onMoveSongState.value(currentIdx, currentIdx - 1)
+                                        draggingIdx = currentIdx - 1
+                                        dragOffsetY += rowStepPx
+                                    }
+
+                                    val updatedListItemIdx = (draggingIdx ?: return@detectDragGestures) + 1
+                                    val visible = layoutInfo.visibleItemsInfo.find { it.index == updatedListItemIdx }
+                                    if (visible != null) {
+                                        val itemCenter = visible.offset + visible.size / 2f + dragOffsetY
+                                        val vpStart = layoutInfo.viewportStartOffset.toFloat()
+                                        val vpEnd = layoutInfo.viewportEndOffset.toFloat()
+                                        if (itemCenter < vpStart + plAutoScrollEdgePx && plListState.canScrollBackward) {
+                                            plScope.launch {
+                                                plListState.scrollToItem(
+                                                    (plListState.firstVisibleItemIndex - 1).coerceAtLeast(0)
+                                                )
+                                            }
+                                        } else if (itemCenter > vpEnd - plAutoScrollEdgePx && plListState.canScrollForward) {
+                                            plScope.launch {
+                                                plListState.scrollToItem(
+                                                    (plListState.firstVisibleItemIndex + 1).coerceAtMost(list.size)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DragHandleIcon(if (isDragging) AccentMint else TextMuted, 18.dp)
+                    }
+                } else {
+                    Box(modifier = Modifier.size(32.dp).bounceClick { if (!isReadOnly) songToRemove = s else onSongMoreClick(s) }, contentAlignment = Alignment.Center) {
+                        MoreDotsIcon(tint = TextMuted, size = 14.dp)
+                    }
                 }
             }
         }
@@ -4874,7 +4886,7 @@ private fun PlaylistDetailFullScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Seret lagu untuk mengatur urutan", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("Seret ikon di kanan untuk mengatur urutan", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(
                 "Selesai",
                 color = AccentMint,
@@ -4974,6 +4986,14 @@ private fun PlaylistDetailFullScreen(
                     ConceptMenuRow("Add songs to playlist", TextPrimary, FontWeight.SemiBold, { PlusIcon(TextPrimary, 17.dp) }) { showMenu = false; showAddSongs = true }
                 }
                 ConceptMenuRow("Sort songs", TextPrimary, icon = { SortIcon(TextPrimary, 17.dp) }) { showMenu = false; showSortSheet = true }
+                if (!isReadOnly && songs.size > 1) {
+                    ConceptMenuRow("Ubah urutan (seret)", TextPrimary, icon = { DragHandleIcon(TextPrimary, 17.dp) }) {
+                        showMenu = false
+                        selectedIds = emptySet()
+                        customOrder = true
+                        reorderMode = true
+                    }
+                }
                 if (!isReadOnly) {
                     ConceptMenuRow("Export playlist", TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }) { showMenu = false; showExportSingle = true }
                     ConceptMenuRow("Rename playlist", TextPrimary, icon = { EditIcon(TextPrimary, 17.dp) }) { showMenu = false; showRename = true }
