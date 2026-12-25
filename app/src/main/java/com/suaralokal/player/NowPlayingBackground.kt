@@ -45,10 +45,11 @@ internal fun NowPlayingPaletteBackground(
     songId: Long,
     artworkUri: String?,
     baseColor: Color,
+    light: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current.applicationContext
-    val key = "$songId|$artworkUri"
+    val key = "$songId|$artworkUri|$light"
 
     // Glow dibangun di thread IO saat lagu berganti, lalu disimpan di cache.
     // Tidak ada animasi, jadi tidak ada frame tambahan saat pergantian lagu.
@@ -56,7 +57,7 @@ internal fun NowPlayingPaletteBackground(
 
     LaunchedEffect(key) {
         glow = glowCache.get(key)
-            ?: withContext(Dispatchers.IO) { buildGlow(context, key, artworkUri) }
+            ?: withContext(Dispatchers.IO) { buildGlow(context, key, artworkUri, light) }
     }
 
     Box(
@@ -75,13 +76,13 @@ internal fun NowPlayingPaletteBackground(
     }
 }
 
-private fun buildGlow(context: Context, key: String, artworkUri: String?): ImageBitmap {
+private fun buildGlow(context: Context, key: String, artworkUri: String?, light: Boolean): ImageBitmap {
     val colors = extractPalette(context, artworkUri) ?: FallbackColors
-    return renderGlowBitmap(colors).also { glowCache.put(key, it) }
+    return renderGlowBitmap(colors, light).also { glowCache.put(key, it) }
 }
 
 // Gambar tiga glow ke bitmap kecil.
-private fun renderGlowBitmap(colors: List<Color>): ImageBitmap {
+private fun renderGlowBitmap(colors: List<Color>, light: Boolean): ImageBitmap {
     val bitmap = Bitmap.createBitmap(GLOW_BITMAP_WIDTH, GLOW_BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     val w = GLOW_BITMAP_WIDTH.toFloat()
@@ -115,10 +116,10 @@ private fun renderGlowBitmap(colors: List<Color>): ImageBitmap {
     paint.shader = android.graphics.LinearGradient(
         0f, 0f, 0f, h,
         intArrayOf(
-            android.graphics.Color.argb(77, 0, 0, 0),   // 0.30
-            android.graphics.Color.argb(102, 0, 0, 0),  // 0.40
-            android.graphics.Color.argb(194, 0, 0, 0),  // 0.76
-            android.graphics.Color.argb(224, 0, 0, 0)   // 0.88
+            if (light) android.graphics.Color.argb(90, 255, 255, 255) else android.graphics.Color.argb(77, 0, 0, 0),
+            if (light) android.graphics.Color.argb(115, 255, 255, 255) else android.graphics.Color.argb(102, 0, 0, 0),
+            if (light) android.graphics.Color.argb(180, 255, 255, 255) else android.graphics.Color.argb(194, 0, 0, 0),
+            if (light) android.graphics.Color.argb(220, 255, 255, 255) else android.graphics.Color.argb(224, 0, 0, 0)
         ),
         floatArrayOf(0f, 0.45f, 0.66f, 1f),
         Shader.TileMode.CLAMP
