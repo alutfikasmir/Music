@@ -7764,7 +7764,12 @@ private fun CassetteNowPlaying(
                         )
                     } else {
                         val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
+                        val lyricsState = rememberLazyListState()
+                        LaunchedEffect(cIdx, synced) {
+                            if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
+                        }
                         LazyColumn(
+                            state = lyricsState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -7773,7 +7778,7 @@ private fun CassetteNowPlaying(
                                 val isCurr = synced && idx == cIdx
                                 Text(
                                     text = lyrics[idx].text,
-                                    color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.48f else 0.9f),
+                                    color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.9f)),
                                     fontSize = if (isCurr) 16.sp else 13.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = if (isCurr) FontWeight.Bold else FontWeight.Normal,
@@ -9421,6 +9426,17 @@ private fun SwissUtilCell(
     ) { icon(tint) }
 }
 
+// Redupkan baris yang jauh dari baris aktif agar tidak terlalu banyak yang terlihat sekaligus
+private fun lyricFadeAlpha(idx: Int, activeIdx: Int, synced: Boolean, unsyncedAlpha: Float): Float {
+    if (!synced) return unsyncedAlpha
+    return when (kotlin.math.abs(idx - activeIdx)) {
+        0 -> 1f
+        1 -> 0.6f
+        2 -> 0.35f
+        else -> 0.12f
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BoxScope.SwissNowPlaying(
@@ -9662,7 +9678,12 @@ private fun BoxScope.SwissNowPlaying(
                                     Text("NO LYRICS FOUND.", color = TextMuted, fontSize = 13.sp, letterSpacing = 1.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                                 } else {
                                     val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
+                                    val lyricsState = rememberLazyListState()
+                                    LaunchedEffect(cIdx, synced) {
+                                        if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
+                                    }
                                     LazyColumn(
+                                        state = lyricsState,
                                         modifier = Modifier.fillMaxSize(),
                                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -9671,7 +9692,7 @@ private fun BoxScope.SwissNowPlaying(
                                             val isCurr = synced && idx == cIdx
                                             Text(
                                                 text = lyrics[idx].text.uppercase(),
-                                                color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.5f else 0.9f),
+                                                color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.9f)),
                                                 fontSize = if (isCurr) 18.sp else 14.sp,
                                                 fontWeight = if (isCurr) FontWeight.Black else FontWeight.Medium,
                                                 letterSpacing = if (isCurr) (-0.3).sp else 0.4.sp,
@@ -10166,7 +10187,12 @@ private fun BoxScope.VinylNowPlaying(
                                 Text("No lyrics found for this record.", color = TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                             } else {
                                 val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
+                                val lyricsState = rememberLazyListState()
+                                LaunchedEffect(cIdx, synced) {
+                                    if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
+                                }
                                 LazyColumn(
+                                    state = lyricsState,
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -10175,7 +10201,7 @@ private fun BoxScope.VinylNowPlaying(
                                         val isCurr = synced && idx == cIdx
                                         Text(
                                             text = lyrics[idx].text,
-                                            color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.55f else 0.9f),
+                                            color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.9f)),
                                             fontSize = if (isCurr) 18.sp else 14.sp,
                                             fontFamily = FontFamily.Serif,
                                             fontWeight = if (isCurr) FontWeight.Bold else FontWeight.Normal,
@@ -10672,7 +10698,12 @@ private fun BoxScope.ExpressiveNowPlaying(
                                     Text("No lyrics found for this song.", color = TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                                 } else {
                                     val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
+                                    val lyricsState = rememberLazyListState()
+                                    LaunchedEffect(cIdx, synced) {
+                                        if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
+                                    }
                                     LazyColumn(
+                                        state = lyricsState,
                                         modifier = Modifier.fillMaxSize(),
                                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
                                         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -10681,7 +10712,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                             val isCurr = synced && idx == cIdx
                                             Text(
                                                 text = lyrics[idx].text,
-                                                color = if (isCurr) AccentMint else TextPrimary.copy(alpha = if (synced) 0.45f else 0.88f),
+                                                color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.88f)),
                                                 fontSize = if (isCurr) 22.sp else 16.sp,
                                                 fontWeight = if (isCurr) FontWeight.ExtraBold else FontWeight.Medium,
                                                 lineHeight = if (isCurr) 28.sp else 22.sp,
