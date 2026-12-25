@@ -1456,14 +1456,40 @@ private fun Typography.withThemeFamily(family: FontFamily): Typography = copy(
 
 private fun activeTypography(): Typography {
     val base = activeTypographyBase()
-    return when {
-        SwissEnabled -> base.withThemeFamily(ArchivoFamily)
-        BraunEnabled -> base.withThemeFamily(BarlowFamily)
-        NeuEnabled -> base.withThemeFamily(NunitoFamily)
-        ExpressiveEnabled -> base.withThemeFamily(JakartaFamily)
-        TerminalEnabled -> base.withThemeFamily(PlexMonoFamily)
-        else -> base
+    // Display, headline, dan title memakai font tema.
+    val heading: FontFamily? = when {
+        SwissEnabled -> ArchivoFamily
+        BraunEnabled -> BarlowFamily
+        NeuEnabled -> NunitoFamily
+        ExpressiveEnabled -> JakartaFamily
+        TerminalEnabled -> PlexMonoFamily
+        else -> null
     }
+    // Label mengikuti identitas Terminal & Blueprint, selain itu Inter.
+    val labelFamily: FontFamily = if (TerminalEnabled || BlueprintEnabled) PlexMonoFamily else InterFontFamily
+
+    fun TextStyle.asHeading(): TextStyle =
+        if (heading != null && fontFamily == InterFontFamily) copy(fontFamily = heading) else this
+    fun TextStyle.asBody(): TextStyle = copy(fontFamily = InterFontFamily)
+    fun TextStyle.asLabel(): TextStyle = copy(fontFamily = labelFamily)
+
+    return base.copy(
+        displayLarge = base.displayLarge.asHeading(),
+        displayMedium = base.displayMedium.asHeading(),
+        displaySmall = base.displaySmall.asHeading(),
+        headlineLarge = base.headlineLarge.asHeading(),
+        headlineMedium = base.headlineMedium.asHeading(),
+        headlineSmall = base.headlineSmall.asHeading(),
+        titleLarge = base.titleLarge.asHeading(),
+        titleMedium = base.titleMedium.asHeading(),
+        titleSmall = base.titleSmall.asHeading(),
+        bodyLarge = base.bodyLarge.asBody(),
+        bodyMedium = base.bodyMedium.asBody(),
+        bodySmall = base.bodySmall.asBody(),
+        labelLarge = base.labelLarge.asLabel(),
+        labelMedium = base.labelMedium.asLabel(),
+        labelSmall = base.labelSmall.asLabel()
+    )
 }
 
 private fun activeTypographyBase(): Typography = when {
