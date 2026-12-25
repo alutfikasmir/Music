@@ -2813,7 +2813,7 @@ private fun MusicAppRoot(
                             borderWidth = 1.dp
                         ) else it
                             .clip(dockShape())
-                            .background(if (ExpressiveEnabled) m3eTonal(0.14f) else GlassFill)
+                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
                             .let { m ->
                                 when {
                                     ExpressiveEnabled -> m
@@ -3334,9 +3334,6 @@ private fun HomeScreen(
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
-// Nada tonal M3E yang kontras terhadap latar (light & dark). Dipakai di layar selain Now Playing, hanya untuk M3E.
-private fun m3eTonal(strength: Float): Color = blendColors(BgMatte, TextPrimary, strength)
-
 @Composable
 private fun LibraryScreen(
     songs: List<Song>,
@@ -3441,7 +3438,7 @@ private fun LibraryScreen(
                         if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = 22.dp, offset = 4.dp)
                         else it
                             .clip(RoundedCornerShape(AppRadius.pill))
-                            .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
+                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
                             .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                     }
                     .padding(4.dp)
@@ -3498,7 +3495,7 @@ private fun LibraryScreen(
                             if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.FLAT, cornerRadius = 18.dp, offset = 3.dp, accentBorder = true, borderWidth = 1.dp)
                             else it
                                 .clip(RoundedCornerShape(AppRadius.pill))
-                                .background(if (ExpressiveEnabled) SecondaryContainer else TextPrimary.copy(alpha = 0.06f))
+                                .background(if (ExpressiveEnabled) AccentMint else TextPrimary.copy(alpha = 0.06f))
                                 .let { m -> if (ExpressiveEnabled) m else m.border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill)) }
                         }
                 )
@@ -3507,7 +3504,7 @@ private fun LibraryScreen(
                     tabs.forEach { tab ->
                         val active = filter == tab
                         val textColor by animateColorAsState(
-                            targetValue = if (active) TextPrimary else TextMuted,
+                            targetValue = if (ExpressiveEnabled) (if (active) OnAccent else OnSecondaryContainer) else if (active) TextPrimary else TextMuted,
                             animationSpec = tween(180),
                             label = "LibTabText"
                         )
@@ -3549,7 +3546,7 @@ private fun LibraryScreen(
                             .padding(horizontal = 20.dp, vertical = 12.dp)
                             .height(52.dp)
                             .clip(RoundedCornerShape(AppRadius.pill))
-                            .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
+                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
                             .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3639,25 +3636,25 @@ private fun LibraryScreen(
                                                 listState.animateScrollToItem(activeSongIndex)
                                             }
                                         }
-                                        .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
+                                        .background(if (ExpressiveEnabled) TertiaryContainer else GlassFill)
                                         .border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    JumpToPlayingIcon(tint = TextPrimary, size = 14.dp)
+                                    JumpToPlayingIcon(tint = if (ExpressiveEnabled) OnTertiaryContainer else TextPrimary, size = 14.dp)
                                 }
                             }
                             Row(
                                 modifier = Modifier
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }
-                                    .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
+                                    .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
                                     .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                ArrowIcon(tint = TextPrimary, size = 12.dp, up = sortAscNow)
-                                Text(sortText, color = TextPrimary, fontSize = AppType.Body, fontWeight = FontWeight.Medium)
+                                ArrowIcon(tint = if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, size = 12.dp, up = sortAscNow)
+                                Text(sortText, color = if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, fontSize = AppType.Body, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -3789,7 +3786,7 @@ private fun LibraryScreen(
                                     modifier = Modifier
                                         .size(72.dp)
                                         .clip(RoundedCornerShape(AppRadius.card))
-                                        .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
+                                        .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
                                         .border(1.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.card)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -6753,8 +6750,8 @@ private fun MiniPlayerBar(
                 }
             }
             val miniNextShape = if (ExpressiveEnabled) RoundedCornerShape(14.dp) else activeButtonShape()
-            val miniNextBg = if (ExpressiveEnabled) m3eTonal(0.22f) else SurfaceElevated
-            val miniNextTint = if (ExpressiveEnabled) TextPrimary else TextPrimary
+            val miniNextBg = if (ExpressiveEnabled) SecondaryAccent else SurfaceElevated
+            val miniNextTint = if (ExpressiveEnabled) OnSecondary else TextPrimary
             Box(modifier = Modifier.size(42.dp).clip(miniNextShape).background(miniNextBg).let { if (ZineEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, GlassBorder, miniNextShape) else it }.bounceClick(onNext), contentAlignment = Alignment.Center) {
                 NextFillIcon(miniNextTint, 16.dp)
             }
