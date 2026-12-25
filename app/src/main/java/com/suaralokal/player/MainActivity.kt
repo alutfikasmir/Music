@@ -207,7 +207,8 @@ private enum class UiStyleMode(val key: String, val label: String) {
     VINYL_ANALOG("vinyl_analog", "Vinyl"),
     CASSETTE_DECK("cassette_deck", "Cassette Deck"),
     BRAUN_SWISS_MINIMAL("braun_swiss_minimal", "Braun Swiss"),
-    ZINE_PHOTOCOPY("zine_photocopy", "Zine Photocopy")
+    ZINE_PHOTOCOPY("zine_photocopy", "Zine Photocopy"),
+    YT_MUSIC("yt_music", "YT Music")
 }
 private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
@@ -218,6 +219,7 @@ private var VinylEnabled by mutableStateOf(false)
 private var CassetteEnabled by mutableStateOf(false)
 private var BraunEnabled by mutableStateOf(false)
 private var ZineEnabled by mutableStateOf(false)
+private var YtMusicEnabled by mutableStateOf(false)
 private var AmoledEnabled by mutableStateOf(false)
 private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
 private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
@@ -665,6 +667,7 @@ private fun applyThemePalette(
     CassetteEnabled = uiStyleMode == UiStyleMode.CASSETTE_DECK
     BraunEnabled = uiStyleMode == UiStyleMode.BRAUN_SWISS_MINIMAL
     ZineEnabled = uiStyleMode == UiStyleMode.ZINE_PHOTOCOPY
+    YtMusicEnabled = uiStyleMode == UiStyleMode.YT_MUSIC
     AmoledEnabled = mode == ThemeMode.AMOLED
     val isLight = mode == ThemeMode.LIGHT
     val isAmoled = mode == ThemeMode.AMOLED
@@ -7006,6 +7009,33 @@ private fun NowPlayingFullScreen(
                 npDragYState = npDragYState,
                 isNpDraggingState = isNpDraggingState
             )
+        } else if (YtMusicEnabled) {
+            YtMusicNowPlaying(
+                song = song,
+                isPlaying = isPlaying,
+                isFavorite = isFavorite,
+                isShuffle = isShuffle,
+                repeatMode = repeatMode,
+                lyrics = lyrics,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                synced = synced,
+                activeLyricIndex = activeLyricIndex,
+                qHaptic = qHaptic,
+                onSeek = onSeek,
+                onDismiss = onDismiss,
+                onPlayPause = onPlayPause,
+                onPrev = onPrev,
+                onNext = onNext,
+                onToggleFavorite = onToggleFavorite,
+                onToggleShuffle = onToggleShuffle,
+                onToggleRepeat = onToggleRepeat,
+                onAddToPlaylistClick = onAddToPlaylistClick,
+                onOpenMoreSheet = onOpenMoreSheet,
+                onArtistClick = onArtistClick,
+                showLyricsState = showLyricsState,
+                showUpNextState = showUpNextState
+            )
         } else {
             if (!NeuEnabled && NP_PALETTE_BACKGROUND_ENABLED) {
                 NowPlayingPaletteBackground(
@@ -8540,6 +8570,7 @@ private fun SettingsEqualizerSheet(
                                 UiStyleMode.CASSETTE_DECK -> "Gunmetal Walkman retro, reel kaset berputar & LCD amber"
                                 UiStyleMode.BRAUN_SWISS_MINIMAL -> "Industrial minimal, hairline & Signal Orange"
                                 UiStyleMode.ZINE_PHOTOCOPY -> "Fotokopi zine: tinta tegas, bintik toner & aksen crimson"
+                                UiStyleMode.YT_MUSIC -> "Artwork kabur, pill kontrol & swipe ke atas untuk Up Next"
                             },
                             color = TextMuted,
                             fontSize = 12.sp
@@ -8583,6 +8614,7 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.CASSETTE_DECK -> "Cassette"
                                             UiStyleMode.BRAUN_SWISS_MINIMAL -> "Braun"
                                             UiStyleMode.ZINE_PHOTOCOPY -> "Zine"
+                                            UiStyleMode.YT_MUSIC -> "YT Music"
                                         },
                                         color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
@@ -10959,6 +10991,270 @@ private fun BoxScope.ExpressiveNowPlaying(
                     Spacer(Modifier.height(4.dp))
                 }
             }
+}
+
+// Tema YT Music: artwork kabur di latar, pill kontrol, dan Up Next lewat swipe ke atas.
+private val YtBg = Color(0xFF1B1716)
+
+@Composable
+private fun YtCircle(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).bounceClick(onClick),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
+@Composable
+private fun YtPill(active: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = if (active) 0.24f else 0.12f))
+            .bounceClick(onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) { content() }
+}
+
+private fun ytTime(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
+}
+
+@Composable
+private fun BoxScope.YtMusicNowPlaying(
+    song: Song,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    isShuffle: Boolean,
+    repeatMode: Int,
+    lyrics: List<LyricLine>,
+    positionMs: Long,
+    durationMs: Long,
+    synced: Boolean,
+    activeLyricIndex: Int,
+    qHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    onSeek: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    onPlayPause: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onToggleRepeat: () -> Unit,
+    onAddToPlaylistClick: () -> Unit,
+    onOpenMoreSheet: () -> Unit,
+    onArtistClick: () -> Unit,
+    showLyricsState: MutableState<Boolean>,
+    showUpNextState: MutableState<Boolean>
+) {
+    var showLyrics by showLyricsState
+    var showUpNext by showUpNextState
+    var isDragging by remember(song.id) { mutableStateOf(false) }
+    var dragFrac by remember(song.id) { mutableFloatStateOf(0f) }
+    val frac = when {
+        isDragging -> dragFrac
+        durationMs > 0 -> (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+        else -> 0f
+    }
+
+    Box(Modifier.fillMaxSize().background(YtBg)) {
+        song.albumArtUri?.let { uri ->
+            AsyncImage(
+                model = rememberArtworkRequest(uri, targetSize = 600.dp),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.7f)
+            )
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.45f to YtBg.copy(alpha = 0.55f),
+                    0.8f to YtBg,
+                    1f to YtBg
+                )
+            )
+        )
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                YtCircle(onDismiss) { ChevronDownIcon(Color.White, 22.dp) }
+                YtCircle(onOpenMoreSheet) { MoreDotsIcon(Color.White, 20.dp) }
+            }
+
+            // Area tengah: artwork tampil di latar, lirik tampil di sini saat dibuka
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (showLyrics) {
+                    if (lyrics.isEmpty()) {
+                        Text(
+                            "Lirik tidak tersedia",
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 16.sp,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    } else {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 24.dp)) {
+                            lyrics.forEachIndexed { i, line ->
+                                Text(
+                                    line.text,
+                                    color = if (i == activeLyricIndex) Color.White else Color.White.copy(alpha = 0.4f),
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(vertical = 8.dp).noRippleClickable { if (synced) onSeek(line.timeMs) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text(
+                song.title,
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                song.artist,
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                YtPill(active = isFavorite, onClick = onToggleFavorite) {
+                    HeartOutlineIcon(Color.White, isFavorite, 18.dp)
+                }
+                YtPill(active = showLyrics, onClick = { showLyrics = !showLyrics }) {
+                    LyricsMinimalIcon(Color.White, 18.dp)
+                    Text("Lirik", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                YtPill(onClick = onAddToPlaylistClick) {
+                    Text("+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .pointerInput(song.id, durationMs) {
+                        detectTapGestures { offset ->
+                            val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSeek((f * durationMs).toLong())
+                        }
+                    }
+                    .pointerInput(song.id, durationMs) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { o ->
+                                isDragging = true
+                                dragFrac = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            },
+                            onDragEnd = {
+                                onSeek((dragFrac * durationMs).toLong())
+                                isDragging = false
+                            },
+                            onDragCancel = { isDragging = false },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                dragFrac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f)))
+                Box(Modifier.fillMaxWidth(frac).height(3.dp).background(Color.White))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    ytTime(if (isDragging) (dragFrac * durationMs).toLong() else positionMs),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp
+                )
+                Text(ytTime(durationMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(48.dp).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
+                    ShuffleIcon(if (isShuffle) AccentMint else Color.White, 22.dp)
+                }
+                Box(Modifier.size(56.dp).bounceClick(onPrev), contentAlignment = Alignment.Center) {
+                    PrevFillIcon(Color.White, 30.dp)
+                }
+                Box(
+                    Modifier.size(72.dp).clip(CircleShape).background(Color.White).bounceClick(onPlayPause),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isPlaying) PauseFillIcon(YtBg, 30.dp) else PlayFillIcon(YtBg, 30.dp)
+                }
+                Box(Modifier.size(56.dp).bounceClick(onNext), contentAlignment = Alignment.Center) {
+                    NextFillIcon(Color.White, 30.dp)
+                }
+                Box(Modifier.size(48.dp).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
+                    RepeatIcon(
+                        if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else Color.White,
+                        22.dp,
+                        repeatMode == Player.REPEAT_MODE_ONE
+                    )
+                }
+            }
+
+            // Bagian bawah: swipe ke atas atau tap untuk membuka Up Next
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(Unit) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total < -60f) showUpNext = true },
+                            onVerticalDrag = { change, drag -> change.consume(); total += drag }
+                        )
+                    }
+                    .bounceClick { showUpNext = true }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.35f)))
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "${song.title} mix",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
