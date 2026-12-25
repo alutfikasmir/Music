@@ -2795,8 +2795,8 @@ private fun MusicAppRoot(
                     // Latar sudah tergambar sampai tepi bawah; di sini hanya isinya yang dijauhkan dari sudut layar
                     .then(
                         if (navAttached()) Modifier.padding(
-                            start = 14.dp,
-                            end = 14.dp,
+                            start = 4.dp,
+                            end = 4.dp,
                             top = 2.dp,
                             bottom = maxOf(navBottomInset, 16.dp)
                         ) else Modifier
@@ -6600,7 +6600,7 @@ private fun MiniPlayerBar(
             if (SwissEnabled || CassetteEnabled || ZineEnabled) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(if (CassetteEnabled) 4.dp else 0.dp))
                         .border(1.dp, GlassBorder, RoundedCornerShape(if (CassetteEnabled) 4.dp else 0.dp))
                         .background(SurfaceElevated),
@@ -6611,7 +6611,7 @@ private fun MiniPlayerBar(
                         transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) },
                         label = "MiniArtSwiss"
                     ) { artUri ->
-                        if (artUri != null) AsyncImage(model = rememberArtworkRequest(artUri, targetSize = 44.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (artUri != null) AsyncImage(model = rememberArtworkRequest(artUri, targetSize = 48.dp), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             DiscIcon(tint = TextMuted.copy(alpha = 0.65f), size = 16.dp)
                         }
@@ -6728,8 +6728,8 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (navAttached()) 56.dp else 64.dp)
-            .padding(horizontal = 8.dp, vertical = if (navAttached()) 6.dp else 7.dp)
+            .height(if (navAttached()) 52.dp else 64.dp)
+            .padding(horizontal = 8.dp, vertical = if (navAttached()) 4.dp else 7.dp)
             .pointerInput(navTabs) {
                 fun selectFromX(x: Float) {
                     val w = size.width.toFloat().coerceAtLeast(1f)
@@ -6818,16 +6818,16 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
         ) {
             val textTabs = TerminalEnabled || BlueprintEnabled
             NavIconItem(activeTab == AppTab.HOME, { onSelect(AppTab.HOME) }, Modifier.weight(1f)) { c ->
-                if (textTabs) NavTextLabel("[HOME]", c) else HomeFillIcon(c, 21.dp)
+                if (textTabs) NavTextLabel("[HOME]", c) else HomeFillIcon(c, if (navAttached()) 24.dp else 21.dp)
             }
             NavIconItem(activeTab == AppTab.LIBRARY, { onSelect(AppTab.LIBRARY) }, Modifier.weight(1f)) { c ->
-                if (textTabs) NavTextLabel("[LIB]", c) else LibraryFillIcon(c, 21.dp)
+                if (textTabs) NavTextLabel("[LIB]", c) else LibraryFillIcon(c, if (navAttached()) 24.dp else 21.dp)
             }
             NavIconItem(activeTab == AppTab.PLAYLISTS, { onSelect(AppTab.PLAYLISTS) }, Modifier.weight(1f)) { c ->
-                if (textTabs) NavTextLabel("[LIST]", c) else PlaylistFillIcon(c, 21.dp)
+                if (textTabs) NavTextLabel("[LIST]", c) else PlaylistFillIcon(c, if (navAttached()) 24.dp else 21.dp)
             }
             NavIconItem(activeTab == AppTab.SEARCH, { onSelect(AppTab.SEARCH) }, Modifier.weight(1f)) { c ->
-                if (textTabs) NavTextLabel("[FIND]", c) else SearchFillIcon(c, 21.dp)
+                if (textTabs) NavTextLabel("[FIND]", c) else SearchFillIcon(c, if (navAttached()) 24.dp else 21.dp)
             }
         }
     }
