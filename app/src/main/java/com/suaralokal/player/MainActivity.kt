@@ -1115,6 +1115,70 @@ private fun applyThemePalette(
         return
     }
 
+    val defaultMono = if (mode == ThemeMode.LIGHT) Color(0xFF121316) else Color(0xFFF2F2F2)
+    val accent = if (useDynamic && artworkAccent != null) {
+        val lum = artworkAccent.luminance()
+        when {
+            mode == ThemeMode.LIGHT && lum > 0.42f -> Color(
+                red = (artworkAccent.red * 0.58f).coerceIn(0f, 1f),
+                green = (artworkAccent.green * 0.58f).coerceIn(0f, 1f),
+                blue = (artworkAccent.blue * 0.58f).coerceIn(0f, 1f)
+            )
+            mode != ThemeMode.LIGHT && lum < 0.36f -> Color(
+                red = (artworkAccent.red + (1f - artworkAccent.red) * 0.45f).coerceIn(0f, 1f),
+                green = (artworkAccent.green + (1f - artworkAccent.green) * 0.45f).coerceIn(0f, 1f),
+                blue = (artworkAccent.blue + (1f - artworkAccent.blue) * 0.45f).coerceIn(0f, 1f)
+            )
+            else -> artworkAccent
+        }
+    } else defaultMono
+    val onAcc = if (accent.luminance() > 0.45f) Color(0xFF0A0A0B) else Color(0xFFF7F7F7)
+
+    when (mode) {
+        ThemeMode.DARK -> {
+            BgMatte = Color(0xFF0A0A0B)
+            SurfaceSolid = Color(0xFF141517)
+            SurfaceElevated = Color(0xFF1E2024)
+            GlassFill = Color(0xFF141518)
+            SheetGlassBg = Color(0xFF111214)
+            GlassBorder = Color.White.copy(alpha = 0.085f)
+            GlassBorderTop = Color.White.copy(alpha = 0.14f)
+            GlassBorderBottom = Color.White.copy(alpha = 0.04f)
+            TextPrimary = Color(0xFFF5F5F5)
+            TextMuted = Color(0xFF9499A0)
+        }
+        ThemeMode.AMOLED -> {
+            BgMatte = Color(0xFF000000)
+            SurfaceSolid = Color(0xFF101010)
+            SurfaceElevated = Color(0xFF1E1E20)
+            GlassFill = Color(0xFF141414)
+            SheetGlassBg = Color(0xFF111111)
+            GlassBorder = Color(0xFF262626)
+            GlassBorderTop = Color(0xFF262626)
+            GlassBorderBottom = Color(0xFF262626)
+            TextPrimary = Color(0xFFEBEBEB)
+            TextMuted = Color(0xFF9E9E9E)
+        }
+        ThemeMode.LIGHT -> {
+            BgMatte = Color(0xFFF5F6F8)
+            SurfaceSolid = Color(0xFFFFFFFF)
+            SurfaceElevated = Color(0xFFECEEF2)
+            GlassFill = Color(0xFFFFFFFF)
+            SheetGlassBg = Color(0xFFF8F9FB)
+            GlassBorder = Color.Black.copy(alpha = 0.06f)
+            GlassBorderTop = Color.Black.copy(alpha = 0.09f)
+            GlassBorderBottom = Color.Black.copy(alpha = 0.03f)
+            TextPrimary = Color(0xFF121316)
+            TextMuted = Color(0xFF636A72)
+        }
+    }
+    val finalAccent = if (isAmoled && useDynamic && artworkAccent != null) {
+        desaturateForAmoled(accent, maxSat = 0.36f, targetVal = 0.84f)
+    } else if (isAmoled) {
+        Color(0xFFE5E5E5)
+    } else accent
+    val finalOnAcc = if (finalAccent.luminance() > 0.45f) Color(0xFF0D0D0D) else Color(0xFFECECEC)
+    AccentMint = finalAccent
     OnAccent = finalOnAcc
     PrimaryContainer = SurfaceElevated
     OnPrimaryContainer = TextPrimary
