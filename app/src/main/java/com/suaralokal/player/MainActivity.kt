@@ -2813,7 +2813,7 @@ private fun MusicAppRoot(
                             borderWidth = 1.dp
                         ) else it
                             .clip(dockShape())
-                            .background(GlassFill)
+                            .background(if (ExpressiveEnabled) m3eTonal(0.14f) else GlassFill)
                             .let { m ->
                                 when {
                                     ExpressiveEnabled -> m
@@ -3334,6 +3334,9 @@ private fun HomeScreen(
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+// Nada tonal M3E yang kontras terhadap latar (light & dark). Dipakai di layar selain Now Playing, hanya untuk M3E.
+private fun m3eTonal(strength: Float): Color = blendColors(BgMatte, TextPrimary, strength)
+
 @Composable
 private fun LibraryScreen(
     songs: List<Song>,
@@ -3438,7 +3441,7 @@ private fun LibraryScreen(
                         if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = 22.dp, offset = 4.dp)
                         else it
                             .clip(RoundedCornerShape(AppRadius.pill))
-                            .background(GlassFill)
+                            .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
                             .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                     }
                     .padding(4.dp)
@@ -3546,7 +3549,7 @@ private fun LibraryScreen(
                             .padding(horizontal = 20.dp, vertical = 12.dp)
                             .height(52.dp)
                             .clip(RoundedCornerShape(AppRadius.pill))
-                            .background(GlassFill)
+                            .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
                             .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3636,7 +3639,7 @@ private fun LibraryScreen(
                                                 listState.animateScrollToItem(activeSongIndex)
                                             }
                                         }
-                                        .background(GlassFill)
+                                        .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
                                         .border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -3647,7 +3650,7 @@ private fun LibraryScreen(
                                 modifier = Modifier
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }
-                                    .background(GlassFill)
+                                    .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
                                     .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3786,7 +3789,7 @@ private fun LibraryScreen(
                                     modifier = Modifier
                                         .size(72.dp)
                                         .clip(RoundedCornerShape(AppRadius.card))
-                                        .background(GlassFill)
+                                        .background(if (ExpressiveEnabled) m3eTonal(0.16f) else GlassFill)
                                         .border(1.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.card)),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -6750,7 +6753,7 @@ private fun MiniPlayerBar(
                 }
             }
             val miniNextShape = if (ExpressiveEnabled) RoundedCornerShape(14.dp) else activeButtonShape()
-            val miniNextBg = if (ExpressiveEnabled) SurfaceContainerLow else SurfaceElevated
+            val miniNextBg = if (ExpressiveEnabled) m3eTonal(0.22f) else SurfaceElevated
             val miniNextTint = if (ExpressiveEnabled) TextPrimary else TextPrimary
             Box(modifier = Modifier.size(42.dp).clip(miniNextShape).background(miniNextBg).let { if (ZineEnabled || SwissEnabled || VinylEnabled || CassetteEnabled) it.border(GlassBorderWidth, GlassBorder, miniNextShape) else it }.bounceClick(onNext), contentAlignment = Alignment.Center) {
                 NextFillIcon(miniNextTint, 16.dp)
@@ -6848,7 +6851,7 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                             .border(1.dp, TextPrimary, RoundedCornerShape(0.dp))
                         else -> it
                             .clip(RoundedCornerShape(AppRadius.dockInner))
-                            .background(if (ExpressiveEnabled) PrimaryContainer else TextPrimary.copy(alpha = 0.08f))
+                            .background(if (ExpressiveEnabled) AccentMint else TextPrimary.copy(alpha = 0.08f))
                             .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner)) }
                     }
                 }
@@ -6894,7 +6897,7 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
     val iconTint by animateColorAsState(
         targetValue = when {
             active && (SwissEnabled || BraunEnabled || ZineEnabled) -> OnAccent
-            active -> AccentMint
+            active -> if (ExpressiveEnabled) OnAccent else AccentMint
             else -> TextMuted
         },
         animationSpec = tween(if (SwissEnabled) 90 else 180),
@@ -6909,7 +6912,7 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
         }
         if (!SwissEnabled && !ZineEnabled) {
             Spacer(Modifier.height(4.dp))
-            Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(AccentMint))
+            Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(if (ExpressiveEnabled) OnAccent else AccentMint))
         }
     }
 }
@@ -10763,8 +10766,19 @@ private fun BoxScope.ExpressiveNowPlaying(
     var isNpDragging by isNpDraggingState
     // Cover dibatasi juga oleh tinggi layar agar jarak di sekitarnya tetap terjaga
     val coverMaxSize = minOf(304f, LocalConfiguration.current.screenHeightDp * 0.36f).dp
-    // Nada permukaan tonal yang selalu kontras dengan latar, di light maupun dark
-    val tonalSurface = blendColors(BgMatte, TextPrimary, 0.12f)
+    // Latar halaman yang sebenarnya (sama dengan Box utama), lalu nada permukaan yang kontras terhadapnya
+    val pageBg = blendColors(
+        SurfaceContainerLowest, AccentMint,
+        when {
+            AmoledEnabled -> 0.14f
+            SurfaceContainerLowest.luminance() > 0.5f -> 0.20f
+            else -> 0.34f
+        }
+    )
+    // Di light mode nada tonal dibuat lebih kuat agar tiap tombol terpisah jelas dari latar,
+    // seperti pada dark mode
+    val tonalAmount = if (SurfaceContainerLowest.luminance() > 0.5f) 0.36f else 0.24f
+    val tonalSurface = blendColors(pageBg, TextPrimary, tonalAmount)
             val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
             val totalInQueue = queue.size.coerceAtLeast(1)
             var playPressed by remember { mutableStateOf(false) }
@@ -10836,7 +10850,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(SecondaryContainer)
+                                .background(AccentMint)
                                 .noRippleClickable { if (sleepTimerActive) onOpenSleepTimer() }
                                 .padding(horizontal = 16.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -10844,7 +10858,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         ) {
                             Text(
                                 text = sourceName.ifBlank { "Now Playing" },
-                                color = OnSecondaryContainer,
+                                color = OnAccent,
                                 fontSize = AppType.Label,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -10852,13 +10866,13 @@ private fun BoxScope.ExpressiveNowPlaying(
                             )
                             Text(
                                 text = "${activePosInQueue + 1}/$totalInQueue",
-                                color = OnSecondaryContainer,
+                                color = OnAccent,
                                 fontSize = AppType.Caption,
                                 fontWeight = FontWeight.SemiBold,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                             if (sleepTimerActive) {
-                                SleepTimerIcon(OnSecondaryContainer, 14.dp)
+                                SleepTimerIcon(OnAccent, 14.dp)
                             }
                         }
                         Box(
@@ -11003,7 +11017,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         )
                         Text(
                             text = song.artist,
-                            color = TextPrimary.copy(alpha = 0.78f),
+                            color = TextPrimary.copy(alpha = 0.9f),
                             fontSize = AppType.BodyLarge,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -11069,7 +11083,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                             val remainingStart = (thumbX + thumbW / 2f + gap).coerceAtMost(trackW)
                             if (remainingStart < trackW) {
                                 drawRoundRect(
-                                    color = blendColors(BgMatte, TextPrimary, 0.16f),
+                                    color = blendColors(pageBg, TextPrimary, tonalAmount + 0.06f),
                                     topLeft = Offset(remainingStart, cy - trackH / 2f),
                                     size = Size(trackW - remainingStart, trackH),
                                     cornerRadius = radius
@@ -11222,21 +11236,21 @@ private fun BoxScope.ExpressiveNowPlaying(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(if (isFavorite) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (isFavorite) PrimaryContainer else Color.Transparent)
+                                .background(if (isFavorite) AccentMint else tonalSurface)
                                 .bounceClick(onToggleFavorite),
                             contentAlignment = Alignment.Center
                         ) {
-                            HeartOutlineIcon(if (isFavorite) OnPrimaryContainer else TextPrimary, isFavorite, 19.dp)
+                            HeartOutlineIcon(if (isFavorite) OnAccent else TextPrimary, isFavorite, 19.dp)
                         }
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(if (showLyrics) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (showLyrics) PrimaryContainer else Color.Transparent)
+                                .background(if (showLyrics) AccentMint else tonalSurface)
                                 .bounceClick { showLyrics = !showLyrics },
                             contentAlignment = Alignment.Center
                         ) {
-                            LyricsMinimalIcon(if (showLyrics) OnPrimaryContainer else TextPrimary, 19.dp)
+                            LyricsMinimalIcon(if (showLyrics) OnAccent else TextPrimary, 19.dp)
                         }
                         Box(
                             modifier = Modifier
@@ -11251,11 +11265,11 @@ private fun BoxScope.ExpressiveNowPlaying(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(if (showUpNext) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (showUpNext) SecondaryContainer else Color.Transparent)
+                                .background(if (showUpNext) AccentMint else tonalSurface)
                                 .bounceClick { showUpNext = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            QueueMinimalIcon(if (showUpNext) OnSecondaryContainer else TextPrimary, 19.dp)
+                            QueueMinimalIcon(if (showUpNext) OnAccent else TextPrimary, 19.dp)
                         }
                     }
 
