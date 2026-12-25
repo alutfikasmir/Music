@@ -78,7 +78,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -96,8 +95,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
-import androidx.palette.graphics.Palette
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -210,8 +207,7 @@ private enum class UiStyleMode(val key: String, val label: String) {
     VINYL_ANALOG("vinyl_analog", "Vinyl"),
     CASSETTE_DECK("cassette_deck", "Cassette Deck"),
     BRAUN_SWISS_MINIMAL("braun_swiss_minimal", "Braun Swiss"),
-    ZINE_PHOTOCOPY("zine_photocopy", "Zine Photocopy"),
-    YT_MUSIC("yt_music", "YT Music")
+    ZINE_PHOTOCOPY("zine_photocopy", "Zine Photocopy")
 }
 private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
@@ -222,7 +218,6 @@ private var VinylEnabled by mutableStateOf(false)
 private var CassetteEnabled by mutableStateOf(false)
 private var BraunEnabled by mutableStateOf(false)
 private var ZineEnabled by mutableStateOf(false)
-private var YtMusicEnabled by mutableStateOf(false)
 private var AmoledEnabled by mutableStateOf(false)
 private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
 private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
@@ -670,7 +665,6 @@ private fun applyThemePalette(
     CassetteEnabled = uiStyleMode == UiStyleMode.CASSETTE_DECK
     BraunEnabled = uiStyleMode == UiStyleMode.BRAUN_SWISS_MINIMAL
     ZineEnabled = uiStyleMode == UiStyleMode.ZINE_PHOTOCOPY
-    YtMusicEnabled = uiStyleMode == UiStyleMode.YT_MUSIC
     AmoledEnabled = mode == ThemeMode.AMOLED
     val isLight = mode == ThemeMode.LIGHT
     val isAmoled = mode == ThemeMode.AMOLED
@@ -2067,8 +2061,11 @@ private fun MusicAppRoot(
 
     DisposableEffect(context) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        var disposed = false
         val future = MediaController.Builder(context, token).buildAsync()
         future.addListener({
+            // Jika komponen sudah dilepas sebelum controller siap, langsung lepas agar tidak bocor
+            if (disposed) { runCatching { future.get().release() }; return@addListener }
             runCatching {
                 val ctrl = future.get()
                 controller = ctrl
@@ -2103,7 +2100,10 @@ private fun MusicAppRoot(
                 }
             }
         }, MoreExecutors.directExecutor())
-        onDispose { runCatching { controller?.release() } }
+        onDispose {
+            disposed = true
+            runCatching { controller?.release() }
+        }
     }
 
     fun playQueue(
@@ -7012,33 +7012,6 @@ private fun NowPlayingFullScreen(
                 npDragYState = npDragYState,
                 isNpDraggingState = isNpDraggingState
             )
-        } else if (YtMusicEnabled) {
-            YtMusicNowPlaying(
-                song = song,
-                isPlaying = isPlaying,
-                isFavorite = isFavorite,
-                isShuffle = isShuffle,
-                repeatMode = repeatMode,
-                lyrics = lyrics,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                synced = synced,
-                activeLyricIndex = activeLyricIndex,
-                qHaptic = qHaptic,
-                onSeek = onSeek,
-                onDismiss = onDismiss,
-                onPlayPause = onPlayPause,
-                onPrev = onPrev,
-                onNext = onNext,
-                onToggleFavorite = onToggleFavorite,
-                onToggleShuffle = onToggleShuffle,
-                onToggleRepeat = onToggleRepeat,
-                onAddToPlaylistClick = onAddToPlaylistClick,
-                onOpenMoreSheet = onOpenMoreSheet,
-                onArtistClick = onArtistClick,
-                showLyricsState = showLyricsState,
-                showUpNextState = showUpNextState
-            )
         } else {
             if (!NeuEnabled && NP_PALETTE_BACKGROUND_ENABLED) {
                 NowPlayingPaletteBackground(
@@ -8573,7 +8546,6 @@ private fun SettingsEqualizerSheet(
                                 UiStyleMode.CASSETTE_DECK -> "Gunmetal Walkman retro, reel kaset berputar & LCD amber"
                                 UiStyleMode.BRAUN_SWISS_MINIMAL -> "Industrial minimal, hairline & Signal Orange"
                                 UiStyleMode.ZINE_PHOTOCOPY -> "Fotokopi zine: tinta tegas, bintik toner & aksen crimson"
-                                UiStyleMode.YT_MUSIC -> "Artwork kabur, pill kontrol & swipe ke atas untuk Up Next"
                             },
                             color = TextMuted,
                             fontSize = 12.sp
@@ -8617,7 +8589,6 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.CASSETTE_DECK -> "Cassette"
                                             UiStyleMode.BRAUN_SWISS_MINIMAL -> "Braun"
                                             UiStyleMode.ZINE_PHOTOCOPY -> "Zine"
-                                            UiStyleMode.YT_MUSIC -> "YT Music"
                                         },
                                         color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
@@ -10994,529 +10965,6 @@ private fun BoxScope.ExpressiveNowPlaying(
                     Spacer(Modifier.height(4.dp))
                 }
             }
-}
-
-object YtMusicPalette {
-    // Latar utama (fallback saat cover tidak tersedia)
-    val Background = Color(0xFF1A1614)
-    val BackgroundDarkTarget = Color(0xFF0E0C0B) // Target lerp agar lirik tetap kontras
-
-    // Teks & ikon
-    val TextPrimary = Color.White
-    val TextSecondary = Color.White.copy(alpha = 0.68f)
-    val TextMuted = Color.White.copy(alpha = 0.58f)
-    val IconPrimary = Color.White.copy(alpha = 0.92f)
-    val IconOnPlay = Background
-
-    // Pill kontrol & handle
-    val PillSurface = Color.White.copy(alpha = 0.11f)
-    val PillSurfaceActive = Color.White.copy(alpha = 0.24f)
-    val Handle = Color.White.copy(alpha = 0.28f)
-
-    // Seek bar
-    val SeekTrack = Color.White.copy(alpha = 0.22f)
-    val SeekActive = Color.White
-    val SeekThumb = Color.White
-
-    // Lirik
-    val LyricActive = Color.White
-    val LyricInactive = Color.White.copy(alpha = 0.36f)
-    val LyricUnsynced = Color.White.copy(alpha = 0.88f)
-    val LyricEmpty = Color.White.copy(alpha = 0.55f)
-
-    // Kontrol playback
-    val PlayButtonSurface = Color.White
-    val ControlActiveAccent = Color(0xFF7BE4C3) // Sesuaikan dengan AccentMint proyekmu
-}
-
-object YtMusicShapes {
-    val IconTouch = CircleShape
-    val PlayButton = CircleShape
-    val Pill = RoundedCornerShape(18.dp)
-    val SeekTrack = CircleShape
-    val SeekThumb = CircleShape
-    val UpNextHandle = CircleShape
-    val Artwork = RoundedCornerShape(0.dp) // Full-bleed di bagian atas
-}
-
-object YtMusicVisual {
-    // Proporsi latar & artwork
-    const val ArtworkHeightFraction = 0.62f
-    const val BgLerpAmount = 0.55f
-    const val ScrimTopAlpha = 0.58f
-    const val ScrimMidAlpha = 0.25f
-    const val ScrimBottomAlpha = 0.88f
-
-    // Padding layar & jarak antar bagian
-    val ScreenHorizontalPadding = 24.dp
-    val ScreenVerticalPadding = 6.dp
-    val PillSpacing = 8.dp
-    val PillHorizontalPadding = 14.dp
-    val PillIconTextSpacing = 6.dp
-    val GapBeforePills = 14.dp
-    val GapBeforeSeekBar = 20.dp
-    val GapBeforeControls = 14.dp
-    val GapBeforeUpNext = 18.dp
-
-    // Dimensi komponen
-    val TopIconTouchSize = 40.dp
-    val TopBackIconSize = 22.dp
-    val TopMoreIconSize = 20.dp
-    val PillHeight = 36.dp
-    val PillIconSize = 17.dp
-    val LyricsIconSize = 16.dp
-
-    // Seek bar
-    val SeekTouchHeight = 20.dp
-    val SeekTrackHeight = 3.dp
-    val SeekThumbWidth = 10.dp
-    val SeekThumbHeight = 5.dp
-
-    // Kontrol playback
-    val SecondaryControlTouch = 44.dp
-    val SecondaryControlIcon = 20.dp
-    val SkipControlTouch = 48.dp
-    val SkipControlIcon = 26.dp
-    val PlayButtonSize = 64.dp
-    val PlayIconSize = 26.dp
-
-    // Handle Up Next
-    val HandleWidth = 28.dp
-    val HandleHeight = 3.dp
-    val HandleTextSpacing = 10.dp
-
-    // Tipografi
-    val TitleFontSize = 23.sp
-    val ArtistFontSize = 15.sp
-    val PillFontSize = 13.sp
-    val TimeFontSize = 12.sp
-    val UpNextFontSize = 13.sp
-    val LyricActiveFontSize = 22.sp
-    val LyricActiveLineHeight = 30.sp
-    val LyricInactiveFontSize = 20.sp
-    val LyricInactiveLineHeight = 27.sp
-    val LyricItemSpacing = 16.dp
-
-    // Durasi animasi (ms)
-    const val BgTransitionMs = 300
-    const val ArtworkFadeInMs = 250
-    const val ArtworkFadeOutMs = 200
-    const val LyricAlphaTransitionMs = 200
-}
-
-// Tema YT Music: artwork kabur di latar, pill kontrol, dan Up Next lewat swipe ke atas.
-private val YtBg = YtMusicPalette.Background
-
-// Decode artwork kecil untuk ekstraksi warna (dipanggil dari IO)
-private suspend fun loadArtworkBitmap(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
-    runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 200) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-    }.getOrNull()
-}
-
-@Composable
-private fun YtIconTouch(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Box(
-        Modifier
-            .size(YtMusicVisual.TopIconTouchSize)
-            .clip(YtMusicShapes.IconTouch)
-            .bounceClick(onClick),
-        contentAlignment = Alignment.Center
-    ) { content() }
-}
-
-@Composable
-private fun YtPill(active: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Row(
-        Modifier
-            .height(YtMusicVisual.PillHeight)
-            .clip(YtMusicShapes.Pill)
-            .background(if (active) YtMusicPalette.PillSurfaceActive else YtMusicPalette.PillSurface)
-            .bounceClick(onClick)
-            .padding(horizontal = YtMusicVisual.PillHorizontalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(YtMusicVisual.PillIconTextSpacing)
-    ) { content() }
-}
-
-private fun ytTime(ms: Long): String {
-    val total = (ms / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(total / 60, total % 60)
-}
-
-@Composable
-private fun BoxScope.YtMusicNowPlaying(
-    song: Song,
-    isPlaying: Boolean,
-    isFavorite: Boolean,
-    isShuffle: Boolean,
-    repeatMode: Int,
-    lyrics: List<LyricLine>,
-    positionMs: Long,
-    durationMs: Long,
-    synced: Boolean,
-    activeLyricIndex: Int,
-    qHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
-    onSeek: (Long) -> Unit,
-    onDismiss: () -> Unit,
-    onPlayPause: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onToggleRepeat: () -> Unit,
-    onAddToPlaylistClick: () -> Unit,
-    onOpenMoreSheet: () -> Unit,
-    onArtistClick: () -> Unit,
-    showLyricsState: MutableState<Boolean>,
-    showUpNextState: MutableState<Boolean>
-) {
-    var showLyrics by showLyricsState
-    var showUpNext by showUpNextState
-    var isDragging by remember(song.id) { mutableStateOf(false) }
-    var dragFrac by remember(song.id) { mutableFloatStateOf(0f) }
-    val frac = when {
-        isDragging -> dragFrac
-        durationMs > 0 -> (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
-        else -> 0f
-    }
-
-    val context = LocalContext.current
-
-    // Ekstrak warna dominan gelap dari cover lagu (fallback ke YtBg)
-    val coverBgColor by produceState(initialValue = YtBg, key1 = song.albumArtUri) {
-        value = song.albumArtUri?.let { uri ->
-            val bitmap = loadArtworkBitmap(context, uri)
-            val palette = bitmap?.let { b -> withContext(Dispatchers.Default) { Palette.from(b).generate() } }
-            val swatch = palette?.darkMutedSwatch
-                ?: palette?.mutedSwatch
-                ?: palette?.dominantSwatch
-            swatch?.rgb?.let { rgb ->
-                lerp(Color(rgb), YtMusicPalette.BackgroundDarkTarget, YtMusicVisual.BgLerpAmount)
-            }
-        } ?: YtBg
-    }
-
-    val animatedBgColor by animateColorAsState(
-        targetValue = coverBgColor,
-        animationSpec = tween(durationMillis = YtMusicVisual.BgTransitionMs),
-        label = "yt_bg_color"
-    )
-
-    val lyricsListState = rememberLazyListState()
-    LaunchedEffect(activeLyricIndex, showLyrics, synced) {
-        if (showLyrics && synced && activeLyricIndex >= 0 && lyrics.isNotEmpty()) {
-            val target = (activeLyricIndex - 1).coerceAtLeast(0)
-            lyricsListState.animateScrollToItem(target)
-        }
-    }
-
-    Box(Modifier.fillMaxSize().background(animatedBgColor)) {
-        // Artwork hanya tampil saat lirik TIDAK dibuka
-        AnimatedVisibility(
-            visible = !showLyrics,
-            enter = fadeIn(tween(YtMusicVisual.ArtworkFadeInMs)),
-            exit = fadeOut(tween(YtMusicVisual.ArtworkFadeOutMs))
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                song.albumArtUri?.let { uri ->
-                    AsyncImage(
-                        model = rememberArtworkRequest(uri, targetSize = 600.dp),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(YtMusicVisual.ArtworkHeightFraction)
-                            .align(Alignment.TopCenter)
-                    )
-                }
-
-                // Gradasi atas & bawah agar menyatu dengan warna dominan cover
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            0.00f to animatedBgColor.copy(alpha = YtMusicVisual.ScrimTopAlpha),
-                            0.16f to Color.Transparent,
-                            0.38f to animatedBgColor.copy(alpha = YtMusicVisual.ScrimMidAlpha),
-                            0.55f to animatedBgColor.copy(alpha = YtMusicVisual.ScrimBottomAlpha),
-                            0.65f to animatedBgColor,
-                            1.00f to animatedBgColor
-                        )
-                    )
-                )
-            }
-        }
-
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = YtMusicVisual.ScreenHorizontalPadding, vertical = YtMusicVisual.ScreenVerticalPadding)
-        ) {
-            // Top bar: tanpa lingkaran hitam
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                YtIconTouch(onDismiss) { ChevronDownIcon(YtMusicPalette.IconPrimary, YtMusicVisual.TopBackIconSize) }
-                YtIconTouch(onOpenMoreSheet) { MoreDotsIcon(YtMusicPalette.IconPrimary, YtMusicVisual.TopMoreIconSize) }
-            }
-
-            // Area tengah: artwork terlihat di latar, lirik tampil full color saat dibuka
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
-            ) {
-                if (showLyrics) {
-                    if (lyrics.isEmpty()) {
-                        Text(
-                            "Lirik tidak tersedia",
-                            color = YtMusicPalette.LyricEmpty,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    } else {
-                        LazyColumn(
-                            state = lyricsListState,
-                            contentPadding = PaddingValues(top = 24.dp, bottom = 36.dp),
-                            verticalArrangement = Arrangement.spacedBy(YtMusicVisual.LyricItemSpacing),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            itemsIndexed(lyrics) { i, line ->
-                                val isActive = synced && i == activeLyricIndex
-                                val textAlpha by animateFloatAsState(
-                                    targetValue = when {
-                                        !synced -> YtMusicPalette.LyricUnsynced.alpha
-                                        isActive -> 1f
-                                        else -> YtMusicPalette.LyricInactive.alpha
-                                    },
-                                    animationSpec = tween(durationMillis = 200),
-                                    label = "lyric_alpha_$i"
-                                )
-                                Text(
-                                    text = line.text,
-                                    color = Color.White.copy(alpha = textAlpha),
-                                    fontSize = if (isActive) YtMusicVisual.LyricActiveFontSize else YtMusicVisual.LyricInactiveFontSize,
-                                    lineHeight = if (isActive) YtMusicVisual.LyricActiveLineHeight else YtMusicVisual.LyricInactiveLineHeight,
-                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .noRippleClickable {
-                                            if (synced) {
-                                                qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSeek(line.timeMs)
-                                            }
-                                        }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Judul + chevron tipis
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    song.title,
-                    color = Color.White,
-                    fontSize = YtMusicVisual.TitleFontSize,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "›",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Light
-                )
-            }
-            Text(
-                song.artist,
-                color = YtMusicPalette.TextSecondary,
-                fontSize = YtMusicVisual.ArtistFontSize,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .noRippleClickable(onArtistClick)
-            )
-
-            // Baris pill aksi
-            Spacer(Modifier.height(YtMusicVisual.GapBeforePills))
-            Row(horizontalArrangement = Arrangement.spacedBy(YtMusicVisual.PillSpacing)) {
-                YtPill(active = isFavorite, onClick = onToggleFavorite) {
-                    HeartOutlineIcon(YtMusicPalette.TextPrimary, isFavorite, YtMusicVisual.PillIconSize)
-                }
-                YtPill(active = showLyrics, onClick = { showLyrics = !showLyrics }) {
-                    LyricsMinimalIcon(YtMusicPalette.TextPrimary, YtMusicVisual.LyricsIconSize)
-                    Text(
-                        "Lirik",
-                        color = YtMusicPalette.TextPrimary,
-                        fontSize = YtMusicVisual.PillFontSize,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                YtPill(onClick = onAddToPlaylistClick) {
-                    Text(
-                        "+",
-                        color = Color.White,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Normal
-                    )
-                }
-            }
-
-            // Seek bar ujung bulat + thumb kecil
-            Spacer(Modifier.height(YtMusicVisual.GapBeforeSeekBar))
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxWidth()
-                    .height(YtMusicVisual.SeekTouchHeight)
-                    .pointerInput(song.id, durationMs) {
-                        detectTapGestures { offset ->
-                            val f = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            qHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSeek((f * durationMs).toLong())
-                        }
-                    }
-                    .pointerInput(song.id, durationMs) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { o ->
-                                isDragging = true
-                                dragFrac = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            },
-                            onDragEnd = {
-                                onSeek((dragFrac * durationMs).toLong())
-                                isDragging = false
-                            },
-                            onDragCancel = { isDragging = false },
-                            onHorizontalDrag = { change, _ ->
-                                change.consume()
-                                dragFrac = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                val trackW = maxWidth
-                val thumbW = YtMusicVisual.SeekThumbWidth
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(YtMusicVisual.SeekTrackHeight)
-                        .clip(YtMusicShapes.SeekTrack)
-                        .background(YtMusicPalette.SeekTrack)
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth(frac)
-                        .height(YtMusicVisual.SeekTrackHeight)
-                        .clip(YtMusicShapes.SeekTrack)
-                        .background(YtMusicPalette.SeekActive)
-                )
-                Box(
-                    Modifier
-                        .offset(x = ((trackW - thumbW) * frac).coerceAtLeast(0.dp))
-                        .size(width = thumbW, height = YtMusicVisual.SeekThumbHeight)
-                        .clip(YtMusicShapes.SeekThumb)
-                        .background(YtMusicPalette.SeekThumb)
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    ytTime(if (isDragging) (dragFrac * durationMs).toLong() else positionMs),
-                    color = YtMusicPalette.TextMuted,
-                    fontSize = YtMusicVisual.TimeFontSize
-                )
-                Text(ytTime(durationMs), color = YtMusicPalette.TextMuted, fontSize = YtMusicVisual.TimeFontSize)
-            }
-
-            // Kontrol playback seimbang
-            Spacer(Modifier.height(YtMusicVisual.GapBeforeControls))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.size(YtMusicVisual.SecondaryControlTouch).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
-                    ShuffleIcon(if (isShuffle) YtMusicPalette.ControlActiveAccent else YtMusicPalette.TextPrimary, YtMusicVisual.SecondaryControlIcon)
-                }
-                Box(Modifier.size(YtMusicVisual.SkipControlTouch).bounceClick(onPrev), contentAlignment = Alignment.Center) {
-                    PrevFillIcon(YtMusicPalette.TextPrimary, YtMusicVisual.SkipControlIcon)
-                }
-                Box(
-                    Modifier
-                        .size(YtMusicVisual.PlayButtonSize)
-                        .clip(YtMusicShapes.PlayButton)
-                        .background(YtMusicPalette.PlayButtonSurface)
-                        .bounceClick(onPlayPause),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isPlaying) PauseFillIcon(animatedBgColor, YtMusicVisual.PlayIconSize) else PlayFillIcon(animatedBgColor, YtMusicVisual.PlayIconSize)
-                }
-                Box(Modifier.size(YtMusicVisual.SkipControlTouch).bounceClick(onNext), contentAlignment = Alignment.Center) {
-                    NextFillIcon(YtMusicPalette.TextPrimary, YtMusicVisual.SkipControlIcon)
-                }
-                Box(Modifier.size(YtMusicVisual.SecondaryControlTouch).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
-                    RepeatIcon(
-                        if (repeatMode != Player.REPEAT_MODE_OFF) YtMusicPalette.ControlActiveAccent else YtMusicPalette.TextPrimary,
-                        YtMusicVisual.SecondaryControlIcon,
-                        repeatMode == Player.REPEAT_MODE_ONE
-                    )
-                }
-            }
-
-            // Handle & label Up Next
-            Spacer(Modifier.height(YtMusicVisual.GapBeforeUpNext))
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        var total = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { total = 0f },
-                            onDragEnd = { if (total < -60f) showUpNext = true },
-                            onVerticalDrag = { change, drag -> change.consume(); total += drag }
-                        )
-                    }
-                    .bounceClick { showUpNext = true }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    Modifier
-                        .width(YtMusicVisual.HandleWidth)
-                        .height(YtMusicVisual.HandleHeight)
-                        .clip(YtMusicShapes.UpNextHandle)
-                        .background(YtMusicPalette.Handle)
-                )
-                Spacer(Modifier.height(YtMusicVisual.HandleTextSpacing))
-                Text(
-                    "Up Next",
-                    color = YtMusicPalette.TextSecondary,
-                    fontSize = YtMusicVisual.UpNextFontSize,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
