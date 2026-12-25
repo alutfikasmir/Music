@@ -540,6 +540,21 @@ private fun activeSheetRadius(): Dp = when {
     ExpressiveEnabled -> 28.dp
     else -> AppRadius.sheet
 }
+// Gaya navigasi: menempel (tema kotak/analog/terminal) atau melayang (glass, expressive, neumorphism)
+private fun navAttached(): Boolean =
+    ZineEnabled || BraunEnabled || SwissEnabled || VinylEnabled || CassetteEnabled || TerminalEnabled || BlueprintEnabled
+
+private fun dockShape(): androidx.compose.ui.graphics.Shape =
+    if (navAttached()) {
+        // Hanya sudut atas yang membulat; sisi bawah menyatu dengan tepi layar
+        val top = when {
+            VinylEnabled -> 20.dp
+            CassetteEnabled -> 6.dp
+            else -> 0.dp
+        }
+        RoundedCornerShape(topStart = top, topEnd = top)
+    } else RoundedCornerShape(activeDockRadius())
+
 private fun activeDockRadius(): Dp = when {
     ZineEnabled -> 0.dp
     BraunEnabled -> 18.dp
@@ -2726,7 +2741,7 @@ private fun MusicAppRoot(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = if (NeuEnabled) 20.dp else 16.dp, end = if (NeuEnabled) 20.dp else 16.dp, top = if (NeuEnabled) 14.dp else 10.dp, bottom = if (ExpressiveEnabled) 16.dp else if (NeuEnabled) 14.dp else 10.dp)
+                .padding(start = if (navAttached()) 0.dp else if (NeuEnabled) 20.dp else 16.dp, end = if (navAttached()) 0.dp else if (NeuEnabled) 20.dp else 16.dp, top = if (navAttached()) 0.dp else if (NeuEnabled) 14.dp else 10.dp, bottom = if (navAttached()) 0.dp else if (ExpressiveEnabled) 16.dp else if (NeuEnabled) 14.dp else 10.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -2739,9 +2754,9 @@ private fun MusicAppRoot(
                             accentBorder = true,
                             borderWidth = 1.dp
                         ) else it
-                            .clip(RoundedCornerShape(activeDockRadius()))
+                            .clip(dockShape())
                             .background(GlassFill)
-                            .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(activeDockRadius())) }
+                            .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), dockShape()) }
                     }
                     .animateContentSize(
                         animationSpec = spring(
@@ -6745,6 +6760,14 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                             .clip(RoundedCornerShape(12.dp))
                             .background(AccentMint.copy(alpha = 0.14f))
                             .border(1.dp, AccentMint.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        TerminalEnabled -> it
+                            .clip(RoundedCornerShape(0.dp))
+                            .background(Color(0xFF7CFF8A).copy(alpha = 0.14f))
+                            .border(1.dp, Color(0xFF7CFF8A), RoundedCornerShape(0.dp))
+                        BlueprintEnabled -> it
+                            .clip(RoundedCornerShape(0.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White, RoundedCornerShape(0.dp))
                         else -> it
                             .clip(RoundedCornerShape(AppRadius.dockInner))
                             .background(if (ExpressiveEnabled) PrimaryContainer else TextPrimary.copy(alpha = 0.08f))
@@ -6756,12 +6779,26 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NavIconItem(activeTab == AppTab.HOME, { onSelect(AppTab.HOME) }, Modifier.weight(1f)) { HomeFillIcon(it, 21.dp) }
-            NavIconItem(activeTab == AppTab.LIBRARY, { onSelect(AppTab.LIBRARY) }, Modifier.weight(1f)) { LibraryFillIcon(it, 21.dp) }
-            NavIconItem(activeTab == AppTab.PLAYLISTS, { onSelect(AppTab.PLAYLISTS) }, Modifier.weight(1f)) { PlaylistFillIcon(it, 21.dp) }
-            NavIconItem(activeTab == AppTab.SEARCH, { onSelect(AppTab.SEARCH) }, Modifier.weight(1f)) { SearchFillIcon(it, 21.dp) }
+            val textTabs = TerminalEnabled || BlueprintEnabled
+            NavIconItem(activeTab == AppTab.HOME, { onSelect(AppTab.HOME) }, Modifier.weight(1f)) { c ->
+                if (textTabs) NavTextLabel("[HOME]", c) else HomeFillIcon(c, 21.dp)
+            }
+            NavIconItem(activeTab == AppTab.LIBRARY, { onSelect(AppTab.LIBRARY) }, Modifier.weight(1f)) { c ->
+                if (textTabs) NavTextLabel("[LIB]", c) else LibraryFillIcon(c, 21.dp)
+            }
+            NavIconItem(activeTab == AppTab.PLAYLISTS, { onSelect(AppTab.PLAYLISTS) }, Modifier.weight(1f)) { c ->
+                if (textTabs) NavTextLabel("[LIST]", c) else PlaylistFillIcon(c, 21.dp)
+            }
+            NavIconItem(activeTab == AppTab.SEARCH, { onSelect(AppTab.SEARCH) }, Modifier.weight(1f)) { c ->
+                if (textTabs) NavTextLabel("[FIND]", c) else SearchFillIcon(c, 21.dp)
+            }
         }
     }
+}
+
+@Composable
+private fun NavTextLabel(label: String, color: Color) {
+    Text(label, color = color, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
 @Composable
