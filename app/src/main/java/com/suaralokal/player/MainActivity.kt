@@ -1,5 +1,10 @@
 package com.suaralokal.player
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.draw.blur
 import android.Manifest
 import androidx.compose.foundation.layout.BoxScope
 import android.app.Activity
@@ -7967,31 +7972,10 @@ private fun CassetteNowPlaying(
                             modifier = Modifier.padding(24.dp)
                         )
                     } else {
-                        val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
-                        val lyricsState = rememberLazyListState()
-                        LaunchedEffect(cIdx, synced) {
-                            if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
-                        }
-                        LazyColumn(
-                            state = lyricsState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(lyrics.size, key = { "cs_ly_$it" }) { idx ->
-                                val isCurr = synced && idx == cIdx
-                                Text(
-                                    text = lyrics[idx].text,
-                                    color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.9f)),
-                                    fontSize = if (isCurr) AppType.BodyLarge else AppType.Body,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = if (isCurr) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
-                                )
-                            }
-                        }
+                        Column(Modifier.fillMaxSize()) {
+    Text("LYRICS • TAPE A", color = TextMuted, fontFamily = PlexMonoFamily, fontSize = 9.sp, letterSpacing = 1.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp))
+    Box(Modifier.weight(1f)) { ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.CASSETTE)}
+}
                     }
                 }
             }
@@ -9640,14 +9624,256 @@ private fun SwissUtilCell(
     ) { icon(tint) }
 }
 
-// Redupkan baris yang jauh dari baris aktif agar tidak terlalu banyak yang terlihat sekaligus
-private fun lyricFadeAlpha(idx: Int, activeIdx: Int, synced: Boolean, unsyncedAlpha: Float): Float {
-    if (!synced) return unsyncedAlpha
-    return when (kotlin.math.abs(idx - activeIdx)) {
-        0 -> 1f
-        1 -> 0.6f
-        2 -> 0.35f
-        else -> 0.12f
+// ===== Lirik bertema: satu komponen untuk semua tema =====
+private enum class LyricStyle(
+    val activeSp: Int, val otherSp: Int, val farAlpha: Float,
+    val fadeTop: Float, val fadeBottom: Float,
+    val gapDp: Int, val padDp: Int, val center: Boolean
+) {
+    GLASS(22, 17, 0.28f, 0.12f, 0.18f, 14, 24, false),
+    M3(22, 17, 0.28f, 0.12f, 0.18f, 13, 20, false),
+    SOFT(22, 16, 0.35f, 0.14f, 0.18f, 14, 20, true),
+    SWISS(18, 15, 0.30f, 0.08f, 0.14f, 8, 12, false),
+    VINYL(22, 16, 0.38f, 0.14f, 0.18f, 12, 20, true),
+    CASSETTE(17, 14, 0.32f, 0.10f, 0.16f, 10, 18, false),
+    BRAUN(20, 16, 0.35f, 0.10f, 0.18f, 10, 0, false),
+    ZINE(19, 16, 0.32f, 0.10f, 0.15f, 8, 4, false),
+    TERMINAL(16, 14, 0.30f, 0.10f, 0.14f, 10, 0, false),
+    BLUEPRINT(16, 14, 0.35f, 0.12f, 0.18f, 10, 4, false)
+}
+
+// Tema yang panduannya memberi satu opasitas untuk semua baris tidak aktif
+private val FlatAlphaStyles = setOf(
+    LyricStyle.SOFT, LyricStyle.VINYL, LyricStyle.CASSETTE, LyricStyle.BRAUN, LyricStyle.BLUEPRINT
+)
+
+// Aksen dinamis dicerahkan hanya di latar gelap; di tema terang justru akan hilang
+private fun readableAccent(accent: Color): Color {
+    if (TextPrimary.luminance() < 0.5f || accent.luminance() >= 0.55f) return accent
+    for (f in floatArrayOf(0.4f, 0.5f, 0.6f)) {
+        val c = androidx.compose.ui.graphics.lerp(accent, Color.White, f)
+        if (c.luminance() >= 0.55f) return c
+    }
+    return Color(0xFFF5F2E1)
+}
+
+private fun sentenceCase(t: String): String =
+    if (t.any { it.isLetter() } && t == t.uppercase()) t.lowercase().replaceFirstChar { it.uppercase() } else t
+
+private fun Modifier.verticalFade(top: Float, bottom: Float): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Transparent, top to Color.Black,
+                (1f - bottom) to Color.Black, 1f to Color.Transparent
+            ),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        )
+    }
+
+@Composable
+private fun ThemedLyricList(
+    lyrics: List<LyricLine>,
+    activeIndex: Int,
+    synced: Boolean,
+    onSeek: (Long) -> Unit,
+    style: LyricStyle
+) {
+    if (lyrics.isEmpty()) return
+    val active = activeIndex.coerceIn(0, lyrics.lastIndex)
+    val state = rememberLazyListState()
+    val dragged by state.interactionSource.collectIsDraggedAsState()
+    var holding by remember { mutableStateOf(false) }
+
+    // Scroll manual menahan auto-scroll selama 3,5 detik
+    LaunchedEffect(dragged) {
+        if (dragged) holding = true
+        else if (holding) {
+            delay(3500)
+            holding = false
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = maxHeight
+        LaunchedEffect(active, synced, holding, height, lyrics) {
+            if (!synced || holding) return@LaunchedEffect
+            val item = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active }
+            if (item != null) {
+                state.animateScrollBy(item.offset.toFloat(), spring(stiffness = Spring.StiffnessLow))
+            } else {
+                state.animateScrollToItem(active)
+            }
+        }
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize().verticalFade(style.fadeTop, style.fadeBottom),
+            // Padding atas 30% membuat baris aktif berhenti di sekitar sepertiga area
+            contentPadding = PaddingValues(
+                start = style.padDp.dp,
+                end = style.padDp.dp,
+                top = if (synced) height * 0.30f else height * style.fadeTop,
+                bottom = if (synced) height * 0.65f else height * 0.35f
+            ),
+            verticalArrangement = Arrangement.spacedBy(style.gapDp.dp)
+        ) {
+            items(lyrics.size) { i ->
+                LyricRow(
+                    line = lyrics[i],
+                    index = i,
+                    distance = i - active,
+                    synced = synced,
+                    blurFar = !holding && (style == LyricStyle.GLASS || style == LyricStyle.M3),
+                    style = style,
+                    onClick = {
+                        holding = false
+                        onSeek(lyrics[i].timeMs)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricRow(
+    line: LyricLine,
+    index: Int,
+    distance: Int,
+    synced: Boolean,
+    blurFar: Boolean,
+    style: LyricStyle,
+    onClick: () -> Unit
+) {
+    val isActive = synced && distance == 0
+    val isNear = distance == -1 || distance == 1 || distance == 2
+    val alpha by animateFloatAsState(
+        targetValue = when {
+            !synced -> 0.9f
+            isActive -> 1f
+            isNear && style !in FlatAlphaStyles -> 0.52f
+            else -> style.farAlpha
+        },
+        animationSpec = tween(250), label = "lyricAlpha"
+    )
+    val scale by animateFloatAsState(if (isActive) 1.03f else 1f, tween(250), label = "lyricScale")
+
+    val accent = readableAccent(AccentMint)
+    val onStrip = if (AccentMint.luminance() > 0.35f) Color(0xFF111111) else Color(0xFFF5F2E1)
+    val onInvert = if (TextPrimary.luminance() > 0.5f) Color(0xFF111111) else Color(0xFFF5F2E1)
+    val color = when (style) {
+        LyricStyle.TERMINAL -> TermGreen
+        LyricStyle.BLUEPRINT -> Color.White
+        LyricStyle.SWISS -> if (isActive) onInvert else TextPrimary
+        LyricStyle.ZINE -> if (isActive) onStrip else TextPrimary
+        LyricStyle.GLASS, LyricStyle.SOFT, LyricStyle.BRAUN ->
+            if (isActive && style == LyricStyle.GLASS && TextPrimary.luminance() > 0.5f) Color(0xFFF5F2E1) else TextPrimary
+        else -> if (isActive) accent else TextPrimary
+    }
+    val family = when (style) {
+        LyricStyle.GLASS -> InterFontFamily
+        LyricStyle.VINYL -> SourceSerifFamily
+        LyricStyle.CASSETTE, LyricStyle.TERMINAL, LyricStyle.BLUEPRINT -> PlexMonoFamily
+        LyricStyle.M3 -> NunitoFamily
+        LyricStyle.SWISS -> ArchivoFamily
+        else -> null
+    }
+    val size = if (!synced) 16 else if (isActive) style.activeSp else style.otherSp
+    val textStyle = LocalTextStyle.current.copy(
+        fontFamily = family ?: LocalTextStyle.current.fontFamily,
+        fontSize = size.sp,
+        lineHeight = (size * if (style == LyricStyle.VINYL) 1.45f else 1.3f).sp,
+        fontWeight = when {
+            isActive -> FontWeight.Bold
+            style == LyricStyle.M3 -> FontWeight.Medium
+            else -> FontWeight.Normal
+        },
+        textAlign = if (style.center) TextAlign.Center else TextAlign.Start,
+        shadow = if (isActive && style == LyricStyle.GLASS && TextPrimary.luminance() > 0.5f)
+            androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 2f), 8f) else null
+    )
+
+    val rowModifier = Modifier
+        .fillMaxWidth()
+        .clickable(enabled = synced, onClick = onClick)
+        .graphicsLayer {
+            this.alpha = alpha
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin(if (style.center) 0.5f else 0f, 0.5f)
+        }
+        .then(
+            if (synced && blurFar && !isNear && !isActive) Modifier.blur(1.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Unbounded)
+            else Modifier
+        )
+
+    when (style) {
+        LyricStyle.M3 -> Row(rowModifier.height(IntrinsicSize.Min)) {
+            Box(
+                Modifier.width(3.dp).fillMaxHeight().clip(RoundedCornerShape(99.dp))
+                    .background(if (isActive) accent else Color.Transparent)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(line.text, color = color, style = textStyle, modifier = Modifier.weight(1f))
+        }
+
+        LyricStyle.SWISS -> Row(
+            rowModifier.background(if (isActive) TextPrimary else Color.Transparent)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+        ) {
+            Text(
+                (index + 1).toString().padStart(2, '0'),
+                color = color, fontFamily = PlexMonoFamily, fontSize = 11.sp,
+                modifier = Modifier.width(30.dp).padding(top = 3.dp)
+            )
+            Text(sentenceCase(line.text), color = color, style = textStyle, modifier = Modifier.weight(1f))
+        }
+
+        LyricStyle.ZINE -> Box(rowModifier) {
+            Text(
+                line.text, color = color, style = textStyle.copy(textAlign = TextAlign.Start),
+                modifier = Modifier
+                    .background(if (isActive) AccentMint else Color.Transparent)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+
+        LyricStyle.TERMINAL -> {
+            var cursorOn by remember { mutableStateOf(true) }
+            if (isActive) LaunchedEffect(Unit) {
+                while (true) {
+                    delay(500)
+                    cursorOn = !cursorOn
+                }
+            }
+            val bright = androidx.compose.ui.graphics.lerp(TermGreen, Color.White, 0.55f)
+            Row(rowModifier) {
+                Text(
+                    "[" + formatClock(line.timeMs) + "]",
+                    color = TermGreen.copy(alpha = 0.7f), fontFamily = PlexMonoFamily, fontSize = AppType.Label
+                )
+                Spacer(Modifier.width(10.dp))
+                if (isActive) {
+                    Text("> ", color = bright, style = textStyle)
+                }
+                Text(line.text, color = color, style = textStyle, modifier = Modifier.weight(1f, fill = false))
+                if (isActive) {
+                    Text("_", color = if (cursorOn) bright else Color.Transparent, style = textStyle)
+                }
+            }
+        }
+
+        LyricStyle.SOFT -> Box(
+            rowModifier.clip(RoundedCornerShape(99.dp))
+                .background(if (isActive) TextPrimary.copy(alpha = 0.07f) else Color.Transparent)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Text(line.text, color = color, style = textStyle, modifier = Modifier.fillMaxWidth())
+        }
+
+        else -> Text(line.text, color = color, style = textStyle, modifier = rowModifier)
     }
 }
 
@@ -9891,31 +10117,7 @@ private fun BoxScope.SwissNowPlaying(
                                 if (lyrics.isEmpty()) {
                                     Text("NO LYRICS FOUND.", color = TextMuted, fontSize = AppType.Body, letterSpacing = 1.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                                 } else {
-                                    val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
-                                    val lyricsState = rememberLazyListState()
-                                    LaunchedEffect(cIdx, synced) {
-                                        if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
-                                    }
-                                    LazyColumn(
-                                        state = lyricsState,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        items(lyrics.size, key = { "sw_ly_$it" }) { idx ->
-                                            val isCurr = synced && idx == cIdx
-                                            Text(
-                                                text = lyrics[idx].text.uppercase(),
-                                                color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.9f)),
-                                                fontSize = if (isCurr) AppType.Title else AppType.Body,
-                                                fontWeight = if (isCurr) FontWeight.Black else FontWeight.Medium,
-                                                letterSpacing = if (isCurr) (-0.3).sp else 0.4.sp,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
-                                            )
-                                        }
-                                    }
+                                    ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.SWISS)
                                 }
                             }
                         }
@@ -10392,38 +10594,17 @@ private fun BoxScope.VinylNowPlaying(
                                 .fillMaxWidth(0.88f)
                                 .widthIn(max = 310.dp)
                                 .aspectRatio(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(SurfaceSolid)
-                                .border(1.dp, GlassBorder, RoundedCornerShape(14.dp)),
+                                ,
                             contentAlignment = Alignment.Center
                         ) {
                             if (lyrics.isEmpty()) {
                                 Text("No lyrics found for this record.", color = TextMuted, fontSize = AppType.Body, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                             } else {
-                                val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
-                                val lyricsState = rememberLazyListState()
-                                LaunchedEffect(cIdx, synced) {
-                                    if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
-                                }
-                                LazyColumn(
-                                    state = lyricsState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(lyrics.size, key = { "vn_ly_$it" }) { idx ->
-                                        val isCurr = synced && idx == cIdx
-                                        Text(
-                                            text = lyrics[idx].text,
-                                            color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.9f)),
-                                            fontSize = if (isCurr) AppType.Title else AppType.Body,
-                                            fontFamily = FontFamily.Serif,
-                                            fontWeight = if (isCurr) FontWeight.Bold else FontWeight.Normal,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
-                                        )
-                                    }
-                                }
+                                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.width(36.dp).height(1.dp).background(TextMuted.copy(alpha = 0.5f)))
+    Box(Modifier.weight(1f)) { ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.VINYL)}
+    Box(Modifier.width(36.dp).height(1.dp).background(TextMuted.copy(alpha = 0.5f)))
+}
                             }
                         }
                     }
@@ -10885,38 +11066,13 @@ private fun BoxScope.ExpressiveNowPlaying(
                                     .widthIn(max = 348.dp)
                                     .aspectRatio(1f)
                                     .clip(RoundedCornerShape(32.dp))
-                                    .background(SurfaceContainerLow),
+                                    .background(SurfaceContainerLow.copy(alpha = 0.25f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (lyrics.isEmpty()) {
                                     Text("No lyrics found for this song.", color = TextMuted, fontSize = AppType.BodyLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
                                 } else {
-                                    val cIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
-                                    val lyricsState = rememberLazyListState()
-                                    LaunchedEffect(cIdx, synced) {
-                                        if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
-                                    }
-                                    LazyColumn(
-                                        state = lyricsState,
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                                    ) {
-                                        items(lyrics.size, key = { "m3e_ly_$it" }) { idx ->
-                                            val isCurr = synced && idx == cIdx
-                                            Text(
-                                                text = lyrics[idx].text,
-                                                color = if (isCurr) AccentMint else TextPrimary.copy(alpha = lyricFadeAlpha(idx, cIdx, synced, 0.88f)),
-                                                fontSize = if (isCurr) AppType.Headline else AppType.BodyLarge,
-                                                fontWeight = if (isCurr) FontWeight.ExtraBold else FontWeight.Medium,
-                                                lineHeight = if (isCurr) 28.sp else 22.sp,
-                                                textAlign = TextAlign.Start,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .noRippleClickable { if (synced) onSeek(lyrics[idx].timeMs) }
-                                            )
-                                        }
-                                    }
+                                    ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.M3)
                                 }
                             }
                         }
@@ -11269,11 +11425,7 @@ private fun BoxScope.TerminalNowPlaying(
         label = "term_blink"
     )
     val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val lyricsState = rememberLazyListState()
     val cIdx = activeLyricIndex.coerceIn(0, (lyrics.size - 1).coerceAtLeast(0))
-    LaunchedEffect(cIdx, synced) {
-        if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
-    }
     val mono = PlexMonoFamily
 
     Box(
@@ -11392,36 +11544,7 @@ private fun BoxScope.TerminalNowPlaying(
                 if (lyrics.isEmpty()) {
                     Text("// no lyrics available", color = TermDim, fontFamily = mono, fontSize = AppType.Body, modifier = Modifier.align(Alignment.Center))
                 } else {
-                    LazyColumn(
-                        state = lyricsState,
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(lyrics.size) { i ->
-                            val line = lyrics[i]
-                            val active = synced && i == cIdx
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(line.timeMs) }
-                            ) {
-                                Text(
-                                    "[" + formatClock(line.timeMs) + "]",
-                                    color = TermGreen.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.5f)),
-                                    fontFamily = mono,
-                                    fontSize = AppType.Label
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    (if (active) "> " else "") + line.text,
-                                    color = TermGreen.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.7f)),
-                                    fontFamily = mono,
-                                    fontSize = AppType.Body,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
+                    ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.TERMINAL)
                 }
             }
 
@@ -11541,11 +11664,7 @@ private fun BoxScope.BlueprintNowPlaying(
     var showLyrics by showLyricsState
     var showUpNext by showUpNextState
     val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val lyricsState = rememberLazyListState()
     val cIdx = activeLyricIndex.coerceIn(0, (lyrics.size - 1).coerceAtLeast(0))
-    LaunchedEffect(cIdx, synced, showLyrics) {
-        if (showLyrics && synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
-    }
     val mono = PlexMonoFamily
     val currentLine = if (synced && lyrics.isNotEmpty()) lyrics[cIdx].text else "—"
 
@@ -11652,28 +11771,12 @@ private fun BoxScope.BlueprintNowPlaying(
 
             // Lirik (opsional, lewat tombol LYRICS)
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)) {
                 if (showLyrics) {
                     if (lyrics.isEmpty()) {
                         Text("NO LYRICS", color = BpDim, fontFamily = mono, fontSize = AppType.Label, modifier = Modifier.align(Alignment.Center))
                     } else {
-                        LazyColumn(
-                            state = lyricsState,
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(lyrics.size) { i ->
-                                val line = lyrics[i]
-                                val active = synced && i == cIdx
-                                Text(
-                                    text = line.text,
-                                    color = Color.White.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.7f)),
-                                    fontSize = if (active) AppType.BodyLarge else AppType.Body,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(line.timeMs) }
-                                )
-                            }
-                        }
+                        ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.BLUEPRINT)
                     }
                 }
             }
@@ -11982,80 +12085,14 @@ private fun BoxScope.DefaultNowPlaying(
                         }
                     } else {
                         Box(
-                            modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 360.dp).aspectRatio(1f).npSurface(RoundedCornerShape(AppRadius.thumbLg), AppRadius.thumbLg, NeuSurfaceType.CONCAVE, 8.dp),
+                            modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 360.dp).aspectRatio(1f)
+                                .then(if (NeuEnabled) Modifier.npSurface(RoundedCornerShape(AppRadius.thumbLg), AppRadius.thumbLg, NeuSurfaceType.CONCAVE, 8.dp) else Modifier),
                             contentAlignment = Alignment.Center
                         ) {
                             if (lyrics.isEmpty()) {
                                 Text("No lyrics found for this song.", color = TextMuted, fontSize = AppType.BodyLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
-                            } else if (!synced) {
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    items(lyrics.size, key = { "ly_$it" }) { idx ->
-                                        Text(
-                                            text = lyrics[idx].text,
-                                            color = TextPrimary.copy(alpha = 0.9f),
-                                            fontSize = AppType.Title,
-                                            lineHeight = 24.sp,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
                             } else {
-                                val centerIdx = activeLyricIndex.coerceIn(0, lyrics.lastIndex)
-                                AnimatedContent(
-                                    targetState = centerIdx,
-                                    transitionSpec = {
-                                        (slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(220)))
-                                            .togetherWith(slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { -it / 6 } + fadeOut(tween(180)))
-                                    },
-                                    label = "SyncedLyricsLine"
-                                ) { cIdx ->
-                                    val prevLine = if (cIdx > 0) lyrics[cIdx - 1] else null
-                                    val currLine = lyrics[cIdx]
-                                    val nextLine = if (cIdx < lyrics.lastIndex) lyrics[cIdx + 1] else null
-
-                                    Column(
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                                        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        prevLine?.let {
-                                            Text(
-                                                text = it.text,
-                                                color = TextMuted.copy(alpha = 0.55f),
-                                                fontSize = AppType.Headline,
-                                                lineHeight = 26.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.fillMaxWidth().noRippleClickable { onSeek(it.timeMs) }
-                                            )
-                                        }
-                                        Text(
-                                            text = currLine.text,
-                                            color = AccentMint,
-                                            fontSize = AppType.Display,
-                                            lineHeight = 35.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.fillMaxWidth().noRippleClickable { onSeek(currLine.timeMs) }
-                                        )
-                                        nextLine?.let {
-                                            Text(
-                                                text = it.text,
-                                                color = TextMuted.copy(alpha = 0.55f),
-                                                fontSize = AppType.Headline,
-                                                lineHeight = 26.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                textAlign = TextAlign.Center,
-                                                modifier = Modifier.fillMaxWidth().noRippleClickable { onSeek(it.timeMs) }
-                                            )
-                                        }
-                                    }
-                                }
+                                ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, if (NeuEnabled) LyricStyle.SOFT else LyricStyle.GLASS)
                             }
                         }
                     }
@@ -12712,18 +12749,8 @@ private fun BraunNowPlaying(
             verticalArrangement = Arrangement.Center
         ) {
             if (showLyrics) {
-                val first = if (synced) activeLyricIndex else 0
                 if (lyrics.isEmpty()) Text("Lirik tidak tersedia", color = TextMuted, fontSize = AppType.BodyLarge)
-                lyrics.drop(first).take(4).forEachIndexed { i, line ->
-                    Text(
-                        line.text,
-                        color = if (i == 0 && synced) TextPrimary else TextMuted,
-                        fontSize = AppType.Title,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(vertical = 5.dp)
-                    )
-                }
+                else ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.BRAUN)
             }
         }
 
@@ -13050,25 +13077,11 @@ private fun ZineNowPlaying(
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxWidth().clipToBounds()) {
+                    Box(Modifier.fillMaxSize().padding(top = 14.dp), contentAlignment = Alignment.Center) {
                         if (lyrics.isEmpty()) {
                             Text("Lirik tidak tersedia", color = TextMuted, fontFamily = FontFamily.Monospace)
-                        }
-                        lyrics.drop(if (synced) activeLyricIndex else 0).take(6).forEachIndexed { i, line ->
-                            val current = i == 0 && synced
-                            Text(
-                                line.text,
-                                color = if (current) OnAccent else TextPrimary,
-                                fontSize = AppType.Title,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .padding(vertical = 4.dp)
-                                    .background(if (current) AccentMint else Color.Transparent)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                        } else {
+                            ThemedLyricList(lyrics, activeLyricIndex, synced, onSeek, LyricStyle.ZINE)
                         }
                     }
                 }
