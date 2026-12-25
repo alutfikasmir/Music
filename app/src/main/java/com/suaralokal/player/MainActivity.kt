@@ -2795,8 +2795,8 @@ private fun MusicAppRoot(
                     // Latar sudah tergambar sampai tepi bawah; di sini hanya isinya yang dijauhkan dari sudut layar
                     .then(
                         if (navAttached()) Modifier.padding(
-                            start = 4.dp,
-                            end = 4.dp,
+                            start = 14.dp,
+                            end = 14.dp,
                             top = 2.dp,
                             bottom = maxOf(navBottomInset, 16.dp)
                         ) else Modifier
@@ -6729,7 +6729,7 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(if (navAttached()) 52.dp else 64.dp)
-            .padding(horizontal = 8.dp, vertical = if (navAttached()) 4.dp else 7.dp)
+            .padding(horizontal = if (navAttached()) 12.dp else 8.dp, vertical = if (navAttached()) 4.dp else 7.dp)
             .pointerInput(navTabs) {
                 fun selectFromX(x: Float) {
                     val w = size.width.toFloat().coerceAtLeast(1f)
