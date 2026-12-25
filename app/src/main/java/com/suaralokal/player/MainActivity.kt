@@ -423,6 +423,9 @@ private fun blendColors(a: Color, b: Color, ratioB: Float): Color {
 private var TextPrimary by mutableStateOf(Color(0xFFF5F5F5))
 private var TextMuted by mutableStateOf(Color(0xFF9499A0))
 private val DangerRed = Color(0xFFFF6B6B)
+// Transparansi popup (setting, menu, Up Next): 1f = solid. Turunkan jika ingin tembus pandang.
+private const val SHEET_GLASS_ALPHA = 1f
+// Kegelapan scrim di belakang popup: 0f = tidak gelap, 1f = hitam penuh
 private val SheetScrim = Color.Black.copy(alpha = 0.62f)
 private object AppRadius {
     val thumbSm: Dp get() = when {
@@ -611,7 +614,7 @@ private fun GlassFloatingSheet(
                         when {
                             ExpressiveEnabled -> SurfaceContainerHighest
                             SwissEnabled || VinylEnabled || CassetteEnabled -> SheetGlassBg
-                            else -> SheetGlassBg.copy(alpha = 0.96f)
+                            else -> SheetGlassBg.copy(alpha = SHEET_GLASS_ALPHA)
                         }
                     )
                     .let { if (ExpressiveEnabled && !AmoledEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), shape) }
@@ -6985,7 +6988,7 @@ private fun NowPlayingFullScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .clip(FloatingSheetShape)
-                    .background(SheetGlassBg.copy(alpha = 0.96f))
+                    .background(SheetGlassBg.copy(alpha = SHEET_GLASS_ALPHA))
                     .border(GlassBorderWidth, glassBorderBrush(), FloatingSheetShape)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
