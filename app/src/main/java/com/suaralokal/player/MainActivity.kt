@@ -9776,7 +9776,7 @@ private fun LyricRow(
         LyricStyle.GLASS -> InterFontFamily
         LyricStyle.VINYL -> SourceSerifFamily
         LyricStyle.CASSETTE, LyricStyle.TERMINAL, LyricStyle.BLUEPRINT -> PlexMonoFamily
-        LyricStyle.M3 -> NunitoFamily
+        LyricStyle.M3 -> JakartaFamily
         LyricStyle.SWISS -> ArchivoFamily
         else -> null
     }
@@ -12470,7 +12470,7 @@ private fun BoxScope.DefaultNowPlaying(
                 MorphingPlayPauseButton(
                     isPlaying = isPlaying,
                     onClick = onPlayPause,
-                    containerColor = if (ExpressiveEnabled) AccentMint else SurfaceElevated,
+                    containerColor = if (ExpressiveEnabled) AccentMint else GlassFill,
                     iconTint = if (ExpressiveEnabled) OnAccent else TextPrimary,
                     size = 82.dp
                 )
