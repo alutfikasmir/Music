@@ -262,6 +262,16 @@ private fun saveUiStyleMode(context: Context, mode: UiStyleMode) {
         .apply()
 }
 
+// Permukaan tombol & panel: soft UI memakai neumorphic, tema lain tetap glass seperti sebelumnya
+private fun Modifier.npSurface(
+    shape: androidx.compose.ui.graphics.Shape,
+    radius: Dp,
+    type: NeuSurfaceType = NeuSurfaceType.CONVEX,
+    offset: Dp = 4.dp
+): Modifier =
+    if (NeuEnabled) this.neumorphicSurface(type, cornerRadius = radius, offset = offset)
+    else this.clip(shape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), shape)
+
 private fun Modifier.neumorphicSurface(
     type: NeuSurfaceType = NeuSurfaceType.FLAT,
     cornerRadius: Dp = 18.dp,
@@ -7876,19 +7886,19 @@ private fun CassetteNowPlaying(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).background(if (isFavorite) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (isFavorite) AccentMint else GlassBorder, RoundedCornerShape(6.dp)).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
                 HeartOutlineIcon(if (isFavorite) AccentMint else TextMuted, isFavorite, 18.dp)
             }
-            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).background(if (isShuffle) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (isShuffle) AccentMint else GlassBorder, RoundedCornerShape(6.dp)).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
                 ShuffleIcon(if (isShuffle) AccentMint else TextMuted, 18.dp)
             }
-            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).background(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else GlassBorder, RoundedCornerShape(6.dp)).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
                 RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
             }
-            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).background(if (showLyrics) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (showLyrics) AccentMint else GlassBorder, RoundedCornerShape(6.dp)).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) {
                 LyricsMinimalIcon(if (showLyrics) AccentMint else TextMuted, 18.dp)
             }
-            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)).background(if (showUpNext) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (showUpNext) AccentMint else GlassBorder, RoundedCornerShape(6.dp)).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) {
                 QueueMinimalIcon(if (showUpNext) AccentMint else TextMuted, 18.dp)
             }
         }
@@ -9311,6 +9321,22 @@ private fun JumpToPlayingIcon(tint: Color, size: Dp) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+// Sel grid Swiss: aktif = latar hitam dengan ikon putih (dibalik), nonaktif = latar polos dengan ikon hitam
+@Composable
+private fun SwissUtilCell(
+    modifier: Modifier,
+    active: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit
+) {
+    val bg by animateColorAsState(if (active) TextPrimary else BgMatte, tween(150), label = "SwissUtilBg")
+    val tint by animateColorAsState(if (active) BgMatte else TextPrimary, tween(150), label = "SwissUtilTint")
+    Box(
+        modifier = modifier.background(bg).bounceClick(onClick),
+        contentAlignment = Alignment.Center
+    ) { icon(tint) }
+}
+
 @Composable
 private fun BoxScope.SwissNowPlaying(
     song: Song,
@@ -9751,19 +9777,19 @@ private fun BoxScope.SwissNowPlaying(
                         letterSpacing = 1.1.sp,
                         modifier = Modifier.noRippleClickable { showUpNext = true }
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.noRippleClickable(onToggleFavorite)) {
-                            HeartOutlineIcon(if (isFavorite) AccentMint else TextMuted, isFavorite, 16.dp)
+                    Row(
+                        modifier = Modifier.height(34.dp).border(1.dp, GlassBorder, RoundedCornerShape(0.dp)),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SwissUtilCell(Modifier.size(width = 40.dp, height = 34.dp), isFavorite, onToggleFavorite) { c -> HeartOutlineIcon(c, isFavorite, 16.dp) }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(GlassBorder))
+                        SwissUtilCell(Modifier.size(width = 40.dp, height = 34.dp), isShuffle, onToggleShuffle) { c -> ShuffleIcon(c, 16.dp) }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(GlassBorder))
+                        SwissUtilCell(Modifier.size(width = 40.dp, height = 34.dp), repeatMode != Player.REPEAT_MODE_OFF, onToggleRepeat) { c ->
+                            RepeatIcon(c, 16.dp, repeatMode == Player.REPEAT_MODE_ONE)
                         }
-                        Box(modifier = Modifier.noRippleClickable(onToggleShuffle)) {
-                            ShuffleIcon(if (isShuffle) AccentMint else TextMuted, 16.dp)
-                        }
-                        Box(modifier = Modifier.noRippleClickable(onToggleRepeat)) {
-                            RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, 16.dp, repeatMode == Player.REPEAT_MODE_ONE)
-                        }
-                        Box(modifier = Modifier.noRippleClickable { showLyrics = !showLyrics }) {
-                            LyricsMinimalIcon(if (showLyrics) AccentMint else TextMuted, 16.dp)
-                        }
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(GlassBorder))
+                        SwissUtilCell(Modifier.size(width = 40.dp, height = 34.dp), showLyrics, { showLyrics = !showLyrics }) { c -> LyricsMinimalIcon(c, 16.dp) }
                     }
                 }
                 HorizontalDivider(thickness = 1.dp, color = GlassBorder)
@@ -10266,19 +10292,19 @@ private fun BoxScope.VinylNowPlaying(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(34.dp).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(if (isFavorite) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (isFavorite) AccentMint else GlassBorder, CircleShape).bounceClick(onToggleFavorite), contentAlignment = Alignment.Center) {
                         HeartOutlineIcon(if (isFavorite) AccentMint else TextMuted, isFavorite, 18.dp)
                     }
-                    Box(modifier = Modifier.size(34.dp).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(if (isShuffle) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (isShuffle) AccentMint else GlassBorder, CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
                         ShuffleIcon(if (isShuffle) AccentMint else TextMuted, 18.dp)
                     }
-                    Box(modifier = Modifier.size(34.dp).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else GlassBorder, CircleShape).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
                         RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextMuted, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
                     }
-                    Box(modifier = Modifier.size(34.dp).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(if (showLyrics) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (showLyrics) AccentMint else GlassBorder, CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) {
                         LyricsMinimalIcon(if (showLyrics) AccentMint else TextMuted, 18.dp)
                     }
-                    Box(modifier = Modifier.size(34.dp).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(34.dp).clip(CircleShape).background(if (showUpNext) AccentMint.copy(alpha = 0.14f) else SurfaceSolid).border(1.dp, if (showUpNext) AccentMint else GlassBorder, CircleShape).bounceClick { showUpNext = true }, contentAlignment = Alignment.Center) {
                         QueueMinimalIcon(if (showUpNext) AccentMint else TextMuted, 18.dp)
                     }
                 }
@@ -10919,7 +10945,7 @@ private fun BoxScope.DefaultNowPlaying(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).npSurface(CircleShape, 22.dp).bounceClick(onDismiss), contentAlignment = Alignment.Center) {
                         ChevronDownIcon(TextPrimary, 22.dp)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -10930,7 +10956,7 @@ private fun BoxScope.DefaultNowPlaying(
                             }
                         }
                     }
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).npSurface(CircleShape, 22.dp).bounceClick(onOpenMoreSheet), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(TextPrimary, 20.dp)
                     }
                 }
@@ -11077,8 +11103,7 @@ private fun BoxScope.DefaultNowPlaying(
                         }
                     } else {
                         Box(
-                            modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 360.dp).aspectRatio(1f).clip(RoundedCornerShape(AppRadius.thumbLg))
-                                .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.thumbLg)),
+                            modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 360.dp).aspectRatio(1f).npSurface(RoundedCornerShape(AppRadius.thumbLg), AppRadius.thumbLg, NeuSurfaceType.CONCAVE, 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             if (lyrics.isEmpty()) {
@@ -11198,7 +11223,7 @@ private fun BoxScope.DefaultNowPlaying(
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), CircleShape).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(44.dp).npSurface(CircleShape, 22.dp).bounceClick(onAddToPlaylistClick), contentAlignment = Alignment.Center) {
                         PlusIcon(TextPrimary, 21.dp)
                     }
                 }
@@ -11552,10 +11577,10 @@ private fun BoxScope.DefaultNowPlaying(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 val shuffleTint by animateColorAsState(if (isShuffle) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "ShuffleTint")
                 val repeatTint by animateColorAsState(if (repeatMode != Player.REPEAT_MODE_OFF) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "RepeatTint")
-                val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(180), label = "LyricsTint")
-                val queueTint by animateColorAsState(if (showUpNext) AccentMint else TextMuted, tween(180), label = "QueueTint")
+                val lyricsTint by animateColorAsState(if (showLyrics) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "LyricsTint")
+                val queueTint by animateColorAsState(if (showUpNext) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "QueueTint")
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).let { if (ExpressiveEnabled) it.clip(RoundedCornerShape(AppRadius.pill)).background(SecondaryContainer) else it.npSurface(RoundedCornerShape(AppRadius.pill), AppRadius.pill, NeuSurfaceType.CONCAVE, 4.dp) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) { ShuffleIcon(shuffleTint, 21.dp) }
@@ -11569,7 +11594,7 @@ private fun BoxScope.DefaultNowPlaying(
                     }
                 }
                 Row(
-                    modifier = Modifier.height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) TertiaryContainer else GlassFill).let { if (ExpressiveEnabled) it else it.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)) }.padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).let { if (ExpressiveEnabled) it.clip(RoundedCornerShape(AppRadius.pill)).background(TertiaryContainer) else it.npSurface(RoundedCornerShape(AppRadius.pill), AppRadius.pill, NeuSurfaceType.CONCAVE, 4.dp) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) { LyricsMinimalIcon(lyricsTint, 21.dp) }
@@ -12140,7 +12165,6 @@ private fun ZineNowPlaying(
                                     model = rememberArtworkRequest(it, targetSize = 180.dp),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    colorFilter = photocopyFilter,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -12230,7 +12254,7 @@ private fun ZineNowPlaying(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ZineButton(onToggleFavorite, Modifier.size(40.dp, 36.dp), borderWidth = 0.dp) {
+                ZineButton(onToggleFavorite, Modifier.size(40.dp, 36.dp), fill = if (isFavorite) AccentMint.copy(alpha = 0.14f) else Color.Transparent) {
                     HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 20.dp)
                 }
                 Text(
@@ -12243,7 +12267,7 @@ private fun ZineNowPlaying(
                         .border(1.dp, TextPrimary.copy(alpha = 0.5f))
                         .padding(horizontal = 16.dp, vertical = 6.dp)
                 )
-                ZineButton({ showLyrics = !showLyrics }, Modifier.size(40.dp, 36.dp), borderWidth = 0.dp) {
+                ZineButton({ showLyrics = !showLyrics }, Modifier.size(40.dp, 36.dp), fill = if (showLyrics) AccentMint.copy(alpha = 0.14f) else Color.Transparent) {
                     LyricsMinimalIcon(if (showLyrics) AccentMint else TextPrimary, 20.dp)
                 }
             }
