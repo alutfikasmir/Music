@@ -1068,6 +1068,9 @@ private fun applyThemePalette(
         } else {
             if (isLight) Color(0xFF52634F) else Color(0xFFB9CCB4)
         }
+        // Simpan primer M3 sebagai aksen utama agar komponen yang memakai AccentMint ikut warna M3
+        AccentMint = primary
+        OnAccent = onPri
         val onSec = if (isLight) Color(0xFFFFFFFF) else Color(0xFF253423)
         val tertiary = if (useArtwork) {
             shiftColorHue(primary, 52f, satScale = 0.58f, valScale = if (isLight) 0.62f else 0.84f)
@@ -4234,9 +4237,9 @@ private fun SwipeableSongRow(
             AlbumArtBox(uri = song.albumArtUri, size = 48.dp, radius = AppRadius.thumbSm, seedText = song.title)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    if (SwissEnabled) song.title.uppercase() else song.title,
+                    song.title,
                     color = if (isActive) AccentMint else TextPrimary,
-                    fontSize = if (SwissEnabled) 14.sp else 15.sp,
+                    fontSize = 15.sp,
                     fontWeight = when {
                         SwissEnabled && isActive -> FontWeight.Black
                         SwissEnabled -> FontWeight.Bold
@@ -4248,10 +4251,10 @@ private fun SwipeableSongRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (SwissEnabled) song.artist.uppercase() else song.artist,
+                    song.artist,
                     color = TextMuted,
-                    fontSize = if (SwissEnabled) 11.sp else 13.sp,
-                    letterSpacing = if (SwissEnabled) 0.4.sp else 0.sp,
+                    fontSize = 13.sp,
+                    letterSpacing = 0.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -6698,19 +6701,19 @@ private fun MiniPlayerBar(
         ) { current ->
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    if (SwissEnabled) current.title.uppercase() else current.title,
+                    current.title,
                     color = TextPrimary,
-                    fontSize = if (SwissEnabled) 14.sp else 15.sp,
+                    fontSize = 15.sp,
                     fontWeight = if (SwissEnabled) FontWeight.Black else FontWeight.SemiBold,
-                    letterSpacing = if (SwissEnabled) (-0.3).sp else 0.sp,
+                    letterSpacing = if (SwissEnabled) (-0.2).sp else 0.sp,
                     maxLines = 1,
                     modifier = Modifier.basicMarquee()
                 )
                 Text(
-                    if (SwissEnabled) current.artist.uppercase() else current.artist,
+                    current.artist,
                     color = TextMuted,
-                    fontSize = if (SwissEnabled) 11.sp else 13.sp,
-                    letterSpacing = if (SwissEnabled) 0.5.sp else 0.sp,
+                    fontSize = 13.sp,
+                    letterSpacing = 0.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -10757,26 +10760,6 @@ private fun BoxScope.ExpressiveNowPlaying(
     var isNpDragging by isNpDraggingState
             val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
             val totalInQueue = queue.size.coerceAtLeast(1)
-            val waveTransition = rememberInfiniteTransition(label = "M3eWavePhase")
-            val wavePhase by waveTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = (2f * Math.PI).toFloat(),
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1900, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "M3eWavePhaseVal"
-            )
-            val waveAmp by animateFloatAsState(
-                targetValue = if (isPlaying) 1f else 0f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                label = "M3eWaveAmp"
-            )
-            val playBtnCorner by animateDpAsState(
-                targetValue = if (isPlaying) 24.dp else 44.dp,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                label = "M3ePlayMorph"
-            )
             var playPressed by remember { mutableStateOf(false) }
             val playPressMorph by animateFloatAsState(
                 targetValue = if (playPressed) 1f else 0f,
@@ -10989,50 +10972,38 @@ private fun BoxScope.ExpressiveNowPlaying(
 
                     Spacer(Modifier.weight(0.7f))
 
-                    // 3. Expressive Track Info + Morphing Favorite Pill
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    // 3. Judul & artis di tengah
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f).padding(end = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = song.title,
-                                color = TextPrimary,
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.6).sp,
-                                maxLines = 1,
-                                modifier = Modifier.basicMarquee()
-                            )
-                            Text(
-                                text = song.artist,
-                                color = SecondaryAccent,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.noRippleClickable(onArtistClick)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(if (isFavorite) CircleShape else RoundedCornerShape(18.dp))
-                                .background(if (isFavorite) PrimaryContainer else SurfaceContainerHigh)
-                                .bounceClick(onToggleFavorite),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            HeartOutlineIcon(if (isFavorite) OnPrimaryContainer else TextPrimary, isFavorite, 22.dp)
-                        }
+                        Text(
+                            text = song.title,
+                            color = TextPrimary,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.6).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = song.artist,
+                            color = TextPrimary.copy(alpha = 0.78f),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().noRippleClickable(onArtistClick)
+                        )
                     }
 
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(22.dp))
 
-                    // 4. M3E Wavy Animated Progress Slider (ripples while playing, springs straight on pause)
+                    // 4. Progress bar gaya referensi: track tebal, thumb vertikal, sisa waktu di kanan
                     var isDraggingSlider by remember(song.id) { mutableStateOf(false) }
                     var sliderDragValue by remember(song.id) { mutableFloatStateOf(0f) }
                     val playbackProgress = if (durationMs > 0) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
@@ -11042,7 +11013,8 @@ private fun BoxScope.ExpressiveNowPlaying(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(34.dp)
+                            .padding(horizontal = 6.dp)
+                            .height(36.dp)
                             .pointerInput(song.id, durationMs) {
                                 detectTapGestures { offset ->
                                     val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -11070,47 +11042,38 @@ private fun BoxScope.ExpressiveNowPlaying(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
+                        Canvas(modifier = Modifier.fillMaxWidth().height(32.dp)) {
                             val cy = size.height / 2f
                             val trackW = size.width
-                            val activeW = (shownProgress.coerceIn(0f, 1f) * trackW)
-                            val inactiveStart = (activeW + 8.dp.toPx()).coerceAtMost(trackW)
+                            val trackH = 14.dp.toPx()
+                            val thumbW = 6.dp.toPx()
+                            val thumbH = 30.dp.toPx()
+                            val gap = 6.dp.toPx()
+                            val activeW = shownProgress.coerceIn(0f, 1f) * trackW
+                            val thumbX = activeW.coerceIn(thumbW / 2f, (trackW - thumbW / 2f).coerceAtLeast(thumbW / 2f))
+                            val radius = CornerRadius(trackH / 2f, trackH / 2f)
 
-                            // Inactive flat tonal track
-                            if (inactiveStart < trackW) {
-                                drawLine(
-                                    color = SurfaceContainerHighest,
-                                    start = Offset(inactiveStart, cy),
-                                    end = Offset(trackW, cy),
-                                    strokeWidth = 4.5.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                            // Active expressive wavy track
-                            if (activeW > 2f) {
-                                val path = Path()
-                                val ampPx = 3.8.dp.toPx() * waveAmp
-                                val wavelength = 28.dp.toPx()
-                                val step = 4f
-                                var x = 0f
-                                while (x <= activeW) {
-                                    val y = cy + sin((x / wavelength) * (2f * Math.PI.toFloat()) - wavePhase) * ampPx
-                                    if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
-                                    x += step
-                                }
-                                drawPath(
-                                    path = path,
+                            // Track sisa (terang)
+                            drawRoundRect(
+                                color = SurfaceContainerHighest,
+                                topLeft = Offset(0f, cy - trackH / 2f),
+                                size = Size(trackW, trackH),
+                                cornerRadius = radius
+                            )
+                            // Bagian terputar (gelap), berhenti sebelum thumb dengan celah
+                            val playedEnd = (thumbX - thumbW / 2f - gap).coerceAtLeast(0f)
+                            if (playedEnd > 0f) {
+                                drawRoundRect(
                                     color = AccentMint,
-                                    style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                    topLeft = Offset(0f, cy - trackH / 2f),
+                                    size = Size(playedEnd, trackH),
+                                    cornerRadius = radius
                                 )
                             }
-                            // M3E capsule thumb
-                            val thumbW = 5.dp.toPx()
-                            val thumbH = 24.dp.toPx()
-                            val tx = activeW.coerceIn(thumbW / 2f, (trackW - thumbW / 2f).coerceAtLeast(thumbW / 2f))
+                            // Thumb vertikal
                             drawRoundRect(
                                 color = AccentMint,
-                                topLeft = Offset(tx - thumbW / 2f, cy - thumbH / 2f),
+                                topLeft = Offset(thumbX - thumbW / 2f, cy - thumbH / 2f),
                                 size = Size(thumbW, thumbH),
                                 cornerRadius = CornerRadius(thumbW / 2f, thumbW / 2f)
                             )
@@ -11118,18 +11081,18 @@ private fun BoxScope.ExpressiveNowPlaying(
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = formatTime(shownPositionMs),
-                            color = TextMuted,
+                            color = TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                         )
                         Text(
-                            text = formatTime(durationMs),
+                            text = "-" + formatTime((durationMs - shownPositionMs).coerceAtLeast(0L)),
                             color = TextMuted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -11137,31 +11100,31 @@ private fun BoxScope.ExpressiveNowPlaying(
                         )
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(22.dp))
 
-                    // 5. M3E Connected Expressive Transport Button Group
+                    // 5. Transport: previous - play - next (tonal untuk prev/next, primer untuk play)
                     Row(
-                        modifier = Modifier.fillMaxWidth().height(84.dp),
+                        modifier = Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(68.dp)
-                                .clip(RoundedCornerShape(topStart = 34.dp, bottomStart = 34.dp, topEnd = 16.dp, bottomEnd = 16.dp))
-                                .background(AccentMint)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(SecondaryContainer)
                                 .bounceClick(onPrev),
                             contentAlignment = Alignment.Center
                         ) {
-                            PrevFillIcon(OnAccent, 24.dp)
+                            PrevFillIcon(OnSecondaryContainer, 26.dp)
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1.35f)
-                                .height(84.dp)
+                                .fillMaxHeight()
                                 .clip(RoundedCornerShape(playShownCorner))
-                                .background(TertiaryAccent)
+                                .background(AccentMint)
                                 .bounceClickPressable(onPlayPause, { playPressed = it }),
                             contentAlignment = Alignment.Center
                         ) {
@@ -11173,53 +11136,74 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 },
                                 label = "M3ePlayPauseMorph"
                             ) { playing ->
-                                if (playing) PauseFillIcon(OnTertiary, 30.dp) else PlayFillIcon(OnTertiary, 30.dp)
+                                if (playing) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
                             }
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(68.dp)
-                                .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 34.dp, bottomEnd = 34.dp))
-                                .background(AccentMint)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(SecondaryContainer)
                                 .bounceClick(onNext),
                             contentAlignment = Alignment.Center
                         ) {
-                            NextFillIcon(OnAccent, 24.dp)
+                            NextFillIcon(OnSecondaryContainer, 26.dp)
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    // 6. Shuffle & repeat sebagai pill tonal
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val repeatOn = repeatMode != Player.REPEAT_MODE_OFF
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(if (isShuffle) TertiaryContainer else SecondaryContainer)
+                                .bounceClick(onToggleShuffle),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ShuffleIcon(if (isShuffle) OnTertiaryContainer else OnSecondaryContainer, 22.dp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(if (repeatOn) TertiaryContainer else SecondaryContainer)
+                                .bounceClick(onToggleRepeat),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            RepeatIcon(if (repeatOn) OnTertiaryContainer else OnSecondaryContainer, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                        }
+                    }
 
-                    // 6. M3E Tonal Pill Utility Dock
+                    // 7. Dock bawah: like, lirik, tambah playlist, antrean
+                    Spacer(Modifier.height(16.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 6.dp)
                             .clip(RoundedCornerShape(28.dp))
                             .background(SurfaceContainerLow)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .clip(if (isShuffle) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (isShuffle) TertiaryContainer else Color.Transparent)
-                                .bounceClick(onToggleShuffle),
+                                .clip(if (isFavorite) CircleShape else RoundedCornerShape(14.dp))
+                                .background(if (isFavorite) PrimaryContainer else Color.Transparent)
+                                .bounceClick(onToggleFavorite),
                             contentAlignment = Alignment.Center
                         ) {
-                            ShuffleIcon(if (isShuffle) OnTertiaryContainer else TextMuted, 19.dp)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(if (repeatMode != Player.REPEAT_MODE_OFF) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (repeatMode != Player.REPEAT_MODE_OFF) TertiaryContainer else Color.Transparent)
-                                .bounceClick(onToggleRepeat),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) OnTertiaryContainer else TextMuted, 19.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                            HeartOutlineIcon(if (isFavorite) OnPrimaryContainer else TextPrimary, isFavorite, 19.dp)
                         }
                         Box(
                             modifier = Modifier
@@ -11229,7 +11213,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .bounceClick { showLyrics = !showLyrics },
                             contentAlignment = Alignment.Center
                         ) {
-                            LyricsMinimalIcon(if (showLyrics) OnPrimaryContainer else TextMuted, 19.dp)
+                            LyricsMinimalIcon(if (showLyrics) OnPrimaryContainer else TextPrimary, 19.dp)
                         }
                         Box(
                             modifier = Modifier
@@ -11238,7 +11222,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .bounceClick(onAddToPlaylistClick),
                             contentAlignment = Alignment.Center
                         ) {
-                            PlusIcon(TextMuted, 19.dp)
+                            PlusIcon(TextPrimary, 19.dp)
                         }
                         Box(
                             modifier = Modifier
@@ -11248,7 +11232,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .bounceClick { showUpNext = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            QueueMinimalIcon(if (showUpNext) OnSecondaryContainer else TextMuted, 19.dp)
+                            QueueMinimalIcon(if (showUpNext) OnSecondaryContainer else TextPrimary, 19.dp)
                         }
                     }
 
