@@ -24,6 +24,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -2740,9 +2742,19 @@ private fun MusicAppRoot(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = if (navAttached()) 0.dp else if (NeuEnabled) 20.dp else 16.dp, end = if (navAttached()) 0.dp else if (NeuEnabled) 20.dp else 16.dp, top = if (navAttached()) 0.dp else if (NeuEnabled) 14.dp else 10.dp, bottom = if (navAttached()) 0.dp else if (ExpressiveEnabled) 16.dp else if (NeuEnabled) 14.dp else 10.dp)
+                .then(
+                    if (navAttached()) Modifier
+                    else Modifier
+                        .navigationBarsPadding()
+                        .padding(
+                            start = if (NeuEnabled) 20.dp else 16.dp,
+                            end = if (NeuEnabled) 20.dp else 16.dp,
+                            top = if (NeuEnabled) 14.dp else 10.dp,
+                            bottom = if (ExpressiveEnabled) 16.dp else if (NeuEnabled) 14.dp else 10.dp
+                        )
+                )
         ) {
+            val attachedBorderBrush = glassBorderBrush()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2756,13 +2768,38 @@ private fun MusicAppRoot(
                         ) else it
                             .clip(dockShape())
                             .background(GlassFill)
-                            .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, glassBorderBrush(), dockShape()) }
+                            .let { m ->
+                                when {
+                                    ExpressiveEnabled -> m
+                                    // Menempel: hanya garis atas, sisi & bawah dibuang agar tidak terpotong sudut layar
+                                    navAttached() -> m.drawWithContent {
+                                        drawContent()
+                                        val w = GlassBorderWidth.toPx()
+                                        val outline = dockShape().createOutline(
+                                            Size(size.width + w * 4, size.height + w * 4), layoutDirection, this
+                                        )
+                                        translate(left = -w * 2) {
+                                            drawOutline(outline, attachedBorderBrush, style = Stroke(width = w * 2))
+                                        }
+                                    }
+                                    else -> m.border(GlassBorderWidth, glassBorderBrush(), dockShape())
+                                }
+                            }
                     }
                     .animateContentSize(
                         animationSpec = spring(
                             dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.85f,
                             stiffness = Spring.StiffnessMediumLow
                         )
+                    )
+                    // Latar sudah tergambar sampai tepi bawah; di sini hanya isinya yang dijauhkan dari sudut layar
+                    .then(
+                        if (navAttached()) Modifier.padding(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = 2.dp,
+                            bottom = maxOf(navBottomInset, 16.dp)
+                        ) else Modifier
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -6512,7 +6549,7 @@ private fun MiniPlayerBar(
                 scaleX = miniSwipeScale
                 scaleY = miniSwipeScale
             }
-            .height(68.dp)
+            .height(if (navAttached()) 64.dp else 68.dp)
             .pointerInput(song.id) {
                 val hThreshold = 34.dp.toPx()
                 val hMax = 46.dp.toPx()
@@ -6691,8 +6728,8 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .padding(horizontal = 8.dp, vertical = 7.dp)
+            .height(if (navAttached()) 56.dp else 64.dp)
+            .padding(horizontal = 8.dp, vertical = if (navAttached()) 6.dp else 7.dp)
             .pointerInput(navTabs) {
                 fun selectFromX(x: Float) {
                     val w = size.width.toFloat().coerceAtLeast(1f)
