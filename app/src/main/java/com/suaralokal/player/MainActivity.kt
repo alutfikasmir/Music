@@ -11656,7 +11656,12 @@ private fun BraunTickSeekbar(progress: Float, onDrag: (Float) -> Unit, onDone: (
 }
 
 @Composable
-private fun BraunSwitch(active: Boolean, onClick: () -> Unit) {
+private fun BraunSwitch(
+    active: Boolean,
+    onClick: () -> Unit,
+    icon: (@Composable (Color) -> Unit)? = null
+) {
+    val iconTint by animateColorAsState(if (active) AccentMint else TextMuted, tween(200), label = "BraunSwitchIcon")
     val trackColor = if (active) AccentMint else SurfaceElevated
     val knobAlign = if (active) Alignment.CenterEnd else Alignment.CenterStart
     Box(
@@ -11675,8 +11680,11 @@ private fun BraunSwitch(active: Boolean, onClick: () -> Unit) {
                 .size(26.dp)
                 .clip(CircleShape)
                 .background(if (active) OnAccent else SurfaceSolid)
-                .border(1.dp, if (active) Color.Transparent else GlassBorder, CircleShape)
-        )
+                .border(1.dp, if (active) Color.Transparent else GlassBorder, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            icon?.invoke(iconTint)
+        }
     }
 }
 
@@ -11889,8 +11897,6 @@ private fun BraunNowPlaying(
         }
 
         // 7. Baris status hardware (polos & proporsional)
-        val heartTint by animateColorAsState(if (isFavorite) AccentMint else TextMuted, tween(200), label = "BraunHeartTint")
-        val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(200), label = "BraunLyricsTint")
         Row(
             Modifier.fillMaxWidth().padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -11898,11 +11904,9 @@ private fun BraunNowPlaying(
             // Kiri: ikon like lalu switch. Kanan: switch lalu ikon lirik (simetris)
             Row(
                 Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                HeartOutlineIcon(heartTint, isFavorite, 20.dp)
-                BraunSwitch(isFavorite, onToggleFavorite)
+                BraunSwitch(isFavorite, onToggleFavorite) { c -> HeartOutlineIcon(c, isFavorite, 14.dp) }
             }
             Text(
                 "UP NEXT",
@@ -11922,9 +11926,7 @@ private fun BraunNowPlaying(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
-                BraunSwitch(showLyrics) { showLyrics = !showLyrics }
-                Spacer(Modifier.width(10.dp))
-                LyricsMinimalIcon(lyricsTint, 20.dp)
+                BraunSwitch(showLyrics, { showLyrics = !showLyrics }) { c -> LyricsMinimalIcon(c, 14.dp) }
             }
         }
     }
