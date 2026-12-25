@@ -8476,7 +8476,6 @@ private fun ThemedEqSlider(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 // Kurva dasar "mirip iPhone 12": bass sedikit hangat, mid netral, treble lebih jernih.
 // Apple tidak mempublikasikan kurva EQ-nya, jadi ini pendekatan, bukan salinan persis.
 private fun iphone12Db(freqHz: Int): Float = when {
@@ -8500,6 +8499,7 @@ private fun applyIphone12Profile() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsEqualizerSheet(
     themeMode: ThemeMode,
