@@ -5084,9 +5084,9 @@ private fun PlaylistDetailFullScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Seret ikon di kanan untuk mengatur urutan", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("Drag the icon on the right to reorder", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(
-                "Selesai",
+                "Done",
                 color = AccentMint,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -5153,7 +5153,7 @@ private fun PlaylistDetailFullScreen(
                     onRemoveSong(s.id)
                 }
                 if (customOrder) {
-                    ConceptMenuRow("Ubah urutan", TextPrimary, icon = { DragHandleIcon(TextPrimary, 17.dp) }) {
+                    ConceptMenuRow("Reorder songs", TextPrimary, icon = { DragHandleIcon(TextPrimary, 17.dp) }) {
                         songToRemove = null
                         reorderMode = true
                     }
@@ -5185,7 +5185,7 @@ private fun PlaylistDetailFullScreen(
                 }
                 ConceptMenuRow("Sort songs", TextPrimary, icon = { SortIcon(TextPrimary, 17.dp) }) { showMenu = false; showSortSheet = true }
                 if (!isReadOnly && songs.size > 1) {
-                    ConceptMenuRow("Ubah urutan (seret)", TextPrimary, icon = { DragHandleIcon(TextPrimary, 17.dp) }) {
+                    ConceptMenuRow("Reorder songs", TextPrimary, icon = { DragHandleIcon(TextPrimary, 17.dp) }) {
                         showMenu = false
                         selectedIds = emptySet()
                         customOrder = true
