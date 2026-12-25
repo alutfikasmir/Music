@@ -110,6 +110,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalFocusManager
@@ -3271,14 +3272,7 @@ private fun HomeScreen(
 
         todayMix?.let { mix ->
             item(key = "home_mix") {
-                if (ExpressiveEnabled) {
-                    M3eMixHero(
-                        songs = mix.songs,
-                        onPlay = { onPlayMix(mix) },
-                        onOpen = { onOpenMixPage(mix) },
-                        onSongClick = { index -> onSongClick(mix.songs, index, mix.title) }
-                    )
-                } else {
+                run {
                 Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Today's Mix", color = TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.SemiBold)
                     Row(
@@ -9023,13 +9017,7 @@ private fun rememberArtworkRequest(uri: Uri?, targetSize: Dp? = null, crossfade:
 @Composable
 private fun AlbumArtBox(uri: Uri?, size: Dp, radius: Dp, seedText: String = "default") {
     val request = rememberArtworkRequest(uri, targetSize = size)
-    val artShape = if (ExpressiveEnabled && size >= 120.dp) {
-        ExpressiveOrganicShape(lobes = 4, amplitude = 0.055f)
-    } else if (ExpressiveEnabled && size >= 48.dp) {
-        RoundedCornerShape(radius.coerceAtLeast(14.dp))
-    } else {
-        RoundedCornerShape(radius)
-    }
+    val artShape = RoundedCornerShape(if (ExpressiveEnabled && size >= 48.dp) radius.coerceAtLeast(14.dp) else radius)
     Box(
         modifier = Modifier.size(size).clip(artShape).background(SurfaceElevated),
         contentAlignment = Alignment.Center
@@ -10771,6 +10759,8 @@ private fun BoxScope.ExpressiveNowPlaying(
     var showUpNext by showUpNextState
     var npDragY by npDragYState
     var isNpDragging by isNpDraggingState
+    // Cover dibatasi juga oleh tinggi layar agar jarak di sekitarnya tetap terjaga
+    val coverMaxSize = minOf(304f, LocalConfiguration.current.screenHeightDp * 0.36f).dp
             val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
             val totalInQueue = queue.size.coerceAtLeast(1)
             var playPressed by remember { mutableStateOf(false) }
@@ -10810,7 +10800,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         .fillMaxSize()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 22.dp, vertical = 12.dp)
+                        .padding(horizontal = 22.dp, vertical = 16.dp)
                         .pointerInput(showLyrics) {
                             if (!showLyrics) {
                                 detectVerticalDragGestures(
@@ -10879,7 +10869,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         }
                     }
 
-                    Spacer(Modifier.weight(0.7f))
+                    Spacer(Modifier.weight(1f).heightIn(min = 20.dp))
 
                     // 2. M3E Organic Morphing Cover Art / Borderless Tonal Lyrics
                     var coverDragX by remember(song.id) { mutableFloatStateOf(0f) }
@@ -10899,8 +10889,8 @@ private fun BoxScope.ExpressiveNowPlaying(
                         if (!lyricsMode) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 380.dp)
+                                    .fillMaxWidth(0.84f)
+                                    .widthIn(max = coverMaxSize)
                                     .aspectRatio(1f)
                                     .graphicsLayer {
                                         translationX = coverAnimX
@@ -10988,7 +10978,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         }
                     }
 
-                    Spacer(Modifier.weight(0.7f))
+                    Spacer(Modifier.weight(1f).heightIn(min = 20.dp))
 
                     // 3. Judul & artis di tengah
                     Column(
@@ -11019,7 +11009,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         )
                     }
 
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(20.dp))
 
                     // 4. Progress bar gaya referensi: track tebal, thumb vertikal, sisa waktu di kanan
                     var isDraggingSlider by remember(song.id) { mutableStateOf(false) }
@@ -11064,9 +11054,9 @@ private fun BoxScope.ExpressiveNowPlaying(
                             val cy = size.height / 2f
                             val trackW = size.width
                             val trackH = 14.dp.toPx()
-                            val thumbW = 6.dp.toPx()
-                            val thumbH = 30.dp.toPx()
-                            val gap = 6.dp.toPx()
+                            val thumbW = 4.dp.toPx()
+                            val thumbH = 28.dp.toPx()
+                            val gap = 4.dp.toPx()
                             val activeW = shownProgress.coerceIn(0f, 1f) * trackW
                             val thumbX = activeW.coerceIn(thumbW / 2f, (trackW - thumbW / 2f).coerceAtLeast(thumbW / 2f))
                             val radius = CornerRadius(trackH / 2f, trackH / 2f)
@@ -11086,6 +11076,14 @@ private fun BoxScope.ExpressiveNowPlaying(
                                     topLeft = Offset(0f, cy - trackH / 2f),
                                     size = Size(playedEnd, trackH),
                                     cornerRadius = radius
+                                )
+                            }
+                            // Titik akhir pada bagian sisa, seperti referensi
+                            if (playedEnd > 0f || thumbX < trackW - 12.dp.toPx()) {
+                                drawCircle(
+                                    color = AccentMint,
+                                    radius = 3.dp.toPx(),
+                                    center = Offset(trackW - 6.dp.toPx(), cy)
                                 )
                             }
                             // Thumb vertikal
@@ -11118,7 +11116,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                         )
                     }
 
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(20.dp))
 
                     // 5. Transport: previous - play - next (tonal untuk prev/next, primer untuk play)
                     Row(
@@ -11131,11 +11129,11 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(SecondaryContainer)
+                                .background(SurfaceContainerHighest)
                                 .bounceClick(onPrev),
                             contentAlignment = Alignment.Center
                         ) {
-                            PrevFillIcon(OnSecondaryContainer, 26.dp)
+                            PrevFillIcon(TextPrimary, 26.dp)
                         }
                         Box(
                             modifier = Modifier
@@ -11162,11 +11160,11 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(SecondaryContainer)
+                                .background(SurfaceContainerHighest)
                                 .bounceClick(onNext),
                             contentAlignment = Alignment.Center
                         ) {
-                            NextFillIcon(OnSecondaryContainer, 26.dp)
+                            NextFillIcon(TextPrimary, 26.dp)
                         }
                     }
 
@@ -11182,22 +11180,22 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(if (isShuffle) TertiaryContainer else SecondaryContainer)
+                                .background(if (isShuffle) TertiaryContainer else SurfaceContainerHighest)
                                 .bounceClick(onToggleShuffle),
                             contentAlignment = Alignment.Center
                         ) {
-                            ShuffleIcon(if (isShuffle) OnTertiaryContainer else OnSecondaryContainer, 22.dp)
+                            ShuffleIcon(if (isShuffle) OnTertiaryContainer else TextPrimary, 22.dp)
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(if (repeatOn) TertiaryContainer else SecondaryContainer)
+                                .background(if (repeatOn) TertiaryContainer else SurfaceContainerHighest)
                                 .bounceClick(onToggleRepeat),
                             contentAlignment = Alignment.Center
                         ) {
-                            RepeatIcon(if (repeatOn) OnTertiaryContainer else OnSecondaryContainer, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                            RepeatIcon(if (repeatOn) OnTertiaryContainer else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
                         }
                     }
 
@@ -11208,7 +11206,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                             .fillMaxWidth()
                             .padding(horizontal = 6.dp)
                             .clip(RoundedCornerShape(28.dp))
-                            .background(SurfaceContainerLow)
+                            .background(SecondaryContainer)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
