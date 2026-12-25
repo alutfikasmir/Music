@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.suaralokal.player
 
 import android.Manifest
@@ -11580,7 +11581,7 @@ private fun BoxScope.DefaultNowPlaying(
                 val lyricsTint by animateColorAsState(if (showLyrics) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "LyricsTint")
                 val queueTint by animateColorAsState(if (showUpNext) (if (NeuEnabled) SecondaryAccent else AccentMint) else TextMuted, tween(180), label = "QueueTint")
                 Row(
-                    modifier = Modifier.height(48.dp).let { if (ExpressiveEnabled) it.clip(RoundedCornerShape(AppRadius.pill)).background(SecondaryContainer) else it.npSurface(RoundedCornerShape(AppRadius.pill), AppRadius.pill, NeuSurfaceType.CONCAVE, 4.dp) }.padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).let { if (ExpressiveEnabled) it.clip(RoundedCornerShape(AppRadius.pill)).background(SecondaryContainer) else it.npSurface(RoundedCornerShape(AppRadius.pill), AppRadius.pill.dp, NeuSurfaceType.CONCAVE, 4.dp) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) { ShuffleIcon(shuffleTint, 21.dp) }
@@ -11594,7 +11595,7 @@ private fun BoxScope.DefaultNowPlaying(
                     }
                 }
                 Row(
-                    modifier = Modifier.height(48.dp).let { if (ExpressiveEnabled) it.clip(RoundedCornerShape(AppRadius.pill)).background(TertiaryContainer) else it.npSurface(RoundedCornerShape(AppRadius.pill), AppRadius.pill, NeuSurfaceType.CONCAVE, 4.dp) }.padding(horizontal = 8.dp),
+                    modifier = Modifier.height(48.dp).let { if (ExpressiveEnabled) it.clip(RoundedCornerShape(AppRadius.pill)).background(TertiaryContainer) else it.npSurface(RoundedCornerShape(AppRadius.pill), AppRadius.pill.dp, NeuSurfaceType.CONCAVE, 4.dp) }.padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(modifier = Modifier.size(44.dp).clip(CircleShape).bounceClick { showLyrics = !showLyrics }, contentAlignment = Alignment.Center) { LyricsMinimalIcon(lyricsTint, 21.dp) }
