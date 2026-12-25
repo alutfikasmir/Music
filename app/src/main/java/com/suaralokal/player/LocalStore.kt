@@ -95,7 +95,7 @@ object LocalStore {
         val pos = p.getLong(KEY_LAST_POS_MS, 0L).coerceAtLeast(0L)
         val qRaw = p.getString(KEY_LAST_QUEUE, "").orEmpty()
         val queueIds = if (qRaw.isBlank()) listOf(songId) else qRaw.split(",").mapNotNull { it.toLongOrNull() }
-        val source = p.getString(KEY_LAST_SOURCE, "Library").orEmpty().ifBlank { "Library" }
+        val source = p.getString(KEY_LAST_SOURCE, context.getString(R.string.library)).orEmpty().ifBlank { context.getString(R.string.library) }
         return LastSession(songId, pos, queueIds, source)
     }
 
@@ -181,7 +181,7 @@ object LocalStore {
     ): List<CustomPlaylist> {
         val pl = CustomPlaylist(
             id = UUID.randomUUID().toString(),
-            name = name.trim().ifBlank { "New Playlist" },
+            name = name.trim().ifBlank { context.getString(R.string.default_playlist_name) },
             songIds = initialSongIds.distinct()
         )
         val updated = getPlaylists(context) + pl
@@ -361,9 +361,9 @@ fun loadDeviceSongs(context: Context, minDurationMs: Long = 0L): List<Song> {
             result.add(
                 Song(
                     id = id,
-                    title = cursor.getString(titleCol).orEmpty().ifBlank { "Unknown" },
-                    artist = cursor.getString(artistCol).orEmpty().ifBlank { "Unknown artist" },
-                    album = cursor.getString(albumCol).orEmpty().ifBlank { "Unknown album" },
+                    title = cursor.getString(titleCol).orEmpty().ifBlank { context.getString(R.string.unknown) },
+                    artist = cursor.getString(artistCol).orEmpty().ifBlank { context.getString(R.string.unknown_artist) },
+                    album = cursor.getString(albumCol).orEmpty().ifBlank { context.getString(R.string.unknown_album) },
                     durationMs = duration,
                     uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id),
                     albumArtUri = if (albumId > 0) ContentUris.withAppendedId(artBase, albumId) else null,
@@ -419,12 +419,12 @@ fun buildFolderGroups(songs: List<Song>): List<FolderGroup> =
         )
     }.sortedBy { it.name.lowercase() }
 
-fun buildTodayMix(songs: List<Song>): MixPlaylist? {
+fun buildTodayMix(context: Context, songs: List<Song>): MixPlaylist? {
     if (songs.size < 3) return null
     val picked = songs.shuffled().take(30)
     return MixPlaylist(id = "today_mix",
-        title = "Today's Mix",
-        subtitle = "${picked.size} tracks picked for you",
+        title = context.getString(R.string.today_s_mix),
+        subtitle = context.getString(R.string.tracks_picked_for_you, picked.size),
         songs = picked
     )
 }
