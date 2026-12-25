@@ -1184,6 +1184,32 @@ private fun applyThemePalette(
             TertiaryAccent = tertiary
             OnTertiary = onTer
         }
+        // Palet seragam semua layar M3E: latar sama dengan Now Playing, satu keluarga warna aksen
+        val light = mode == ThemeMode.LIGHT
+        val page = blendColors(SurfaceContainerLowest, AccentMint, if (isAmoled) 0.14f else if (light) 0.20f else 0.34f)
+        // Kartu dibuat lebih terang (light) atau lebih gelap (dark) dari latar agar teks tetap jelas
+        val card = if (light) blendColors(Color.White, AccentMint, 0.04f) else blendColors(page, Color.Black, 0.35f)
+        val button = blendColors(page, AccentMint, 0.22f)
+        BgMatte = page
+        SurfaceSolid = card
+        SurfaceElevated = card
+        GlassFill = card
+        SheetGlassBg = card
+        SurfaceContainerLow = card
+        SurfaceContainerHigh = card
+        SurfaceContainerHighest = button
+        SecondaryContainer = button
+        OnSecondaryContainer = TextPrimary
+        TertiaryContainer = button
+        OnTertiaryContainer = TextPrimary
+        TertiaryAccent = AccentMint
+        OnTertiary = OnAccent
+        if (!light) {
+            TextPrimary = Color(0xFFF0F3EC)
+            TextMuted = Color(0xFFDAE0D5)
+        }
+        OnSecondaryContainer = TextPrimary
+        OnTertiaryContainer = TextPrimary
         return
     }
 
@@ -2813,7 +2839,7 @@ private fun MusicAppRoot(
                             borderWidth = 1.dp
                         ) else it
                             .clip(dockShape())
-                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+                            .background(if (ExpressiveEnabled) AccentMint else GlassFill)
                             .let { m ->
                                 when {
                                     ExpressiveEnabled -> m
@@ -3438,7 +3464,7 @@ private fun LibraryScreen(
                         if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.PRESSED, cornerRadius = 22.dp, offset = 4.dp)
                         else it
                             .clip(RoundedCornerShape(AppRadius.pill))
-                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+                            .background(if (ExpressiveEnabled) AccentMint else GlassFill)
                             .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                     }
                     .padding(4.dp)
@@ -3495,7 +3521,7 @@ private fun LibraryScreen(
                             if (NeuEnabled) it.neumorphicSurface(NeuSurfaceType.FLAT, cornerRadius = 18.dp, offset = 3.dp, accentBorder = true, borderWidth = 1.dp)
                             else it
                                 .clip(RoundedCornerShape(AppRadius.pill))
-                                .background(if (ExpressiveEnabled) AccentMint else TextPrimary.copy(alpha = 0.06f))
+                                .background(if (ExpressiveEnabled) OnAccent else TextPrimary.copy(alpha = 0.06f))
                                 .let { m -> if (ExpressiveEnabled) m else m.border(0.75.dp, TextPrimary.copy(alpha = 0.45f), RoundedCornerShape(AppRadius.pill)) }
                         }
                 )
@@ -3504,7 +3530,7 @@ private fun LibraryScreen(
                     tabs.forEach { tab ->
                         val active = filter == tab
                         val textColor by animateColorAsState(
-                            targetValue = if (ExpressiveEnabled) (if (active) OnAccent else OnSecondaryContainer) else if (active) TextPrimary else TextMuted,
+                            targetValue = if (ExpressiveEnabled) (if (active) AccentMint else OnAccent) else if (active) TextPrimary else TextMuted,
                             animationSpec = tween(180),
                             label = "LibTabText"
                         )
@@ -3636,11 +3662,11 @@ private fun LibraryScreen(
                                                 listState.animateScrollToItem(activeSongIndex)
                                             }
                                         }
-                                        .background(if (ExpressiveEnabled) TertiaryContainer else GlassFill)
+                                        .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
                                         .border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    JumpToPlayingIcon(tint = if (ExpressiveEnabled) OnTertiaryContainer else TextPrimary, size = 14.dp)
+                                    JumpToPlayingIcon(tint = if (ExpressiveEnabled) OnSecondaryContainer else TextPrimary, size = 14.dp)
                                 }
                             }
                             Row(
@@ -5694,7 +5720,7 @@ private fun ArtistDetailFullScreen(
                                 .height(46.dp)
                                 .clip(RoundedCornerShape(AppRadius.pill))
                                 .bounceClick { onShuffleAll(sortedSongs) }
-                                .background(GlassFill)
+                                .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
                                 .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
@@ -5730,7 +5756,7 @@ private fun ArtistDetailFullScreen(
             ) {
                 Text("Songs", color = TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.SemiBold)
                 Row(
-                    modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
+                    modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -5952,7 +5978,7 @@ private fun AlbumDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick(onBack).background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
                         ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
                     }
                 }
@@ -5974,7 +6000,7 @@ private fun AlbumDetailFullScreen(
                         modifier = Modifier.weight(1f).height(48.dp)
                             
                             .clip(RoundedCornerShape(AppRadius.pill)).bounceClick { onShuffleAll(sortedSongs) }
-                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
+                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                     ) {
                         ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
@@ -5988,7 +6014,7 @@ private fun AlbumDetailFullScreen(
                 ) {
                     Text("Tracks", color = TextPrimary, fontSize = AppType.Title, fontWeight = FontWeight.SemiBold)
                     Row(
-                        modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
+                        modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showSortSheet = true }.background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -6189,7 +6215,7 @@ private fun SongShelfLimited(
                         modifier = Modifier.width(114.dp).height(132.dp)
                             
                             .clip(RoundedCornerShape(AppRadius.control)).bounceClick(onViewAll)
-                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.control)),
+                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.control)),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                     ) {
                         ChevronRightIcon(tint = TextPrimary, size = 24.dp); Spacer(Modifier.height(8.dp))
@@ -6281,7 +6307,7 @@ private fun FullSongListSheet(
                                     sortAsc -> sortAsc = false
                                     else -> { sortOption = null; sortAsc = true }
                                 }
-                            }.clip(RoundedCornerShape(AppRadius.pill)).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
+                            }.clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
@@ -6848,7 +6874,7 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                             .border(1.dp, TextPrimary, RoundedCornerShape(0.dp))
                         else -> it
                             .clip(RoundedCornerShape(AppRadius.dockInner))
-                            .background(if (ExpressiveEnabled) AccentMint else TextPrimary.copy(alpha = 0.08f))
+                            .background(if (ExpressiveEnabled) OnAccent else TextPrimary.copy(alpha = 0.08f))
                             .let { m -> if (ExpressiveEnabled) m else m.border(GlassBorderWidth, AccentMint.copy(alpha = 0.18f), RoundedCornerShape(AppRadius.dockInner)) }
                     }
                 }
@@ -6894,8 +6920,8 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
     val iconTint by animateColorAsState(
         targetValue = when {
             active && (SwissEnabled || BraunEnabled || ZineEnabled) -> OnAccent
-            active -> if (ExpressiveEnabled) OnAccent else AccentMint
-            else -> TextMuted
+            active -> AccentMint
+            else -> if (ExpressiveEnabled) OnAccent else TextMuted
         },
         animationSpec = tween(if (SwissEnabled) 90 else 180),
         label = "NavIconTint"
@@ -6909,7 +6935,7 @@ private fun NavIconItem(active: Boolean, onClick: () -> Unit, modifier: Modifier
         }
         if (!SwissEnabled && !ZineEnabled) {
             Spacer(Modifier.height(4.dp))
-            Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(if (ExpressiveEnabled) OnAccent else AccentMint))
+            Box(modifier = Modifier.size(4.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }.clip(CircleShape).background(AccentMint))
         }
     }
 }
@@ -10774,8 +10800,8 @@ private fun BoxScope.ExpressiveNowPlaying(
     )
     // Di light mode nada tonal dibuat lebih kuat agar tiap tombol terpisah jelas dari latar,
     // seperti pada dark mode
-    val tonalAmount = if (SurfaceContainerLowest.luminance() > 0.5f) 0.36f else 0.24f
-    val tonalSurface = blendColors(pageBg, TextPrimary, tonalAmount)
+    val tonalAmount = 0.22f
+    val tonalSurface = blendColors(pageBg, AccentMint, tonalAmount)
             val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
             val totalInQueue = queue.size.coerceAtLeast(1)
             var playPressed by remember { mutableStateOf(false) }
@@ -10838,7 +10864,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(SurfaceContainerHigh)
+                                .background(tonalSurface)
                                 .bounceClick(onDismiss),
                             contentAlignment = Alignment.Center
                         ) {
@@ -10876,7 +10902,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(SurfaceContainerHigh)
+                                .background(tonalSurface)
                                 .bounceClick(onOpenMoreSheet),
                             contentAlignment = Alignment.Center
                         ) {
@@ -11198,75 +11224,73 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(if (isShuffle) TertiaryContainer else tonalSurface)
+                                .background(if (isShuffle) AccentMint else tonalSurface)
                                 .bounceClick(onToggleShuffle),
                             contentAlignment = Alignment.Center
                         ) {
-                            ShuffleIcon(if (isShuffle) OnTertiaryContainer else TextPrimary, 22.dp)
+                            ShuffleIcon(if (isShuffle) OnAccent else TextPrimary, 22.dp)
                         }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(if (repeatOn) TertiaryContainer else tonalSurface)
+                                .background(if (repeatOn) AccentMint else tonalSurface)
                                 .bounceClick(onToggleRepeat),
                             contentAlignment = Alignment.Center
                         ) {
-                            RepeatIcon(if (repeatOn) OnTertiaryContainer else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                            RepeatIcon(if (repeatOn) OnAccent else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
                         }
                     }
 
-                    // 7. Dock bawah: like, lirik, tambah playlist, antrean
+                    // 7. Balok bawah: like, tambah playlist, lirik, antrean
                     Spacer(Modifier.height(16.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 6.dp)
                             .clip(RoundedCornerShape(28.dp))
-                            .background(SecondaryContainer)
+                            .background(AccentMint)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(if (isFavorite) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (isFavorite) AccentMint else tonalSurface)
+                                .weight(1f)
+                                .height(48.dp)
                                 .bounceClick(onToggleFavorite),
                             contentAlignment = Alignment.Center
                         ) {
-                            HeartOutlineIcon(if (isFavorite) OnAccent else TextPrimary, isFavorite, 19.dp)
+                            HeartOutlineIcon(OnAccent, isFavorite, 21.dp)
                         }
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(if (showLyrics) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (showLyrics) AccentMint else tonalSurface)
-                                .bounceClick { showLyrics = !showLyrics },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LyricsMinimalIcon(if (showLyrics) OnAccent else TextPrimary, 19.dp)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .weight(1f)
+                                .height(48.dp)
                                 .bounceClick(onAddToPlaylistClick),
                             contentAlignment = Alignment.Center
                         ) {
-                            PlusIcon(TextPrimary, 19.dp)
+                            PlusIcon(OnAccent, 21.dp)
                         }
                         Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(if (showUpNext) CircleShape else RoundedCornerShape(14.dp))
-                                .background(if (showUpNext) AccentMint else tonalSurface)
+                                .weight(1f)
+                                .height(48.dp)
+                                .bounceClick { showLyrics = !showLyrics },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LyricsMinimalIcon(OnAccent, 21.dp)
+                            if (showLyrics) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(4.dp).clip(CircleShape).background(OnAccent))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
                                 .bounceClick { showUpNext = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            QueueMinimalIcon(if (showUpNext) OnAccent else TextPrimary, 19.dp)
+                            QueueMinimalIcon(OnAccent, 21.dp)
+                            if (showUpNext) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).size(4.dp).clip(CircleShape).background(OnAccent))
                         }
                     }
 
