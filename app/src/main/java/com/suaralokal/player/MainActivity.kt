@@ -11055,19 +11055,22 @@ private fun BoxScope.ExpressiveNowPlaying(
                             val trackW = size.width
                             val trackH = 14.dp.toPx()
                             val thumbW = 4.dp.toPx()
-                            val thumbH = 28.dp.toPx()
-                            val gap = 4.dp.toPx()
+                            val thumbH = 40.dp.toPx()
+                            val gap = 5.dp.toPx()
                             val activeW = shownProgress.coerceIn(0f, 1f) * trackW
                             val thumbX = activeW.coerceIn(thumbW / 2f, (trackW - thumbW / 2f).coerceAtLeast(thumbW / 2f))
                             val radius = CornerRadius(trackH / 2f, trackH / 2f)
 
-                            // Track sisa (terang)
-                            drawRoundRect(
-                                color = SurfaceContainerHighest,
-                                topLeft = Offset(0f, cy - trackH / 2f),
-                                size = Size(trackW, trackH),
-                                cornerRadius = radius
-                            )
+                            // Track sisa (terang): dimulai setelah celah di kanan thumb
+                            val remainingStart = (thumbX + thumbW / 2f + gap).coerceAtMost(trackW)
+                            if (remainingStart < trackW) {
+                                drawRoundRect(
+                                    color = SurfaceContainerHighest,
+                                    topLeft = Offset(remainingStart, cy - trackH / 2f),
+                                    size = Size(trackW - remainingStart, trackH),
+                                    cornerRadius = radius
+                                )
+                            }
                             // Bagian terputar (gelap), berhenti sebelum thumb dengan celah
                             val playedEnd = (thumbX - thumbW / 2f - gap).coerceAtLeast(0f)
                             if (playedEnd > 0f) {
@@ -11079,7 +11082,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 )
                             }
                             // Titik akhir pada bagian sisa, seperti referensi
-                            if (playedEnd > 0f || thumbX < trackW - 12.dp.toPx()) {
+                            if (remainingStart < trackW - 8.dp.toPx()) {
                                 drawCircle(
                                     color = AccentMint,
                                     radius = 3.dp.toPx(),
