@@ -1627,9 +1627,11 @@ class MainActivity : ComponentActivity() {
                 applyThemePalette(themeMode, useDynamicColor, artworkAccent, uiStyleMode)
             }
 
-            LaunchedEffect(themeMode) {
+            // Warna ikon status & navigation bar mengikuti latar tema yang tampil, bukan mode sistem.
+            // Dengan begitu tema yang selalu gelap (Terminal, Blueprint) tetap punya ikon terang.
+            LaunchedEffect(BgMatte, uiStyleMode) {
                 val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
-                val isLight = themeMode == ThemeMode.LIGHT
+                val isLight = BgMatte.luminance() > 0.5f
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = isLight
                 controller.isAppearanceLightNavigationBars = isLight
@@ -8184,7 +8186,7 @@ private fun CassetteNowPlaying(
                     .weight(1f)
                     .height(74.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF23262B))
+                    .background(blendColors(BgMatte, TextPrimary, 0.12f))
                     .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
                     .bounceClick(onPrev),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -8192,14 +8194,14 @@ private fun CassetteNowPlaying(
             ) {
                 PrevFillIcon(TextPrimary, 20.dp)
                 Spacer(Modifier.height(6.dp))
-                Text("REW", color = TextMuted, fontSize = AppType.Caption, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Text("REW", color = TextPrimary.copy(alpha = 0.8f), fontSize = AppType.Caption, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
             }
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .height(74.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (isPlaying) AccentMint.copy(alpha = 0.14f) else Color(0xFF23262B))
+                    .background(if (isPlaying) AccentMint.copy(alpha = 0.14f) else blendColors(BgMatte, TextPrimary, 0.12f))
                     .border(if (isPlaying) 1.5.dp else 1.dp, if (isPlaying) AccentMint else GlassBorder, RoundedCornerShape(6.dp))
                     .bounceClick(onPlayPause),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -8209,7 +8211,7 @@ private fun CassetteNowPlaying(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (isPlaying) "PAUSE" else "PLAY",
-                    color = if (isPlaying) AccentMint else TextMuted,
+                    color = if (isPlaying) AccentMint else TextPrimary.copy(alpha = 0.8f),
                     fontSize = AppType.Caption,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -8221,7 +8223,7 @@ private fun CassetteNowPlaying(
                     .weight(1f)
                     .height(74.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF23262B))
+                    .background(blendColors(BgMatte, TextPrimary, 0.12f))
                     .border(1.dp, GlassBorder, RoundedCornerShape(6.dp))
                     .bounceClick(onNext),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -8229,7 +8231,7 @@ private fun CassetteNowPlaying(
             ) {
                 NextFillIcon(TextPrimary, 20.dp)
                 Spacer(Modifier.height(6.dp))
-                Text("FWD", color = TextMuted, fontSize = AppType.Caption, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Text("FWD", color = TextPrimary.copy(alpha = 0.8f), fontSize = AppType.Caption, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
             }
         }
 
@@ -10761,6 +10763,8 @@ private fun BoxScope.ExpressiveNowPlaying(
     var isNpDragging by isNpDraggingState
     // Cover dibatasi juga oleh tinggi layar agar jarak di sekitarnya tetap terjaga
     val coverMaxSize = minOf(304f, LocalConfiguration.current.screenHeightDp * 0.36f).dp
+    // Nada permukaan tonal yang selalu kontras dengan latar, di light maupun dark
+    val tonalSurface = blendColors(BgMatte, TextPrimary, 0.12f)
             val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
             val totalInQueue = queue.size.coerceAtLeast(1)
             var playPressed by remember { mutableStateOf(false) }
@@ -10848,7 +10852,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                             )
                             Text(
                                 text = "${activePosInQueue + 1}/$totalInQueue",
-                                color = OnSecondaryContainer.copy(alpha = 0.72f),
+                                color = OnSecondaryContainer,
                                 fontSize = AppType.Caption,
                                 fontWeight = FontWeight.SemiBold,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
@@ -11065,7 +11069,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                             val remainingStart = (thumbX + thumbW / 2f + gap).coerceAtMost(trackW)
                             if (remainingStart < trackW) {
                                 drawRoundRect(
-                                    color = SurfaceContainerHighest,
+                                    color = blendColors(BgMatte, TextPrimary, 0.16f),
                                     topLeft = Offset(remainingStart, cy - trackH / 2f),
                                     size = Size(trackW - remainingStart, trackH),
                                     cornerRadius = radius
@@ -11132,7 +11136,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(SurfaceContainerHighest)
+                                .background(tonalSurface)
                                 .bounceClick(onPrev),
                             contentAlignment = Alignment.Center
                         ) {
@@ -11163,7 +11167,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(SurfaceContainerHighest)
+                                .background(tonalSurface)
                                 .bounceClick(onNext),
                             contentAlignment = Alignment.Center
                         ) {
@@ -11183,7 +11187,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(if (isShuffle) TertiaryContainer else SurfaceContainerHighest)
+                                .background(if (isShuffle) TertiaryContainer else tonalSurface)
                                 .bounceClick(onToggleShuffle),
                             contentAlignment = Alignment.Center
                         ) {
@@ -11194,7 +11198,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(28.dp))
-                                .background(if (repeatOn) TertiaryContainer else SurfaceContainerHighest)
+                                .background(if (repeatOn) TertiaryContainer else tonalSurface)
                                 .bounceClick(onToggleRepeat),
                             contentAlignment = Alignment.Center
                         ) {
