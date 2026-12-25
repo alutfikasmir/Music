@@ -10761,6 +10761,11 @@ private fun BoxScope.ExpressiveNowPlaying(
             val activePosInQueue = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0) }
             val totalInQueue = queue.size.coerceAtLeast(1)
             var playPressed by remember { mutableStateOf(false) }
+            val playBtnCorner by animateDpAsState(
+                targetValue = if (isPlaying) 24.dp else 44.dp,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                label = "M3ePlayMorph"
+            )
             val playPressMorph by animateFloatAsState(
                 targetValue = if (playPressed) 1f else 0f,
                 animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
