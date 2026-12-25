@@ -2888,7 +2888,11 @@ private fun MusicAppRoot(
                 CrossfadeConfig.seconds = it
                 LocalStore.setCrossfadeSeconds(context, it)
             },
-            onEqToggle = { enabled -> eqEnabled = enabled; EqualizerController.setEnabled(enabled) },
+            onEqToggle = { enabled ->
+                eqEnabled = enabled
+                EqualizerController.setEnabled(enabled)
+                if (enabled) applyIphone12Profile()
+            },
             onHideShortChange = { hide ->
                 hideShortAudio = hide
                 LocalStore.setHideShortAudio(context, hide)
@@ -8473,6 +8477,29 @@ private fun ThemedEqSlider(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+// Kurva dasar "mirip iPhone 12": bass sedikit hangat, mid netral, treble lebih jernih.
+// Apple tidak mempublikasikan kurva EQ-nya, jadi ini pendekatan, bukan salinan persis.
+private fun iphone12Db(freqHz: Int): Float = when {
+    freqHz < 90 -> 1.5f
+    freqHz < 250 -> 1.0f
+    freqHz < 1000 -> 0f
+    freqHz < 3000 -> 0.5f
+    freqHz < 6000 -> 1.0f
+    else -> 1.5f
+}
+
+private fun applyIphone12Profile() {
+    val range = EqualizerController.getBandLevelRange()
+    val lo = range.first.toInt()
+    val hi = range.second.toInt()
+    for (i in 0 until EqualizerController.getBandCount()) {
+        val band = i.toShort()
+        val freq = EqualizerController.getCenterFreqHz(band)
+        val millibel = (iphone12Db(freq) * 100).toInt().coerceIn(lo, hi)
+        EqualizerController.setBandLevel(band, millibel.toShort())
+    }
+}
+
 @Composable
 private fun SettingsEqualizerSheet(
     themeMode: ThemeMode,
@@ -8652,6 +8679,12 @@ private fun SettingsEqualizerSheet(
                     if (eqExpanded) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (bandCount > 0) {
+                                Box(
+                                    modifier = Modifier.clip(RoundedCornerShape(AppRadius.pill))
+                                        .background(AccentMint.copy(alpha = if (eqEnabled) 0.14f else 0.06f))
+                                        .let { if (eqEnabled) it.bounceClick { applyIphone12Profile(); refreshTick++ } else it }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
+                                ) { Text("iPhone 12", color = TextPrimary.copy(alpha = if (eqEnabled) 1f else 0.45f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                                 if (presets.isNotEmpty()) {
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         items(presets.size, key = { "pre_$it" }) { idx ->
