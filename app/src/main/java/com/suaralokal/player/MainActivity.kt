@@ -121,6 +121,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -181,9 +182,13 @@ private fun m3eHeaderTracking() = when {
     else -> 0.sp
 }
 private fun activeHeaderFontFamily(): FontFamily = when {
-    ZineEnabled -> FontFamily.Monospace
-    CassetteEnabled -> FontFamily.Monospace
-    VinylEnabled -> FontFamily.Serif
+    ZineEnabled -> SpecialEliteFamily
+    CassetteEnabled -> PlexMonoFamily
+    VinylEnabled -> DmSerifFamily
+    SwissEnabled -> ArchivoFamily
+    BraunEnabled -> BarlowFamily
+    NeuEnabled -> NunitoFamily
+    ExpressiveEnabled -> JakartaFamily
     else -> InterFontFamily
 }
 private fun activeButtonShape(): androidx.compose.ui.graphics.Shape = when {
@@ -1313,6 +1318,47 @@ private val InterFontFamily = FontFamily(
     Font(R.font.inter_bold, FontWeight.Bold),
 )
 
+
+private val ArchivoFamily = FontFamily(
+    Font(R.font.archivo_medium, FontWeight.Medium),
+    Font(R.font.archivo_black, FontWeight.Bold),
+    Font(R.font.archivo_black, FontWeight.Black),
+)
+private val BarlowFamily = FontFamily(
+    Font(R.font.barlow_light, FontWeight.Light),
+    Font(R.font.barlow_regular, FontWeight.Normal),
+    Font(R.font.barlow_medium, FontWeight.Medium),
+)
+private val PlexMonoFamily = FontFamily(
+    Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_mono_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_mono_bold, FontWeight.Bold),
+)
+private val CourierFamily = FontFamily(
+    Font(R.font.courier_prime_regular, FontWeight.Normal),
+    Font(R.font.courier_prime_bold, FontWeight.Bold),
+)
+private val SpecialEliteFamily = FontFamily(
+    Font(R.font.special_elite_regular, FontWeight.Normal),
+)
+private val DmSerifFamily = FontFamily(
+    Font(R.font.dm_serif_display_regular, FontWeight.Normal),
+)
+private val SourceSerifFamily = FontFamily(
+    Font(R.font.source_serif4_regular, FontWeight.Normal),
+    Font(R.font.source_serif4_semibold, FontWeight.SemiBold),
+)
+private val JakartaFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
+)
+private val NunitoFamily = FontFamily(
+    Font(R.font.nunito_regular, FontWeight.Normal),
+    Font(R.font.nunito_semibold, FontWeight.SemiBold),
+)
+
 private val AppTypography = Typography().let { base ->
     base.copy(
         displayLarge = base.displayLarge.copy(fontFamily = InterFontFamily),
@@ -1333,19 +1379,52 @@ private val AppTypography = Typography().let { base ->
     )
 }
 
-private fun activeTypography(): Typography = when {
+// Gaya yang masih memakai Inter (default) diganti ke font tema. Gaya yang sudah eksplisit (Zine, Cassette, Vinyl) tidak berubah.
+private fun TextStyle.withThemeFamily(family: FontFamily): TextStyle =
+    if (fontFamily == InterFontFamily) copy(fontFamily = family) else this
+
+private fun Typography.withThemeFamily(family: FontFamily): Typography = copy(
+    displayLarge = displayLarge.withThemeFamily(family),
+    displayMedium = displayMedium.withThemeFamily(family),
+    displaySmall = displaySmall.withThemeFamily(family),
+    headlineLarge = headlineLarge.withThemeFamily(family),
+    headlineMedium = headlineMedium.withThemeFamily(family),
+    headlineSmall = headlineSmall.withThemeFamily(family),
+    titleLarge = titleLarge.withThemeFamily(family),
+    titleMedium = titleMedium.withThemeFamily(family),
+    titleSmall = titleSmall.withThemeFamily(family),
+    bodyLarge = bodyLarge.withThemeFamily(family),
+    bodyMedium = bodyMedium.withThemeFamily(family),
+    bodySmall = bodySmall.withThemeFamily(family),
+    labelLarge = labelLarge.withThemeFamily(family),
+    labelMedium = labelMedium.withThemeFamily(family),
+    labelSmall = labelSmall.withThemeFamily(family),
+)
+
+private fun activeTypography(): Typography {
+    val base = activeTypographyBase()
+    return when {
+        SwissEnabled -> base.withThemeFamily(ArchivoFamily)
+        BraunEnabled -> base.withThemeFamily(BarlowFamily)
+        NeuEnabled -> base.withThemeFamily(NunitoFamily)
+        ExpressiveEnabled -> base.withThemeFamily(JakartaFamily)
+        else -> base
+    }
+}
+
+private fun activeTypographyBase(): Typography = when {
     ZineEnabled -> AppTypography.copy(
-        displayLarge = AppTypography.displayLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
-        displayMedium = AppTypography.displayMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
-        displaySmall = AppTypography.displaySmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
-        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
-        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
-        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-        titleLarge = AppTypography.titleLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Black),
-        titleMedium = AppTypography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-        labelLarge = AppTypography.labelLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-        labelMedium = AppTypography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold),
-        labelSmall = AppTypography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        displayLarge = AppTypography.displayLarge.copy(fontFamily = SpecialEliteFamily, fontWeight = FontWeight.Black),
+        displayMedium = AppTypography.displayMedium.copy(fontFamily = SpecialEliteFamily, fontWeight = FontWeight.Black),
+        displaySmall = AppTypography.displaySmall.copy(fontFamily = SpecialEliteFamily, fontWeight = FontWeight.Black),
+        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = SpecialEliteFamily, fontWeight = FontWeight.Black),
+        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = SpecialEliteFamily, fontWeight = FontWeight.Black),
+        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = SpecialEliteFamily, fontWeight = FontWeight.Bold),
+        titleLarge = AppTypography.titleLarge.copy(fontFamily = CourierFamily, fontWeight = FontWeight.Black),
+        titleMedium = AppTypography.titleMedium.copy(fontFamily = CourierFamily, fontWeight = FontWeight.Bold),
+        labelLarge = AppTypography.labelLarge.copy(fontFamily = CourierFamily, fontWeight = FontWeight.Bold),
+        labelMedium = AppTypography.labelMedium.copy(fontFamily = CourierFamily, fontWeight = FontWeight.Bold),
+        labelSmall = AppTypography.labelSmall.copy(fontFamily = CourierFamily, fontWeight = FontWeight.Bold)
     )
     SwissEnabled -> AppTypography.copy(
         displayLarge = AppTypography.displayLarge.copy(fontWeight = FontWeight.Black, letterSpacing = (-0.8).sp),
@@ -1357,27 +1436,27 @@ private fun activeTypography(): Typography = when {
         labelLarge = AppTypography.labelLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
     )
     CassetteEnabled -> AppTypography.copy(
-        displayLarge = AppTypography.displayLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
-        displayMedium = AppTypography.displayMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
-        displaySmall = AppTypography.displaySmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
-        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
-        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
-        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold),
-        titleLarge = AppTypography.titleLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
-        titleMedium = AppTypography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold),
-        labelLarge = AppTypography.labelLarge.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
-        labelMedium = AppTypography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
-        labelSmall = AppTypography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
+        displayLarge = AppTypography.displayLarge.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+        displayMedium = AppTypography.displayMedium.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+        displaySmall = AppTypography.displaySmall.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp),
+        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp),
+        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.SemiBold),
+        titleLarge = AppTypography.titleLarge.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+        titleMedium = AppTypography.titleMedium.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.SemiBold),
+        labelLarge = AppTypography.labelLarge.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+        labelMedium = AppTypography.labelMedium.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp),
+        labelSmall = AppTypography.labelSmall.copy(fontFamily = PlexMonoFamily, fontWeight = FontWeight.Medium, letterSpacing = 0.5.sp)
     )
     VinylEnabled -> AppTypography.copy(
-        displayLarge = AppTypography.displayLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
-        displayMedium = AppTypography.displayMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
-        displaySmall = AppTypography.displaySmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
-        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold),
-        titleLarge = AppTypography.titleLarge.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold),
-        titleMedium = AppTypography.titleMedium.copy(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold)
+        displayLarge = AppTypography.displayLarge.copy(fontFamily = DmSerifFamily, fontWeight = FontWeight.Bold),
+        displayMedium = AppTypography.displayMedium.copy(fontFamily = DmSerifFamily, fontWeight = FontWeight.Bold),
+        displaySmall = AppTypography.displaySmall.copy(fontFamily = DmSerifFamily, fontWeight = FontWeight.SemiBold),
+        headlineLarge = AppTypography.headlineLarge.copy(fontFamily = DmSerifFamily, fontWeight = FontWeight.Bold),
+        headlineMedium = AppTypography.headlineMedium.copy(fontFamily = DmSerifFamily, fontWeight = FontWeight.SemiBold),
+        headlineSmall = AppTypography.headlineSmall.copy(fontFamily = DmSerifFamily, fontWeight = FontWeight.SemiBold),
+        titleLarge = AppTypography.titleLarge.copy(fontFamily = SourceSerifFamily, fontWeight = FontWeight.Bold),
+        titleMedium = AppTypography.titleMedium.copy(fontFamily = SourceSerifFamily, fontWeight = FontWeight.SemiBold)
     )
     ExpressiveEnabled -> AppTypography.copy(
         displayLarge = AppTypography.displayLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.0).sp),
