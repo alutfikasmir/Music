@@ -189,10 +189,14 @@ private fun activeHeaderFontFamily(): FontFamily = when {
     BraunEnabled -> BarlowFamily
     NeuEnabled -> NunitoFamily
     ExpressiveEnabled -> JakartaFamily
+    TerminalEnabled -> PlexMonoFamily
+    BlueprintEnabled -> PlexMonoFamily
     else -> InterFontFamily
 }
 private fun activeButtonShape(): androidx.compose.ui.graphics.Shape = when {
     ZineEnabled -> RoundedCornerShape(0.dp)
+    TerminalEnabled -> RoundedCornerShape(0.dp)
+    BlueprintEnabled -> RoundedCornerShape(0.dp)
     BraunEnabled -> CircleShape
     SwissEnabled -> RoundedCornerShape(0.dp)
     CassetteEnabled -> RoundedCornerShape(6.dp)
@@ -207,7 +211,9 @@ private enum class UiStyleMode(val key: String, val label: String) {
     VINYL_ANALOG("vinyl_analog", "Vinyl"),
     CASSETTE_DECK("cassette_deck", "Cassette Deck"),
     BRAUN_SWISS_MINIMAL("braun_swiss_minimal", "Braun Swiss"),
-    ZINE_PHOTOCOPY("zine_photocopy", "Zine Photocopy")
+    ZINE_PHOTOCOPY("zine_photocopy", "Zine Photocopy"),
+    TERMINAL_CRT("terminal_crt", "Terminal CRT"),
+    BLUEPRINT("blueprint", "Blueprint")
 }
 private enum class NeuSurfaceType { FLAT, CONCAVE, CONVEX, PRESSED }
 
@@ -218,6 +224,8 @@ private var VinylEnabled by mutableStateOf(false)
 private var CassetteEnabled by mutableStateOf(false)
 private var BraunEnabled by mutableStateOf(false)
 private var ZineEnabled by mutableStateOf(false)
+private var TerminalEnabled by mutableStateOf(false)
+private var BlueprintEnabled by mutableStateOf(false)
 private var AmoledEnabled by mutableStateOf(false)
 private var NeuLightShadow by mutableStateOf(Color(0xFF363C44))
 private var NeuDarkShadow by mutableStateOf(Color(0xFF1C1F23))
@@ -665,6 +673,8 @@ private fun applyThemePalette(
     CassetteEnabled = uiStyleMode == UiStyleMode.CASSETTE_DECK
     BraunEnabled = uiStyleMode == UiStyleMode.BRAUN_SWISS_MINIMAL
     ZineEnabled = uiStyleMode == UiStyleMode.ZINE_PHOTOCOPY
+    TerminalEnabled = uiStyleMode == UiStyleMode.TERMINAL_CRT
+    BlueprintEnabled = uiStyleMode == UiStyleMode.BLUEPRINT
     AmoledEnabled = mode == ThemeMode.AMOLED
     val isLight = mode == ThemeMode.LIGHT
     val isAmoled = mode == ThemeMode.AMOLED
@@ -1408,6 +1418,7 @@ private fun activeTypography(): Typography {
         BraunEnabled -> base.withThemeFamily(BarlowFamily)
         NeuEnabled -> base.withThemeFamily(NunitoFamily)
         ExpressiveEnabled -> base.withThemeFamily(JakartaFamily)
+        TerminalEnabled -> base.withThemeFamily(PlexMonoFamily)
         else -> base
     }
 }
@@ -7012,6 +7023,72 @@ private fun NowPlayingFullScreen(
                 npDragYState = npDragYState,
                 isNpDraggingState = isNpDraggingState
             )
+        } else if (TerminalEnabled) {
+            TerminalNowPlaying(
+                song = song,
+                sourceName = sourceName,
+                isPlaying = isPlaying,
+                isFavorite = isFavorite,
+                isShuffle = isShuffle,
+                repeatMode = repeatMode,
+                lyrics = lyrics,
+                sleepTimerActive = sleepTimerActive,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                synced = synced,
+                activeLyricIndex = activeLyricIndex,
+                qHaptic = qHaptic,
+                onSeek = onSeek,
+                onDismiss = onDismiss,
+                onPlayPause = onPlayPause,
+                onPrev = onPrev,
+                onNext = onNext,
+                onToggleFavorite = onToggleFavorite,
+                onToggleShuffle = onToggleShuffle,
+                onToggleRepeat = onToggleRepeat,
+                onAddToPlaylistClick = onAddToPlaylistClick,
+                onOpenMoreSheet = onOpenMoreSheet,
+                onArtistClick = onArtistClick,
+                onAlbumClick = onAlbumClick,
+                onOpenSleepTimer = onOpenSleepTimer,
+                showLyricsState = showLyricsState,
+                showUpNextState = showUpNextState,
+                npDragYState = npDragYState,
+                isNpDraggingState = isNpDraggingState
+            )
+        } else if (BlueprintEnabled) {
+            BlueprintNowPlaying(
+                song = song,
+                sourceName = sourceName,
+                isPlaying = isPlaying,
+                isFavorite = isFavorite,
+                isShuffle = isShuffle,
+                repeatMode = repeatMode,
+                lyrics = lyrics,
+                sleepTimerActive = sleepTimerActive,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                synced = synced,
+                activeLyricIndex = activeLyricIndex,
+                qHaptic = qHaptic,
+                onSeek = onSeek,
+                onDismiss = onDismiss,
+                onPlayPause = onPlayPause,
+                onPrev = onPrev,
+                onNext = onNext,
+                onToggleFavorite = onToggleFavorite,
+                onToggleShuffle = onToggleShuffle,
+                onToggleRepeat = onToggleRepeat,
+                onAddToPlaylistClick = onAddToPlaylistClick,
+                onOpenMoreSheet = onOpenMoreSheet,
+                onArtistClick = onArtistClick,
+                onAlbumClick = onAlbumClick,
+                onOpenSleepTimer = onOpenSleepTimer,
+                showLyricsState = showLyricsState,
+                showUpNextState = showUpNextState,
+                npDragYState = npDragYState,
+                isNpDraggingState = isNpDraggingState
+            )
         } else {
             if (!NeuEnabled && NP_PALETTE_BACKGROUND_ENABLED) {
                 NowPlayingPaletteBackground(
@@ -8551,6 +8628,8 @@ private fun SettingsEqualizerSheet(
                                 UiStyleMode.CASSETTE_DECK -> "Gunmetal Walkman retro, reel kaset berputar & LCD amber"
                                 UiStyleMode.BRAUN_SWISS_MINIMAL -> "Industrial minimal, hairline & Signal Orange"
                                 UiStyleMode.ZINE_PHOTOCOPY -> "Fotokopi zine: tinta tegas, bintik toner & aksen crimson"
+                                UiStyleMode.TERMINAL_CRT -> "Teks fosfor hijau, scanline & lirik seperti log"
+                                UiStyleMode.BLUEPRINT -> "Grid biru teknik, sudut crosshair & seekbar penggaris"
                             },
                             color = TextMuted,
                             fontSize = 12.sp
@@ -8594,6 +8673,8 @@ private fun SettingsEqualizerSheet(
                                             UiStyleMode.CASSETTE_DECK -> "Cassette"
                                             UiStyleMode.BRAUN_SWISS_MINIMAL -> "Braun"
                                             UiStyleMode.ZINE_PHOTOCOPY -> "Zine"
+                                            UiStyleMode.TERMINAL_CRT -> "Terminal"
+                                            UiStyleMode.BLUEPRINT -> "Blueprint"
                                         },
                                         color = if (selected) (if (NeuEnabled || SwissEnabled || VinylEnabled) AccentMint else TextPrimary) else TextMuted,
                                         fontSize = 13.sp,
@@ -10996,6 +11077,508 @@ private fun BoxScope.ExpressiveNowPlaying(
                     Spacer(Modifier.height(4.dp))
                 }
             }
+}
+
+// ===== Tema Terminal CRT: latar hitam, teks fosfor hijau, scanline, lirik seperti log =====
+private val TermBg = Color(0xFF060A07)
+private val TermGreen = Color(0xFF7CFF8A)
+private val TermDim = Color(0xFF7CFF8A).copy(alpha = 0.45f)
+
+private fun formatClock(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    return "%02d:%02d".format(total / 60, total % 60)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BoxScope.TerminalNowPlaying(
+    song: Song,
+    sourceName: String,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    isShuffle: Boolean,
+    repeatMode: Int,
+    lyrics: List<LyricLine>,
+    sleepTimerActive: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    synced: Boolean,
+    activeLyricIndex: Int,
+    qHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    onSeek: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    onPlayPause: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onToggleRepeat: () -> Unit,
+    onAddToPlaylistClick: () -> Unit,
+    onOpenMoreSheet: () -> Unit,
+    onArtistClick: () -> Unit,
+    onAlbumClick: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    showLyricsState: MutableState<Boolean>,
+    showUpNextState: MutableState<Boolean>,
+    npDragYState: MutableState<Float>,
+    isNpDraggingState: MutableState<Boolean>
+) {
+    var showLyrics by showLyricsState
+    var showUpNext by showUpNextState
+    val cursor by rememberInfiniteTransition(label = "term_cursor").animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(animation = tween(500), repeatMode = RepeatMode.Reverse),
+        label = "term_blink"
+    )
+    val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val cells = 26
+    val filled = (frac * cells).toInt().coerceIn(0, cells)
+    val bar = "[" + "#".repeat(filled) + "-".repeat(cells - filled) + "]"
+    val lyricsState = rememberLazyListState()
+    val cIdx = activeLyricIndex.coerceIn(0, (lyrics.size - 1).coerceAtLeast(0))
+    LaunchedEffect(cIdx, synced, showLyrics) {
+        if (showLyrics && synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
+    }
+    val mono = FontFamily.Monospace
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(TermBg)
+            .drawWithCache {
+                // Scanline dibangun sekali per ukuran layar, lalu digambar sebagai satu path
+                val step = 4.dp.toPx()
+                val path = Path()
+                var y = 0f
+                while (y < size.height) {
+                    path.moveTo(0f, y)
+                    path.lineTo(size.width, y)
+                    y += step
+                }
+                onDrawWithContent {
+                    drawContent()
+                    drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(width = 1f))
+                }
+            }
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("> NOW_PLAYING", color = TermGreen, fontFamily = mono, fontSize = 13.sp)
+                Spacer(Modifier.weight(1f))
+                Text("[X]", color = TermGreen, fontFamily = mono, fontSize = 13.sp, modifier = Modifier.noRippleClickable(onDismiss))
+                Spacer(Modifier.width(16.dp))
+                Text("[...]", color = TermGreen, fontFamily = mono, fontSize = 13.sp, modifier = Modifier.noRippleClickable(onOpenMoreSheet))
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                song.albumArtUri?.let { uri ->
+                    AsyncImage(
+                        model = rememberArtworkRequest(uri, targetSize = 240.dp),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(96.dp).border(1.dp, TermGreen)
+                    )
+                    Spacer(Modifier.width(14.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "> " + song.title,
+                            color = TermGreen,
+                            fontFamily = mono,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Text(
+                            "_",
+                            color = TermGreen,
+                            fontFamily = mono,
+                            fontSize = 17.sp,
+                            modifier = Modifier.graphicsLayer { alpha = cursor }
+                        )
+                    }
+                    Text(
+                        "ARTIST: " + song.artist,
+                        color = TermDim,
+                        fontFamily = mono,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
+                    )
+                    Text(
+                        "SRC: $sourceName",
+                        color = TermDim,
+                        fontFamily = mono,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Area lirik: tampil seperti log, baris aktif di-scroll otomatis
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (showLyrics) {
+                    if (lyrics.isEmpty()) {
+                        Text("// no lyrics", color = TermDim, fontFamily = mono, fontSize = 13.sp)
+                    } else {
+                        LazyColumn(
+                            state = lyricsState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(lyrics.size) { i ->
+                                val line = lyrics[i]
+                                Text(
+                                    text = "> " + line.text,
+                                    color = TermGreen.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.7f)),
+                                    fontFamily = mono,
+                                    fontSize = if (synced && i == cIdx) 15.sp else 13.sp,
+                                    modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(line.timeMs) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Seekbar teks + waktu
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .pointerInput(song.id, durationMs) {
+                        detectTapGestures { o ->
+                            val f = o.x / size.width.coerceAtLeast(1)
+                            onSeek((f * durationMs.toFloat()).toLong())
+                        }
+                    }
+            ) {
+                Text(bar, color = TermGreen, fontFamily = mono, fontSize = 13.sp, maxLines = 1)
+            }
+            Text(
+                formatClock(positionMs) + " / " + formatClock(durationMs),
+                color = TermDim,
+                fontFamily = mono,
+                fontSize = 12.sp
+            )
+
+            // Transport
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("[<<]", color = TermGreen, fontFamily = mono, fontSize = 16.sp, modifier = Modifier.noRippleClickable(onPrev))
+                Text(
+                    if (isPlaying) "[ || ]" else "[ > ]",
+                    color = TermGreen,
+                    fontFamily = mono,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.noRippleClickable(onPlayPause)
+                )
+                Text("[>>]", color = TermGreen, fontFamily = mono, fontSize = 16.sp, modifier = Modifier.noRippleClickable(onNext))
+            }
+
+            // Utilitas
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val repeatOn = repeatMode != Player.REPEAT_MODE_OFF
+                Text(
+                    if (isShuffle) "[SHF:1]" else "[SHF]",
+                    color = if (isShuffle) TermGreen else TermDim,
+                    fontFamily = mono,
+                    fontSize = 12.sp,
+                    modifier = Modifier.noRippleClickable(onToggleShuffle)
+                )
+                Text(
+                    if (isFavorite) "[FAV:1]" else "[FAV]",
+                    color = if (isFavorite) TermGreen else TermDim,
+                    fontFamily = mono,
+                    fontSize = 12.sp,
+                    modifier = Modifier.noRippleClickable(onToggleFavorite)
+                )
+                Text(
+                    if (showLyrics) "[LYR:1]" else "[LYR]",
+                    color = if (showLyrics) TermGreen else TermDim,
+                    fontFamily = mono,
+                    fontSize = 12.sp,
+                    modifier = Modifier.noRippleClickable { showLyrics = !showLyrics }
+                )
+                Text("[+PL]", color = TermDim, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onAddToPlaylistClick))
+                Text(
+                    if (repeatOn) "[RPT:1]" else "[RPT]",
+                    color = if (repeatOn) TermGreen else TermDim,
+                    fontFamily = mono,
+                    fontSize = 12.sp,
+                    modifier = Modifier.noRippleClickable(onToggleRepeat)
+                )
+            }
+
+            Text(
+                "> UP_NEXT  ^",
+                color = TermGreen,
+                fontFamily = mono,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .padding(top = 14.dp)
+                    .fillMaxWidth()
+                    .noRippleClickable { showUpNext = true }
+            )
+        }
+    }
+}
+
+// ===== Tema Blueprint: latar biru teknik, grid tipis, sudut crosshair, seekbar penggaris =====
+private val BpBg = Color(0xFF0B2A4A)
+private val BpLine = Color.White.copy(alpha = 0.85f)
+private val BpDim = Color.White.copy(alpha = 0.55f)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BoxScope.BlueprintNowPlaying(
+    song: Song,
+    sourceName: String,
+    isPlaying: Boolean,
+    isFavorite: Boolean,
+    isShuffle: Boolean,
+    repeatMode: Int,
+    lyrics: List<LyricLine>,
+    sleepTimerActive: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    synced: Boolean,
+    activeLyricIndex: Int,
+    qHaptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    onSeek: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    onPlayPause: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onToggleRepeat: () -> Unit,
+    onAddToPlaylistClick: () -> Unit,
+    onOpenMoreSheet: () -> Unit,
+    onArtistClick: () -> Unit,
+    onAlbumClick: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    showLyricsState: MutableState<Boolean>,
+    showUpNextState: MutableState<Boolean>,
+    npDragYState: MutableState<Float>,
+    isNpDraggingState: MutableState<Boolean>
+) {
+    var showLyrics by showLyricsState
+    var showUpNext by showUpNextState
+    val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val lyricsState = rememberLazyListState()
+    val cIdx = activeLyricIndex.coerceIn(0, (lyrics.size - 1).coerceAtLeast(0))
+    LaunchedEffect(cIdx, synced, showLyrics) {
+        if (showLyrics && synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
+    }
+    val mono = FontFamily.Monospace
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(BpBg)
+            .drawWithCache {
+                // Grid tipis dibangun sekali per ukuran layar
+                val step = 24.dp.toPx()
+                val path = Path()
+                var x = 0f
+                while (x <= size.width) { path.moveTo(x, 0f); path.lineTo(x, size.height); x += step }
+                var y = 0f
+                while (y <= size.height) { path.moveTo(0f, y); path.lineTo(size.width, y); y += step }
+                onDrawBehind {
+                    drawPath(path, Color.White.copy(alpha = 0.08f), style = Stroke(width = 1f))
+                }
+            }
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp, vertical = 12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("SHEET 01 / NOW PLAYING", color = BpDim, fontFamily = mono, fontSize = 11.sp, letterSpacing = 1.sp)
+                Spacer(Modifier.weight(1f))
+                Text("[X]", color = BpLine, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onDismiss))
+                Spacer(Modifier.width(14.dp))
+                Text("[...]", color = BpLine, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onOpenMoreSheet))
+            }
+
+            Spacer(Modifier.height(16.dp))
+            // Cover dengan bingkai dan tanda crosshair di keempat sudut
+            Box(
+                Modifier
+                    .fillMaxWidth(0.72f)
+                    .aspectRatio(1f)
+                    .align(Alignment.CenterHorizontally)
+                    .drawBehind {
+                        val t = 10.dp.toPx()
+                        val w = size.width
+                        val h = size.height
+                        val stroke = Stroke(width = 1f)
+                        val c = BpLine
+                        drawLine(c, Offset(-t, 0f), Offset(t, 0f), strokeWidth = 1f)
+                        drawLine(c, Offset(0f, -t), Offset(0f, t), strokeWidth = 1f)
+                        drawLine(c, Offset(w - t, 0f), Offset(w + t, 0f), strokeWidth = 1f)
+                        drawLine(c, Offset(w, -t), Offset(w, t), strokeWidth = 1f)
+                        drawLine(c, Offset(-t, h), Offset(t, h), strokeWidth = 1f)
+                        drawLine(c, Offset(0f, h - t), Offset(0f, h + t), strokeWidth = 1f)
+                        drawLine(c, Offset(w - t, h), Offset(w + t, h), strokeWidth = 1f)
+                        drawLine(c, Offset(w, h - t), Offset(w, h + t), strokeWidth = 1f)
+                    }
+            ) {
+                song.albumArtUri?.let { uri ->
+                    AsyncImage(
+                        model = rememberArtworkRequest(uri, targetSize = 480.dp),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().border(1.dp, BpLine, RoundedCornerShape(0.dp))
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Text(song.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                song.artist.uppercase() + "  //  " + sourceName.uppercase(),
+                color = BpDim,
+                fontFamily = mono,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
+            )
+
+            // Lirik
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (showLyrics) {
+                    if (lyrics.isEmpty()) {
+                        Text("NO LYRICS", color = BpDim, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+                    } else {
+                        LazyColumn(
+                            state = lyricsState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(lyrics.size) { i ->
+                                val line = lyrics[i]
+                                Text(
+                                    text = line.text,
+                                    color = Color.White.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.7f)),
+                                    fontSize = if (synced && i == cIdx) 17.sp else 14.sp,
+                                    fontWeight = if (synced && i == cIdx) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(line.timeMs) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Seekbar seperti penggaris dengan tick
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(30.dp)
+                    .pointerInput(song.id, durationMs) {
+                        detectTapGestures { o ->
+                            val f = o.x / size.width.coerceAtLeast(1)
+                            onSeek((f * durationMs.toFloat()).toLong())
+                        }
+                    }
+            ) {
+                val step = 8.dp.toPx()
+                val midY = size.height / 2f
+                var x = 0f
+                var i = 0
+                while (x <= size.width) {
+                    val tall = i % 5 == 0
+                    val len = if (tall) 12.dp.toPx() else 6.dp.toPx()
+                    drawLine(BpDim, Offset(x, midY - len / 2f), Offset(x, midY + len / 2f), strokeWidth = 1f)
+                    x += step
+                    i++
+                }
+                val px = size.width * frac
+                drawLine(Color.White, Offset(0f, midY), Offset(px, midY), strokeWidth = 2f)
+                drawLine(Color.White, Offset(px, midY - 12.dp.toPx()), Offset(px, midY + 12.dp.toPx()), strokeWidth = 2f)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatClock(positionMs), color = BpDim, fontFamily = mono, fontSize = 11.sp)
+                Text(formatClock(durationMs), color = BpDim, fontFamily = mono, fontSize = 11.sp)
+            }
+
+            // Kontrol: lingkaran outline, play sebagai lingkaran terisi
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
+                    ShuffleIcon(if (isShuffle) Color.White else BpDim, 18.dp)
+                }
+                Box(Modifier.size(52.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onPrev), contentAlignment = Alignment.Center) {
+                    PrevFillIcon(BpLine, 22.dp)
+                }
+                Box(Modifier.size(64.dp).background(Color.White).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
+                    if (isPlaying) PauseFillIcon(BpBg, 24.dp) else PlayFillIcon(BpBg, 24.dp)
+                }
+                Box(Modifier.size(52.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onNext), contentAlignment = Alignment.Center) {
+                    NextFillIcon(BpLine, 22.dp)
+                }
+                Box(Modifier.size(44.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
+                    RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else BpDim, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
+                }
+            }
+
+            // Pill outline: like, lirik, tambah playlist
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Text(
+                    if (isFavorite) "[ LIKED ]" else "[ LIKE ]",
+                    color = BpLine, fontFamily = mono, fontSize = 11.sp,
+                    modifier = Modifier.border(1.dp, BpLine, RoundedCornerShape(0.dp)).noRippleClickable(onToggleFavorite).padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+                Text(
+                    if (showLyrics) "[ LYRICS ON ]" else "[ LYRICS ]",
+                    color = BpLine, fontFamily = mono, fontSize = 11.sp,
+                    modifier = Modifier.border(1.dp, BpLine, RoundedCornerShape(0.dp)).noRippleClickable { showLyrics = !showLyrics }.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+                Text(
+                    "[ + PLAYLIST ]",
+                    color = BpLine, fontFamily = mono, fontSize = 11.sp,
+                    modifier = Modifier.border(1.dp, BpLine, RoundedCornerShape(0.dp)).noRippleClickable(onAddToPlaylistClick).padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+
+            // Footer Up Next
+            Spacer(Modifier.height(14.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .noRippleClickable { showUpNext = true }
+                    .padding(bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(BpDim))
+                Spacer(Modifier.height(8.dp))
+                Text("UP NEXT  ^", color = BpLine, fontFamily = mono, fontSize = 11.sp, letterSpacing = 1.sp)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
