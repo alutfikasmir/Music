@@ -6574,6 +6574,18 @@ private fun MiniPlayerBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // Swiss, Cassette, Zine, Terminal, Blueprint: progres selebar dock di tepi atas, warna aksen tema
+            .drawWithContent {
+                drawContent()
+                if (SwissEnabled || CassetteEnabled || ZineEnabled || sharpCorners) {
+                    val bleed = 14.dp.toPx()
+                    val h = 3.dp.toPx()
+                    val top = -2.dp.toPx()
+                    val fullW = size.width + bleed * 2
+                    drawRect(AccentMint.copy(alpha = 0.22f), Offset(-bleed, top), Size(fullW, h))
+                    drawRect(AccentMint, Offset(-bleed, top), Size(fullW * smoothProgress.coerceIn(0f, 1f), h))
+                }
+            }
             .graphicsLayer {
                 translationX = miniAnimX
                 alpha = miniSwipeAlpha
@@ -6646,20 +6658,6 @@ private fun MiniPlayerBar(
                         else Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             DiscIcon(tint = TextMuted.copy(alpha = 0.65f), size = 16.dp)
                         }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(GlassBorder)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(smoothProgress.coerceIn(0f, 1f))
-                                .background(AccentMint)
-                        )
                     }
                 }
             } else {
@@ -11789,11 +11787,11 @@ private fun BoxScope.BlueprintNowPlaying(
             // Pill utilitas
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BpButton(if (isFavorite) "[ LIKED ]" else "[ LIKE ]", false, onToggleFavorite, Modifier.weight(1f), compact = true)
-                BpButton(if (showLyrics) "[ LYRICS ON ]" else "[ LYRICS ]", showLyrics, { showLyrics = !showLyrics }, Modifier.weight(1f), compact = true)
-                BpButton("[ + PLAYLIST ]", false, onAddToPlaylistClick, Modifier.weight(1f), compact = true)
-                BpButton(if (isShuffle) "[ SHF ON ]" else "[ SHF ]", isShuffle, onToggleShuffle, Modifier.weight(1f), compact = true)
-                BpButton(if (repeatMode != Player.REPEAT_MODE_OFF) "[ RPT ON ]" else "[ RPT ]", repeatMode != Player.REPEAT_MODE_OFF, onToggleRepeat, Modifier.weight(1f), compact = true)
+                BpButton("[LIKE]", isFavorite, onToggleFavorite, Modifier.weight(1f), compact = true)
+                BpButton("[LYRICS]", showLyrics, { showLyrics = !showLyrics }, Modifier.weight(1f), compact = true)
+                BpButton("[+LIST]", false, onAddToPlaylistClick, Modifier.weight(1f), compact = true)
+                BpButton("[SHF]", isShuffle, onToggleShuffle, Modifier.weight(1f), compact = true)
+                BpButton(if (repeatMode == Player.REPEAT_MODE_ONE) "[RPT 1]" else "[RPT]", repeatMode != Player.REPEAT_MODE_OFF, onToggleRepeat, Modifier.weight(1f), compact = true)
             }
 
             // Footer Up Next
