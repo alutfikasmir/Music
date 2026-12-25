@@ -7304,6 +7304,9 @@ private fun NowPlayingFullScreen(
             )
         }
 
+        // Up Next & dialog antrean tetap Inter; font tema hanya untuk antarmuka Now Playing
+        MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = activeTypography().allInter()) {
+        ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = InterFontFamily)) {
         // Glass Up Next Panel with dimmed scrim above
         AnimatedVisibility(
             visible = showUpNext,
@@ -7644,6 +7647,8 @@ private fun NowPlayingFullScreen(
                     }
                 }
             }
+        }
+        }
         }
     }
 }
