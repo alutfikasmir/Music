@@ -82,8 +82,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -184,6 +182,17 @@ private fun m3eHeaderTracking() = when {
     ExpressiveEnabled -> (-0.4).sp
     else -> 0.sp
 }
+// Terminal & Blueprint: semua sudut siku. Seluruh RoundedCornerShape/CircleShape di file ini lewat sini.
+private val sharpCorners: Boolean get() = TerminalEnabled || BlueprintEnabled
+private val CircleShape: androidx.compose.foundation.shape.RoundedCornerShape
+    get() = if (sharpCorners) androidx.compose.foundation.shape.RoundedCornerShape(0.dp) else androidx.compose.foundation.shape.CircleShape
+private fun RoundedCornerShape(size: Dp): androidx.compose.foundation.shape.RoundedCornerShape =
+    androidx.compose.foundation.shape.RoundedCornerShape(if (sharpCorners) 0.dp else size)
+private fun RoundedCornerShape(percent: Int): androidx.compose.foundation.shape.RoundedCornerShape =
+    androidx.compose.foundation.shape.RoundedCornerShape(if (sharpCorners) 0 else percent)
+private fun RoundedCornerShape(topStart: Dp = 0.dp, topEnd: Dp = 0.dp, bottomEnd: Dp = 0.dp, bottomStart: Dp = 0.dp): androidx.compose.foundation.shape.RoundedCornerShape =
+    if (sharpCorners) androidx.compose.foundation.shape.RoundedCornerShape(0.dp) else androidx.compose.foundation.shape.RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+
 private fun activeHeaderFontFamily(): FontFamily = when {
     ZineEnabled -> SpecialEliteFamily
     CassetteEnabled -> PlexMonoFamily
@@ -1471,6 +1480,17 @@ private fun Typography.withThemeFamily(family: FontFamily): Typography = copy(
     labelSmall = labelSmall.withThemeFamily(family),
 )
 
+private fun Typography.allInter(): Typography {
+    fun TextStyle.inter() = copy(fontFamily = InterFontFamily)
+    return copy(
+        displayLarge = displayLarge.inter(), displayMedium = displayMedium.inter(), displaySmall = displaySmall.inter(),
+        headlineLarge = headlineLarge.inter(), headlineMedium = headlineMedium.inter(), headlineSmall = headlineSmall.inter(),
+        titleLarge = titleLarge.inter(), titleMedium = titleMedium.inter(), titleSmall = titleSmall.inter(),
+        bodyLarge = bodyLarge.inter(), bodyMedium = bodyMedium.inter(), bodySmall = bodySmall.inter(),
+        labelLarge = labelLarge.inter(), labelMedium = labelMedium.inter(), labelSmall = labelSmall.inter()
+    )
+}
+
 private fun activeTypography(): Typography {
     val base = activeTypographyBase()
     // Display, headline, dan title memakai font tema.
@@ -1624,7 +1644,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            MaterialTheme(colorScheme = scheme, typography = activeTypography()) {
+            MaterialTheme(
+                colorScheme = scheme,
+                typography = activeTypography().allInter(),
+                shapes = if (sharpCorners) Shapes(
+                    extraSmall = RoundedCornerShape(0.dp), small = RoundedCornerShape(0.dp), medium = RoundedCornerShape(0.dp),
+                    large = RoundedCornerShape(0.dp), extraLarge = RoundedCornerShape(0.dp)
+                ) else Shapes()
+            ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = BgMatte) {
                     MusicAppRoot(
                         themeMode = themeMode,
@@ -2838,6 +2865,8 @@ private fun MusicAppRoot(
             enter = slideInVertically(MotionTween) { it },
             exit = slideOutVertically(MotionTween) { it }
         ) {
+            MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = activeTypography()) {
+            ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = activeHeaderFontFamily())) {
             currentSong?.let { song ->
                 val isFav = favoriteIds.contains(song.id)
                 val lyrics by produceState(initialValue = emptyList<LyricLine>(), key1 = song.filePath) {
@@ -2908,6 +2937,8 @@ private fun MusicAppRoot(
                     onAlbumClick = { openAlbumByName(song.album) },
                     onOpenSleepTimer = { showSleepTimerSheet = true }
                 )
+            }
+            }
             }
         }
     }
@@ -6597,7 +6628,7 @@ private fun MiniPlayerBar(
             label = "MiniVinylAngle"
         )
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            if (SwissEnabled || CassetteEnabled || ZineEnabled) {
+            if (SwissEnabled || CassetteEnabled || ZineEnabled || sharpCorners) {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -6835,7 +6866,7 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
 
 @Composable
 private fun NavTextLabel(label: String, color: Color) {
-    Text(label, color = color, fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    Text(label, color = color, fontFamily = InterFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
 @Composable
@@ -8601,7 +8632,7 @@ private fun ThemedEqSlider(
     enabled: Boolean = true,
     steps: Int = 0
 ) {
-    if (!SwissEnabled && !VinylEnabled) {
+    if (!SwissEnabled && !VinylEnabled && !sharpCorners) {
         Slider(
             value = value,
             valueRange = valueRange,
@@ -8648,7 +8679,7 @@ private fun ThemedEqSlider(
         contentAlignment = Alignment.Center
     ) {
         val activeColor = if (enabled) AccentMint else TextMuted.copy(alpha = 0.35f)
-        if (SwissEnabled) {
+        if (SwissEnabled || sharpCorners) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -11244,7 +11275,7 @@ private fun TermBox(label: String, filled: Boolean, onClick: () -> Unit, modifie
             .noRippleClickable(onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = TermGreen, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = TermGreen, fontFamily = PlexMonoFamily, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -11295,7 +11326,7 @@ private fun BoxScope.TerminalNowPlaying(
     LaunchedEffect(cIdx, synced) {
         if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
     }
-    val mono = FontFamily.Monospace
+    val mono = PlexMonoFamily
 
     Box(
         Modifier
@@ -11517,7 +11548,7 @@ private fun BpButton(label: String, filled: Boolean, onClick: () -> Unit, modifi
         Text(
             label,
             color = Color.White,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = PlexMonoFamily,
             fontSize = if (compact) 9.sp else 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
@@ -11567,7 +11598,7 @@ private fun BoxScope.BlueprintNowPlaying(
     LaunchedEffect(cIdx, synced, showLyrics) {
         if (showLyrics && synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
     }
-    val mono = FontFamily.Monospace
+    val mono = PlexMonoFamily
     val currentLine = if (synced && lyrics.isNotEmpty()) lyrics[cIdx].text else "—"
 
     Box(
