@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -40,14 +39,6 @@ private val glowCache = LruCache<String, ImageBitmap>(32)
 // Ukuran bitmap glow. Gradiennya lembut, jadi resolusi rendah sudah cukup dan di-scale saat draw.
 private const val GLOW_BITMAP_WIDTH = 64
 private const val GLOW_BITMAP_HEIGHT = 108
-
-// Scrim tidak berubah, jadi cukup dibuat sekali
-private val scrimBrush: Brush = Brush.verticalGradient(
-    0f to Color.Black.copy(alpha = 0.30f),
-    0.45f to Color.Black.copy(alpha = 0.40f),
-    0.66f to Color.Black.copy(alpha = 0.76f),
-    1f to Color.Black.copy(alpha = 0.88f)
-)
 
 @Composable
 internal fun NowPlayingPaletteBackground(
@@ -80,7 +71,6 @@ internal fun NowPlayingPaletteBackground(
                     dstSize = IntSize(size.width.toInt(), size.height.toInt())
                 )
             }
-            drawRect(scrimBrush)
         }
     }
 }
@@ -120,6 +110,20 @@ private fun renderGlowBitmap(colors: List<Color>): ImageBitmap {
     glow(colors[0], w * 0.45f, h * 0.38f, w * 1.05f)
     glow(colors[1], w * 0.15f, h * 0.05f, w * 0.95f)
     glow(colors[2], w * 1.00f, h * 0.60f, w * 0.90f)
+
+    // Scrim gelap (sama seperti sebelumnya) dibakar ke bitmap, jadi per frame cukup satu drawImage
+    paint.shader = android.graphics.LinearGradient(
+        0f, 0f, 0f, h,
+        intArrayOf(
+            android.graphics.Color.argb(77, 0, 0, 0),   // 0.30
+            android.graphics.Color.argb(102, 0, 0, 0),  // 0.40
+            android.graphics.Color.argb(194, 0, 0, 0),  // 0.76
+            android.graphics.Color.argb(224, 0, 0, 0)   // 0.88
+        ),
+        floatArrayOf(0f, 0.45f, 0.66f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    canvas.drawRect(0f, 0f, w, h, paint)
 
     return bitmap.asImageBitmap()
 }
