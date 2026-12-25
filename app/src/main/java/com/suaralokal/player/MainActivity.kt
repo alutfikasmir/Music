@@ -1,4 +1,3 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.suaralokal.player
 
 import android.Manifest
@@ -9321,7 +9320,6 @@ private fun JumpToPlayingIcon(tint: Color, size: Dp) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 // Sel grid Swiss: aktif = latar hitam dengan ikon putih (dibalik), nonaktif = latar polos dengan ikon hitam
 @Composable
 private fun SwissUtilCell(
@@ -9338,6 +9336,7 @@ private fun SwissUtilCell(
     ) { icon(tint) }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BoxScope.SwissNowPlaying(
     song: Song,
