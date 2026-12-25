@@ -11735,7 +11735,18 @@ private fun BraunNowPlaying(
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 92.dp)
             )
             Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                BraunButton(44.dp, { showUpNext = true }) { QueueMinimalIcon(TextPrimary, 20.dp) }
+                Text(
+                    format,
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(SurfaceElevated)
+                        .border(1.dp, GlassBorder, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
                 BraunButton(44.dp, onOpenMoreSheet) { MoreDotsIcon(TextPrimary, 20.dp) }
             }
         }
@@ -11851,40 +11862,50 @@ private fun BraunNowPlaying(
         // 6. Kontrol utama (besar dan lega)
         Row(
             Modifier.fillMaxWidth().padding(vertical = 32.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier
-                    .width(74.dp)
-                    .height(44.dp)
-                    .clip(CircleShape)
-                    .background(if (isShuffle) AccentMint.copy(alpha = 0.14f) else SurfaceSolid)
-                    .border(1.dp, if (isShuffle) AccentMint else GlassBorder, CircleShape)
-                    .bounceClick(onToggleShuffle),
-                contentAlignment = Alignment.Center
-            ) {
-                ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 20.dp)
-            }
+            // Sisi kiri-kanan sama ukuran (54dp) supaya simetris; play sebagai pusat yang lebih besar
+            BraunButton(
+                54.dp,
+                onToggleShuffle,
+                fill = if (isShuffle) AccentMint.copy(alpha = 0.14f) else Color.Transparent,
+                line = if (isShuffle) AccentMint else Color.Transparent
+            ) { ShuffleIcon(if (isShuffle) AccentMint else TextPrimary, 22.dp) }
             BraunButton(54.dp, onPrev) { PrevFillIcon(TextPrimary, 24.dp) }
             BraunButton(78.dp, onPlayPause, fill = AccentMint) {
                 if (isPlaying) PauseFillIcon(OnAccent, 30.dp) else PlayFillIcon(OnAccent, 30.dp)
             }
             BraunButton(54.dp, onNext) { NextFillIcon(TextPrimary, 24.dp) }
-            BraunButton(48.dp, onToggleRepeat) {
-                RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) AccentMint else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
+            val repeatOn = repeatMode != Player.REPEAT_MODE_OFF
+            BraunButton(
+                54.dp,
+                onToggleRepeat,
+                fill = if (repeatOn) AccentMint.copy(alpha = 0.14f) else Color.Transparent,
+                line = if (repeatOn) AccentMint else Color.Transparent
+            ) {
+                RepeatIcon(if (repeatOn) AccentMint else TextPrimary, 22.dp, repeatMode == Player.REPEAT_MODE_ONE)
             }
         }
 
         // 7. Baris status hardware (polos & proporsional)
+        val heartTint by animateColorAsState(if (isFavorite) AccentMint else TextMuted, tween(200), label = "BraunHeartTint")
+        val lyricsTint by animateColorAsState(if (showLyrics) AccentMint else TextMuted, tween(200), label = "BraunLyricsTint")
         Row(
             Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BraunSwitch(isFavorite, onToggleFavorite)
+            // Kiri: ikon like lalu switch. Kanan: switch lalu ikon lirik (simetris)
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HeartOutlineIcon(heartTint, isFavorite, 20.dp)
+                BraunSwitch(isFavorite, onToggleFavorite)
+            }
             Text(
-                format,
+                "UP NEXT",
                 color = TextMuted,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
@@ -11893,9 +11914,18 @@ private fun BraunNowPlaying(
                     .clip(RoundedCornerShape(4.dp))
                     .background(SurfaceElevated)
                     .border(1.dp, GlassBorder, RoundedCornerShape(4.dp))
+                    .bounceClick { showUpNext = true }
                     .padding(horizontal = 18.dp, vertical = 8.dp)
             )
-            BraunSwitch(showLyrics) { showLyrics = !showLyrics }
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                BraunSwitch(showLyrics) { showLyrics = !showLyrics }
+                Spacer(Modifier.width(10.dp))
+                LyricsMinimalIcon(lyricsTint, 20.dp)
+            }
         }
     }
 }
