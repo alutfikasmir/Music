@@ -97,6 +97,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -679,6 +680,48 @@ private fun applyThemePalette(
     val isLight = mode == ThemeMode.LIGHT
     val isAmoled = mode == ThemeMode.AMOLED
     GlassBorderWidth = if (isAmoled) 1.dp else 0.5.dp
+
+    if (TerminalEnabled) {
+        // Terminal CRT: selalu gelap dengan teks fosfor hijau (tidak mengikuti dynamic color)
+        val green = Color(0xFF7CFF8A)
+        BgMatte = Color(0xFF060A07)
+        SurfaceSolid = Color(0xFF0A0F0B)
+        SurfaceElevated = Color(0xFF0F1A12)
+        GlassFill = SurfaceSolid; SheetGlassBg = Color(0xFF070C08)
+        TextPrimary = green
+        TextMuted = green.copy(alpha = 0.5f)
+        GlassBorder = Color(0xFF2E5A36)
+        GlassBorderTop = GlassBorder; GlassBorderBottom = GlassBorder; GlassBorderWidth = 1.dp
+        AccentMint = green
+        OnAccent = Color(0xFF060A07)
+        PrimaryContainer = SurfaceElevated; OnPrimaryContainer = TextPrimary
+        SecondaryAccent = TextPrimary; OnSecondary = BgMatte
+        SecondaryContainer = SurfaceElevated; OnSecondaryContainer = TextPrimary
+        TertiaryAccent = AccentMint; OnTertiary = OnAccent
+        TertiaryContainer = SurfaceElevated; OnTertiaryContainer = TextPrimary
+        return
+    }
+
+    if (BlueprintEnabled) {
+        // Blueprint: selalu biru teknik dengan aksen kuning (tidak mengikuti dynamic color)
+        val accentYellow = Color(0xFFF5B841)
+        BgMatte = Color(0xFF0B2A4A)
+        SurfaceSolid = Color(0xFF0E3257)
+        SurfaceElevated = Color(0xFF123A62)
+        GlassFill = SurfaceSolid; SheetGlassBg = Color(0xFF0C2D4F)
+        TextPrimary = Color.White
+        TextMuted = Color.White.copy(alpha = 0.55f)
+        GlassBorder = Color.White.copy(alpha = 0.35f)
+        GlassBorderTop = GlassBorder; GlassBorderBottom = GlassBorder; GlassBorderWidth = 1.dp
+        AccentMint = accentYellow
+        OnAccent = Color(0xFF0B2A4A)
+        PrimaryContainer = SurfaceElevated; OnPrimaryContainer = TextPrimary
+        SecondaryAccent = TextPrimary; OnSecondary = BgMatte
+        SecondaryContainer = SurfaceElevated; OnSecondaryContainer = TextPrimary
+        TertiaryAccent = AccentMint; OnTertiary = OnAccent
+        TertiaryContainer = SurfaceElevated; OnTertiaryContainer = TextPrimary
+        return
+    }
 
     if (ZineEnabled) {
         // Terang = fotokopi di kertas. Gelap/AMOLED = fotokopi negatif.
@@ -7094,7 +7137,8 @@ private fun NowPlayingFullScreen(
                 NowPlayingPaletteBackground(
                     songId = song.id,
                     artworkUri = song.albumArtUri?.toString(),
-                    baseColor = BgMatte
+                    baseColor = BgMatte,
+                    light = BgMatte.luminance() > 0.5f
                 )
             }
             DefaultNowPlaying(
@@ -11079,14 +11123,29 @@ private fun BoxScope.ExpressiveNowPlaying(
             }
 }
 
-// ===== Tema Terminal CRT: latar hitam, teks fosfor hijau, scanline, lirik seperti log =====
+// ===== Tema Terminal CRT =====
 private val TermBg = Color(0xFF060A07)
+private val TermCard = Color(0xFF0A0F0B)
 private val TermGreen = Color(0xFF7CFF8A)
 private val TermDim = Color(0xFF7CFF8A).copy(alpha = 0.45f)
 
 private fun formatClock(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
     return "%02d:%02d".format(total / 60, total % 60)
+}
+
+@Composable
+private fun TermBox(label: String, filled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .height(48.dp)
+            .border(1.dp, TermGreen)
+            .background(if (filled) TermGreen.copy(alpha = 0.14f) else Color.Transparent)
+            .noRippleClickable(onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = TermGreen, fontFamily = FontFamily.Monospace, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -11123,7 +11182,6 @@ private fun BoxScope.TerminalNowPlaying(
     npDragYState: MutableState<Float>,
     isNpDraggingState: MutableState<Boolean>
 ) {
-    var showLyrics by showLyricsState
     var showUpNext by showUpNextState
     val cursor by rememberInfiniteTransition(label = "term_cursor").animateFloat(
         initialValue = 1f,
@@ -11132,13 +11190,10 @@ private fun BoxScope.TerminalNowPlaying(
         label = "term_blink"
     )
     val frac = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    val cells = 26
-    val filled = (frac * cells).toInt().coerceIn(0, cells)
-    val bar = "[" + "#".repeat(filled) + "-".repeat(cells - filled) + "]"
     val lyricsState = rememberLazyListState()
     val cIdx = activeLyricIndex.coerceIn(0, (lyrics.size - 1).coerceAtLeast(0))
-    LaunchedEffect(cIdx, synced, showLyrics) {
-        if (showLyrics && synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
+    LaunchedEffect(cIdx, synced) {
+        if (synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
     }
     val mono = FontFamily.Monospace
 
@@ -11147,7 +11202,7 @@ private fun BoxScope.TerminalNowPlaying(
             .fillMaxSize()
             .background(TermBg)
             .drawWithCache {
-                // Scanline dibangun sekali per ukuran layar, lalu digambar sebagai satu path
+                // Scanline dibangun sekali per ukuran layar
                 val step = 4.dp.toPx()
                 val path = Path()
                 var y = 0f
@@ -11167,34 +11222,41 @@ private fun BoxScope.TerminalNowPlaying(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(16.dp)
+                .border(1.dp, TermDim, RoundedCornerShape(20.dp))
+                .background(TermCard, RoundedCornerShape(20.dp))
+                .padding(16.dp)
         ) {
+            // Header meta
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("> NOW_PLAYING", color = TermGreen, fontFamily = mono, fontSize = 13.sp)
-                Spacer(Modifier.weight(1f))
-                Text("[X]", color = TermGreen, fontFamily = mono, fontSize = 13.sp, modifier = Modifier.noRippleClickable(onDismiss))
-                Spacer(Modifier.width(16.dp))
-                Text("[...]", color = TermGreen, fontFamily = mono, fontSize = 13.sp, modifier = Modifier.noRippleClickable(onOpenMoreSheet))
+                Text(
+                    "02 · SYS://AUDIO_TERM.EXE",
+                    color = TermGreen,
+                    fontFamily = mono,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(if (isPlaying) "[STATUS: PLAYING]" else "[STATUS: PAUSED]", color = TermGreen, fontFamily = mono, fontSize = 11.sp)
+                Spacer(Modifier.width(12.dp))
+                Text("[X]", color = TermGreen, fontFamily = mono, fontSize = 11.sp, modifier = Modifier.noRippleClickable(onDismiss))
+                Spacer(Modifier.width(12.dp))
+                Text("[...]", color = TermGreen, fontFamily = mono, fontSize = 11.sp, modifier = Modifier.noRippleClickable(onOpenMoreSheet))
             }
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(TermDim))
 
-            Spacer(Modifier.height(18.dp))
+            // Info lagu + artwork
+            Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.Top) {
-                song.albumArtUri?.let { uri ->
-                    AsyncImage(
-                        model = rememberArtworkRequest(uri, targetSize = 240.dp),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(96.dp).border(1.dp, TermGreen)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                }
                 Column(Modifier.weight(1f)) {
+                    Text("> NOW_PLAYING:", color = TermDim, fontFamily = mono, fontSize = 11.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "> " + song.title,
+                            song.title,
                             color = TermGreen,
                             fontFamily = mono,
-                            fontSize = 17.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -11204,12 +11266,13 @@ private fun BoxScope.TerminalNowPlaying(
                             "_",
                             color = TermGreen,
                             fontFamily = mono,
-                            fontSize = 17.sp,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier.graphicsLayer { alpha = cursor }
                         )
                     }
                     Text(
-                        "ARTIST: " + song.artist,
+                        "ARTIST=\"" + song.artist + "\" |",
                         color = TermDim,
                         fontFamily = mono,
                         fontSize = 12.sp,
@@ -11218,36 +11281,64 @@ private fun BoxScope.TerminalNowPlaying(
                         modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
                     )
                     Text(
-                        "SRC: $sourceName",
+                        "ALBUM=\"" + song.album + "\"",
                         color = TermDim,
                         fontFamily = mono,
                         fontSize = 12.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.noRippleClickable(onAlbumClick)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                song.albumArtUri?.let { uri ->
+                    AsyncImage(
+                        model = rememberArtworkRequest(uri, targetSize = 240.dp),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(72.dp).border(1.dp, TermGreen)
                     )
                 }
             }
 
-            // Area lirik: tampil seperti log, baris aktif di-scroll otomatis
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (showLyrics) {
-                    if (lyrics.isEmpty()) {
-                        Text("// no lyrics", color = TermDim, fontFamily = mono, fontSize = 13.sp)
-                    } else {
-                        LazyColumn(
-                            state = lyricsState,
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(lyrics.size) { i ->
-                                val line = lyrics[i]
+            // Log lirik dengan timestamp dalam kotak
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .border(1.dp, TermDim, RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            ) {
+                if (lyrics.isEmpty()) {
+                    Text("// no lyrics available", color = TermDim, fontFamily = mono, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
+                } else {
+                    LazyColumn(
+                        state = lyricsState,
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(lyrics.size) { i ->
+                            val line = lyrics[i]
+                            val active = synced && i == cIdx
+                            Row(
+                                verticalAlignment = Alignment.Top,
+                                modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(line.timeMs) }
+                            ) {
                                 Text(
-                                    text = "> " + line.text,
+                                    "[" + formatClock(line.timeMs) + "]",
+                                    color = TermGreen.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.5f)),
+                                    fontFamily = mono,
+                                    fontSize = 12.sp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    (if (active) "> " else "") + line.text,
                                     color = TermGreen.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.7f)),
                                     fontFamily = mono,
-                                    fontSize = if (synced && i == cIdx) 15.sp else 13.sp,
-                                    modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(line.timeMs) }
+                                    fontSize = 13.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
@@ -11255,10 +11346,14 @@ private fun BoxScope.TerminalNowPlaying(
                 }
             }
 
-            // Seekbar teks + waktu
+            // Progress bar dalam bingkai
+            Spacer(Modifier.height(14.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
+                    .height(14.dp)
+                    .border(1.dp, TermGreen)
+                    .padding(3.dp)
                     .pointerInput(song.id, durationMs) {
                         detectTapGestures { o ->
                             val f = o.x / size.width.coerceAtLeast(1)
@@ -11266,63 +11361,30 @@ private fun BoxScope.TerminalNowPlaying(
                         }
                     }
             ) {
-                Text(bar, color = TermGreen, fontFamily = mono, fontSize = 13.sp, maxLines = 1)
+                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(TermGreen))
             }
-            Text(
-                formatClock(positionMs) + " / " + formatClock(durationMs),
-                color = TermDim,
-                fontFamily = mono,
-                fontSize = 12.sp
-            )
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text("POS: " + formatClock(positionMs), color = TermDim, fontFamily = mono, fontSize = 11.sp)
+                Spacer(Modifier.weight(1f))
+                Text("LEN: " + formatClock(durationMs), color = TermDim, fontFamily = mono, fontSize = 11.sp)
+            }
 
-            // Transport
+            // Transport dalam kotak
             Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("[<<]", color = TermGreen, fontFamily = mono, fontSize = 16.sp, modifier = Modifier.noRippleClickable(onPrev))
-                Text(
-                    if (isPlaying) "[ || ]" else "[ > ]",
-                    color = TermGreen,
-                    fontFamily = mono,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.noRippleClickable(onPlayPause)
-                )
-                Text("[>>]", color = TermGreen, fontFamily = mono, fontSize = 16.sp, modifier = Modifier.noRippleClickable(onNext))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TermBox("[<< PREV]", false, onPrev, Modifier.weight(1f))
+                TermBox(if (isPlaying) "[ || ]" else "[> PLAY]", true, onPlayPause, Modifier.weight(1f))
+                TermBox("[NEXT >>]", false, onNext, Modifier.weight(1f))
             }
 
             // Utilitas
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 val repeatOn = repeatMode != Player.REPEAT_MODE_OFF
-                Text(
-                    if (isShuffle) "[SHF:1]" else "[SHF]",
-                    color = if (isShuffle) TermGreen else TermDim,
-                    fontFamily = mono,
-                    fontSize = 12.sp,
-                    modifier = Modifier.noRippleClickable(onToggleShuffle)
-                )
-                Text(
-                    if (isFavorite) "[FAV:1]" else "[FAV]",
-                    color = if (isFavorite) TermGreen else TermDim,
-                    fontFamily = mono,
-                    fontSize = 12.sp,
-                    modifier = Modifier.noRippleClickable(onToggleFavorite)
-                )
-                Text(
-                    if (showLyrics) "[LYR:1]" else "[LYR]",
-                    color = if (showLyrics) TermGreen else TermDim,
-                    fontFamily = mono,
-                    fontSize = 12.sp,
-                    modifier = Modifier.noRippleClickable { showLyrics = !showLyrics }
-                )
+                Text(if (isShuffle) "[SHF:1]" else "[SHF]", color = if (isShuffle) TermGreen else TermDim, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onToggleShuffle))
+                Text(if (isFavorite) "[FAV:1]" else "[FAV]", color = if (isFavorite) TermGreen else TermDim, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onToggleFavorite))
                 Text("[+PL]", color = TermDim, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onAddToPlaylistClick))
-                Text(
-                    if (repeatOn) "[RPT:1]" else "[RPT]",
-                    color = if (repeatOn) TermGreen else TermDim,
-                    fontFamily = mono,
-                    fontSize = 12.sp,
-                    modifier = Modifier.noRippleClickable(onToggleRepeat)
-                )
+                Text(if (repeatOn) "[RPT:1]" else "[RPT]", color = if (repeatOn) TermGreen else TermDim, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onToggleRepeat))
             }
 
             Text(
@@ -11330,19 +11392,38 @@ private fun BoxScope.TerminalNowPlaying(
                 color = TermGreen,
                 fontFamily = mono,
                 fontSize = 13.sp,
-                modifier = Modifier
-                    .padding(top = 14.dp)
-                    .fillMaxWidth()
-                    .noRippleClickable { showUpNext = true }
+                modifier = Modifier.padding(top = 12.dp).fillMaxWidth().noRippleClickable { showUpNext = true }
             )
         }
     }
 }
 
-// ===== Tema Blueprint: latar biru teknik, grid tipis, sudut crosshair, seekbar penggaris =====
+// ===== Tema Blueprint =====
 private val BpBg = Color(0xFF0B2A4A)
 private val BpLine = Color.White.copy(alpha = 0.85f)
 private val BpDim = Color.White.copy(alpha = 0.55f)
+private val BpAccent = Color(0xFFF5B841)
+
+@Composable
+private fun BpButton(label: String, filled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+    Box(
+        modifier
+            .height(if (compact) 34.dp else 44.dp)
+            .border(1.dp, BpLine, RoundedCornerShape(0.dp))
+            .background(if (filled) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+            .noRippleClickable(onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = Color.White,
+            fontFamily = FontFamily.Monospace,
+            fontSize = if (compact) 9.sp else 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -11387,6 +11468,7 @@ private fun BoxScope.BlueprintNowPlaying(
         if (showLyrics && synced && lyrics.isNotEmpty()) lyricsState.animateScrollToItem((cIdx - 2).coerceAtLeast(0))
     }
     val mono = FontFamily.Monospace
+    val currentLine = if (synced && lyrics.isNotEmpty()) lyrics[cIdx].text else "—"
 
     Box(
         Modifier
@@ -11410,62 +11492,86 @@ private fun BoxScope.BlueprintNowPlaying(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
+            // Header
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("SHEET 01 / NOW PLAYING", color = BpDim, fontFamily = mono, fontSize = 11.sp, letterSpacing = 1.sp)
-                Spacer(Modifier.weight(1f))
+                Text(
+                    "FIG. 06 · AUDIO_SPEC",
+                    color = BpDim,
+                    fontFamily = mono,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("REV. 2.4", color = BpDim, fontFamily = mono, fontSize = 11.sp)
+                Spacer(Modifier.width(12.dp))
                 Text("[X]", color = BpLine, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onDismiss))
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Text("[...]", color = BpLine, fontFamily = mono, fontSize = 12.sp, modifier = Modifier.noRippleClickable(onOpenMoreSheet))
             }
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(BpDim))
 
-            Spacer(Modifier.height(16.dp))
-            // Cover dengan bingkai dan tanda crosshair di keempat sudut
-            Box(
-                Modifier
-                    .fillMaxWidth(0.72f)
-                    .aspectRatio(1f)
-                    .align(Alignment.CenterHorizontally)
-                    .drawBehind {
-                        val t = 10.dp.toPx()
-                        val w = size.width
-                        val h = size.height
-                        val stroke = Stroke(width = 1f)
-                        val c = BpLine
-                        drawLine(c, Offset(-t, 0f), Offset(t, 0f), strokeWidth = 1f)
-                        drawLine(c, Offset(0f, -t), Offset(0f, t), strokeWidth = 1f)
-                        drawLine(c, Offset(w - t, 0f), Offset(w + t, 0f), strokeWidth = 1f)
-                        drawLine(c, Offset(w, -t), Offset(w, t), strokeWidth = 1f)
-                        drawLine(c, Offset(-t, h), Offset(t, h), strokeWidth = 1f)
-                        drawLine(c, Offset(0f, h - t), Offset(0f, h + t), strokeWidth = 1f)
-                        drawLine(c, Offset(w - t, h), Offset(w + t, h), strokeWidth = 1f)
-                        drawLine(c, Offset(w, h - t), Offset(w, h + t), strokeWidth = 1f)
+            // Cover bingkai putus-putus + info
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier
+                        .size(108.dp)
+                        .drawBehind {
+                            drawRect(
+                                BpLine,
+                                style = Stroke(width = 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)))
+                            )
+                        }
+                        .padding(6.dp)
+                ) {
+                    song.albumArtUri?.let { uri ->
+                        AsyncImage(
+                            model = rememberArtworkRequest(uri, targetSize = 240.dp),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
-            ) {
-                song.albumArtUri?.let { uri ->
-                    AsyncImage(
-                        model = rememberArtworkRequest(uri, targetSize = 480.dp),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().border(1.dp, BpLine, RoundedCornerShape(0.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("OBJ_TITLE:", color = BpDim, fontFamily = mono, fontSize = 10.sp)
+                    Text(
+                        song.title,
+                        color = Color.White,
+                        fontFamily = mono,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        song.artist + " // " + song.album,
+                        color = BpDim,
+                        fontFamily = mono,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().border(1.dp, BpDim).padding(8.dp)) {
+                        Text(
+                            "REF: \"" + currentLine + "\"",
+                            color = BpLine,
+                            fontFamily = mono,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Text(song.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                song.artist.uppercase() + "  //  " + sourceName.uppercase(),
-                color = BpDim,
-                fontFamily = mono,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp).noRippleClickable(onArtistClick)
-            )
-
-            // Lirik
+            // Lirik (opsional, lewat tombol LYRICS)
             Spacer(Modifier.height(12.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (showLyrics) {
@@ -11479,11 +11585,12 @@ private fun BoxScope.BlueprintNowPlaying(
                         ) {
                             items(lyrics.size) { i ->
                                 val line = lyrics[i]
+                                val active = synced && i == cIdx
                                 Text(
                                     text = line.text,
                                     color = Color.White.copy(alpha = lyricFadeAlpha(i, cIdx, synced, 0.7f)),
-                                    fontSize = if (synced && i == cIdx) 17.sp else 14.sp,
-                                    fontWeight = if (synced && i == cIdx) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontSize = if (active) 16.sp else 14.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                     modifier = Modifier.fillMaxWidth().noRippleClickable { if (synced) onSeek(line.timeMs) }
                                 )
                             }
@@ -11492,11 +11599,23 @@ private fun BoxScope.BlueprintNowPlaying(
                 }
             }
 
-            // Seekbar seperti penggaris dengan tick
+            // Seekbar bersegmen dengan label persen
+            Row(Modifier.fillMaxWidth()) {
+                Text("00:00", color = BpDim, fontFamily = mono, fontSize = 10.sp)
+                Spacer(Modifier.weight(1f))
+                Text("25%", color = BpDim, fontFamily = mono, fontSize = 10.sp)
+                Spacer(Modifier.weight(1f))
+                Text("50%", color = BpDim, fontFamily = mono, fontSize = 10.sp)
+                Spacer(Modifier.weight(1f))
+                Text("75%", color = BpDim, fontFamily = mono, fontSize = 10.sp)
+                Spacer(Modifier.weight(1f))
+                Text(formatClock(durationMs), color = BpDim, fontFamily = mono, fontSize = 10.sp)
+            }
             Canvas(
                 Modifier
                     .fillMaxWidth()
-                    .height(30.dp)
+                    .height(40.dp)
+                    .padding(top = 4.dp)
                     .pointerInput(song.id, durationMs) {
                         detectTapGestures { o ->
                             val f = o.x / size.width.coerceAtLeast(1)
@@ -11504,64 +11623,46 @@ private fun BoxScope.BlueprintNowPlaying(
                         }
                     }
             ) {
-                val step = 8.dp.toPx()
-                val midY = size.height / 2f
-                var x = 0f
-                var i = 0
-                while (x <= size.width) {
-                    val tall = i % 5 == 0
-                    val len = if (tall) 12.dp.toPx() else 6.dp.toPx()
-                    drawLine(BpDim, Offset(x, midY - len / 2f), Offset(x, midY + len / 2f), strokeWidth = 1f)
-                    x += step
-                    i++
+                val w = size.width
+                val h = size.height
+                val segs = 6
+                val segW = w / segs
+                drawRect(BpLine, style = Stroke(width = 1f))
+                drawRect(Color.White.copy(alpha = 0.18f), size = size.copy(width = w * frac))
+                for (s in 1 until segs) {
+                    drawLine(BpLine, Offset(s * segW, 0f), Offset(s * segW, h), strokeWidth = 1f)
                 }
-                val px = size.width * frac
-                drawLine(Color.White, Offset(0f, midY), Offset(px, midY), strokeWidth = 2f)
-                drawLine(Color.White, Offset(px, midY - 12.dp.toPx()), Offset(px, midY + 12.dp.toPx()), strokeWidth = 2f)
+                for (s in 0 until segs) {
+                    for (t in 1..4) {
+                        val tx = s * segW + t * segW / 5f
+                        drawLine(BpDim, Offset(tx, h * 0.6f), Offset(tx, h), strokeWidth = 1f)
+                    }
+                }
+                val cx = w * frac
+                drawLine(BpAccent, Offset(cx, 0f), Offset(cx, h), strokeWidth = 2f)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatClock(positionMs), color = BpDim, fontFamily = mono, fontSize = 11.sp)
-                Text(formatClock(durationMs), color = BpDim, fontFamily = mono, fontSize = 11.sp)
-            }
-
-            // Kontrol: lingkaran outline, play sebagai lingkaran terisi
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(44.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onToggleShuffle), contentAlignment = Alignment.Center) {
-                    ShuffleIcon(if (isShuffle) Color.White else BpDim, 18.dp)
-                }
-                Box(Modifier.size(52.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onPrev), contentAlignment = Alignment.Center) {
-                    PrevFillIcon(BpLine, 22.dp)
-                }
-                Box(Modifier.size(64.dp).background(Color.White).bounceClick(onPlayPause), contentAlignment = Alignment.Center) {
-                    if (isPlaying) PauseFillIcon(BpBg, 24.dp) else PlayFillIcon(BpBg, 24.dp)
-                }
-                Box(Modifier.size(52.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onNext), contentAlignment = Alignment.Center) {
-                    NextFillIcon(BpLine, 22.dp)
-                }
-                Box(Modifier.size(44.dp).border(1.dp, BpLine, RoundedCornerShape(0.dp)).bounceClick(onToggleRepeat), contentAlignment = Alignment.Center) {
-                    RepeatIcon(if (repeatMode != Player.REPEAT_MODE_OFF) Color.White else BpDim, 18.dp, repeatMode == Player.REPEAT_MODE_ONE)
-                }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text("CURSOR: " + formatClock(positionMs), color = BpLine, fontFamily = mono, fontSize = 11.sp)
+                Spacer(Modifier.weight(1f))
+                Text("DIM: " + (durationMs / 1000) + "s", color = BpDim, fontFamily = mono, fontSize = 11.sp)
             }
 
-            // Pill outline: like, lirik, tambah playlist
+            // Transport kotak
             Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Text(
-                    if (isFavorite) "[ LIKED ]" else "[ LIKE ]",
-                    color = BpLine, fontFamily = mono, fontSize = 11.sp,
-                    modifier = Modifier.border(1.dp, BpLine, RoundedCornerShape(0.dp)).noRippleClickable(onToggleFavorite).padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-                Text(
-                    if (showLyrics) "[ LYRICS ON ]" else "[ LYRICS ]",
-                    color = BpLine, fontFamily = mono, fontSize = 11.sp,
-                    modifier = Modifier.border(1.dp, BpLine, RoundedCornerShape(0.dp)).noRippleClickable { showLyrics = !showLyrics }.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-                Text(
-                    "[ + PLAYLIST ]",
-                    color = BpLine, fontFamily = mono, fontSize = 11.sp,
-                    modifier = Modifier.border(1.dp, BpLine, RoundedCornerShape(0.dp)).noRippleClickable(onAddToPlaylistClick).padding(horizontal = 10.dp, vertical = 6.dp)
-                )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BpButton("< PREV", false, onPrev, Modifier.weight(1f))
+                BpButton(if (isPlaying) "PAUSE" else "PLAY", true, onPlayPause, Modifier.weight(1f))
+                BpButton("NEXT >", false, onNext, Modifier.weight(1f))
+            }
+
+            // Pill utilitas
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BpButton(if (isFavorite) "[ LIKED ]" else "[ LIKE ]", false, onToggleFavorite, Modifier.weight(1f), compact = true)
+                BpButton(if (showLyrics) "[ LYRICS ON ]" else "[ LYRICS ]", showLyrics, { showLyrics = !showLyrics }, Modifier.weight(1f), compact = true)
+                BpButton("[ + PLAYLIST ]", false, onAddToPlaylistClick, Modifier.weight(1f), compact = true)
+                BpButton(if (isShuffle) "[ SHF ON ]" else "[ SHF ]", isShuffle, onToggleShuffle, Modifier.weight(1f), compact = true)
+                BpButton(if (repeatMode != Player.REPEAT_MODE_OFF) "[ RPT ON ]" else "[ RPT ]", repeatMode != Player.REPEAT_MODE_OFF, onToggleRepeat, Modifier.weight(1f), compact = true)
             }
 
             // Footer Up Next
