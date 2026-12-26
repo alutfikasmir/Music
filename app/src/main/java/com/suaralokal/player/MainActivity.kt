@@ -4554,12 +4554,12 @@ private fun PlaylistsScreen(
             Box(
                 modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showCreate = true },
                 contentAlignment = Alignment.Center
-            ) { Text(tr(R.string.new), color = TextPrimary, fontSize = AppType.Body, fontWeight = FontWeight.Medium) }
+            ) { Text(tr(R.string.label_new), color = TextPrimary, fontSize = AppType.Body, fontWeight = FontWeight.Medium) }
             Box(Modifier.width(GlassBorderWidth).height(18.dp).background(GlassBorder))
             Box(
                 modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(AppRadius.pill)).bounceClick(onImportClick),
                 contentAlignment = Alignment.Center
-            ) { Text(tr(R.string.import), color = TextPrimary, fontSize = AppType.Body, fontWeight = FontWeight.Medium) }
+            ) { Text(tr(R.string.label_import), color = TextPrimary, fontSize = AppType.Body, fontWeight = FontWeight.Medium) }
             Box(Modifier.width(GlassBorderWidth).height(18.dp).background(GlassBorder))
             Box(
                 modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(AppRadius.pill)).bounceClick { showExportChoice = true },
@@ -6336,7 +6336,7 @@ private fun FullSongListSheet(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             if (sortOption == null) SortIcon(tint = TextPrimary, size = 13.dp) else ArrowIcon(tint = TextPrimary, size = 11.dp, up = sortAsc)
-                            Text(sortOption?.label ?: tr(R.string.default), color = TextPrimary, fontSize = AppType.Label)
+                            Text(sortOption?.label ?: tr(R.string.label_default), color = TextPrimary, fontSize = AppType.Label)
                         }
                     }
 
