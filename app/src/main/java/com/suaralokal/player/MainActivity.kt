@@ -7418,10 +7418,10 @@ private fun NowPlayingFullScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(tr(R.string.up_next), color = TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(
-                                tr(R.string.songs_drag_handle_to_reorder, queue.size),
+                                tr(R.string.up_next_count, queue.size),
                                 color = TextMuted,
                                 fontSize = AppType.Body,
                                 maxLines = 1,
@@ -7462,14 +7462,13 @@ private fun NowPlayingFullScreen(
                                 softWrap = false,
                                 modifier = Modifier.noRippleClickable { confirmClearQueue = true }
                             )
-                            Text(
-                                tr(R.string.close),
-                                color = TextMuted,
-                                fontSize = AppType.Body,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.noRippleClickable { showUpNext = false }
-                            )
+                            ZineButton(
+                                onClick = { showUpNext = false },
+                                modifier = Modifier.size(40.dp),
+                                borderWidth = 0.dp
+                            ) {
+                                CloseIcon(tint = TextMuted, size = 16.dp)
+                            }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
