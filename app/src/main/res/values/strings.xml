@@ -78,8 +78,8 @@
     <string name="queue">Queue +</string>
     <string name="remove_from_playlist">Remove from playlist</string>
     <string name="playlists">Playlists</string>
-    <string name="new">New</string>
-    <string name="import">Import</string>
+    <string name="label_new">New</string>
+    <string name="label_import">Import</string>
     <string name="export">Export</string>
     <string name="playlists_2">%1$s playlists</string>
     <string name="create_playlist">Create playlist</string>
@@ -127,7 +127,7 @@
     <string name="track_order">Track order</string>
     <string name="sort_album_tracks">Sort album tracks</string>
     <string name="see_all">See all %1$s</string>
-    <string name="default">Default</string>
+    <string name="label_default">Default</string>
     <string name="type_song_artist_or_album">Type song, artist, or album...</string>
     <string name="start_typing_to_search_songs_albums">Start typing to search songs, albums &amp; artists</string>
     <string name="no_results_for">No results for \"%1$s\"</string>
