@@ -140,6 +140,7 @@
     <string name="find">[FIND]</string>
     <string name="up_next">Up next</string>
     <string name="songs_drag_handle_to_reorder">%1$s songs • Drag handle to reorder</string>
+    <string name="up_next_count">%1$d songs</string>
     <string name="current">Current</string>
     <string name="clear">Clear</string>
     <string name="close">Close</string>
