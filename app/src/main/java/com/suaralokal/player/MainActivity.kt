@@ -157,6 +157,12 @@ import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
 
 // Flag uji: set false untuk mematikan background palette di Now Playing default/glass (uji A/B lag Up Next)
 private const val NP_PALETTE_BACKGROUND_ENABLED = true
@@ -1269,6 +1275,68 @@ private suspend fun extractDominantColor(context: Context, uri: Uri?): Color? = 
             (bSum / count).toInt().coerceIn(70, 235)
         ).also { result -> synchronized(dominantColorCache) { dominantColorCache[cacheKey] = result } }
     }.getOrNull()
+}
+
+// ===== Transisi Mini Player <-> Now Playing (shared element) & helper motion =====
+private class NpSharedScopes(
+    val shared: SharedTransitionScope,
+    val vis: AnimatedVisibilityScope
+)
+
+private val LocalNpShared = staticCompositionLocalOf<NpSharedScopes?> { null }
+
+private val NpBoundsTransform = BoundsTransform { _, _ ->
+    tween(360, easing = FastOutSlowInEasing)
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.npSharedContainer(): Modifier {
+    val s = LocalNpShared.current ?: return this
+    return with(s.shared) {
+        this@npSharedContainer.sharedBounds(
+            sharedContentState = rememberSharedContentState(key = "np-container"),
+            animatedVisibilityScope = s.vis,
+            boundsTransform = NpBoundsTransform
+        )
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun Modifier.npSharedCover(songId: Any): Modifier {
+    val s = LocalNpShared.current ?: return this
+    return with(s.shared) {
+        this@npSharedCover.sharedElement(
+            sharedContentState = rememberSharedContentState(key = "np-cover-$songId"),
+            animatedVisibilityScope = s.vis,
+            boundsTransform = NpBoundsTransform
+        )
+    }
+}
+
+// Stagger hanya sekali per key (first load / kunjungan tab baru). index < 0 = tanpa animasi.
+private val staggerSeen = HashSet<String>()
+
+@Composable
+private fun Modifier.staggerIn(key: String, index: Int): Modifier {
+    val firstTime = remember(key) { staggerSeen.add(key) }
+    val progress = remember(key) { Animatable(if (firstTime && index in 0..9) 0f else 1f) }
+    LaunchedEffect(key) {
+        if (progress.value == 0f) {
+            delay(index.coerceIn(0, 9) * 40L)
+            progress.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+        }
+    }
+    return this.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 16.dp.toPx()
+    }
+}
+
+@Composable
+private fun StaggerIn(key: String, index: Int, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().staggerIn(key, index)) { content() }
 }
 
 private fun Modifier.bounceClick(onClick: () -> Unit): Modifier = bounceClickPressable(onClick, null)
@@ -2415,9 +2483,26 @@ private fun MusicAppRoot(
     val bottomInset = (if (currentSong != null) 168.dp else 94.dp) + navBottomInset
     val detailBottomInset = (if (currentSong != null) 98.dp else 24.dp) + navBottomInset
 
+    SharedTransitionLayout {
+    val npDepth by animateFloatAsState(
+        targetValue = if (showNowPlaying) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        label = "npDepth"
+    )
+    val npScrim by animateFloatAsState(
+        targetValue = if (showNowPlaying) 0.4f else 0f,
+        animationSpec = tween(360, easing = FastOutSlowInEasing),
+        label = "npScrim"
+    )
+    val dockNavAlpha by animateFloatAsState(
+        targetValue = if (showNowPlaying) 0f else 1f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "dockNavAlpha"
+    )
     Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
         AnimatedContent(
             targetState = activeTab,
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = npDepth; scaleY = npDepth },
             transitionSpec = { tabSlideTransform(forward = targetState.index > initialState.index) },
             label = "TabTransition"
         ) { tab ->
@@ -2814,6 +2899,14 @@ private fun MusicAppRoot(
             }
         }
 
+        if (npScrim > 0f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = npScrim }
+                    .background(Color.Black)
+            )
+        }
         val isDetailOpen = selectedPlaylist != null || selectedArtist != null || selectedAlbum != null
         if (!isDetailOpen) {
             StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
@@ -2893,6 +2986,7 @@ private fun MusicAppRoot(
             ) {
                 if (showMiniPlayer) {
                     lastShownSong?.let { song ->
+                        CompositionLocalProvider(LocalNpShared provides NpSharedScopes(this@SharedTransitionLayout, this@AnimatedVisibility)) {
                         MiniPlayerBar(
                             song = song,
                             controller = controller,
@@ -2902,6 +2996,7 @@ private fun MusicAppRoot(
                             onPrev = { controller?.seekToPrevious() },
                             onNext = { controller?.seekToNext() }
                         )
+                        }
                     }
                 }
                 if (showMiniPlayer && showBottomNav) {
@@ -2916,16 +3011,22 @@ private fun MusicAppRoot(
                     }
                 }
                 if (showBottomNav) {
-                    BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
+                    Box(Modifier.graphicsLayer {
+                        alpha = dockNavAlpha
+                        translationY = (1f - dockNavAlpha) * 12.dp.toPx()
+                    }) {
+                        BottomNavBar(activeTab = activeTab, onSelect = { activeTab = it })
+                    }
                 }
             }
         }
 
         AnimatedVisibility(
             visible = showNowPlaying && currentSong != null,
-            enter = slideInVertically(MotionTween) { it },
-            exit = slideOutVertically(MotionTween) { it }
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(200))
         ) {
+            CompositionLocalProvider(LocalNpShared provides NpSharedScopes(this@SharedTransitionLayout, this@AnimatedVisibility)) {
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = activeTypography()) {
             ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = activeHeaderFontFamily())) {
             currentSong?.let { song ->
@@ -3003,7 +3104,9 @@ private fun MusicAppRoot(
             }
             }
             }
+            }
         }
+    }
     }
 
     actionSheetSong?.let { song ->
@@ -3361,23 +3464,35 @@ private fun HomeScreen(
         }
 
         if (favorites.isNotEmpty()) item(key = "home_fav") {
+            StaggerIn("home_fav", 1) {
             SongShelfLimited(tr(R.string.favorites), currentSongId, favorites.take(5), favorites.size, { onSongClick(favorites, it, tr(R.string.favorites)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.favorites), favorites)
             }
+        
+            }
         }
         if (mostPlayed.isNotEmpty()) item(key = "home_most") {
+            StaggerIn("home_most", 2) {
             SongShelfLimited(tr(R.string.most_played), currentSongId, mostPlayed.take(5), mostPlayed.size, { onSongClick(mostPlayed, it, tr(R.string.most_played)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.most_played), mostPlayed)
             }
+        
+            }
         }
         if (recentSongs.isNotEmpty()) item(key = "home_recent") {
+            StaggerIn("home_recent", 3) {
             SongShelfLimited(tr(R.string.recently_played), currentSongId, recentSongs.take(5), recentSongs.size, { onSongClick(recentSongs, it, tr(R.string.recently_played)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.recently_played), recentSongs)
             }
+        
+            }
         }
         if (recentlyAdded.isNotEmpty()) item(key = "home_added") {
+            StaggerIn("home_added", 4) {
             SongShelfLimited(tr(R.string.recently_added), currentSongId, recentlyAdded.take(5), recentlyAdded.size, { onSongClick(recentlyAdded, it, tr(R.string.recently_added)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.recently_added), recentlyAdded)
+            }
+        
             }
         }
     }
@@ -6636,6 +6751,7 @@ private fun MiniPlayerBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .npSharedContainer()
             // Swiss, Cassette, Zine, Terminal, Blueprint: progres selebar dock di tepi atas, warna aksen tema
             .drawWithContent {
                 drawContent()
@@ -6705,6 +6821,7 @@ private fun MiniPlayerBar(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
+                        .npSharedCover(song.id)
                         .clip(RoundedCornerShape(if (CassetteEnabled) 4.dp else 0.dp))
                         .border(1.dp, GlassBorder, RoundedCornerShape(if (CassetteEnabled) 4.dp else 0.dp))
                         .background(SurfaceElevated),
@@ -6730,6 +6847,7 @@ private fun MiniPlayerBar(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
+                        .npSharedCover(song.id)
                         .graphicsLayer { rotationZ = if (VinylEnabled && isPlaying) miniVinylAngle else 0f }
                         .clip(CircleShape)
                         .background(SurfaceElevated),
@@ -6856,7 +6974,7 @@ private fun BottomNavBar(activeTab: AppTab, onSelect: (AppTab) -> Unit) {
                 spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
             } else {
                 spring(
-                    dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.78f,
+                    dampingRatio = if (ExpressiveEnabled) Spring.DampingRatioMediumBouncy else 0.85f,
                     stiffness = Spring.StiffnessMediumLow
                 )
             },
@@ -7125,6 +7243,7 @@ private fun NowPlayingFullScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .npSharedContainer()
             .graphicsLayer {
                 translationY = animatedNpDragY
                 shadowElevation = if (animatedNpDragY > 1f) 24.dp.toPx() * npDragProgress else 0f
@@ -12066,6 +12185,7 @@ private fun BoxScope.DefaultNowPlaying(
                                 .fillMaxWidth(0.88f)
                                 .widthIn(max = 360.dp)
                                 .aspectRatio(1f)
+                                .npSharedCover(song.id)
                                 .graphicsLayer {
                                     translationX = coverAnimX
                                     rotationZ = (coverAnimX / 48f).coerceIn(-4f, 4f)
