@@ -3,6 +3,15 @@
 Pemutar musik Android offline untuk memutar musik lokal dari perangkat Anda. Dibangun dengan Kotlin dan Jetpack Compose, memakai Media3 untuk pemutaran dan Coil untuk artwork.
 
 ## Fitur
+<img width="1080" height="2400" alt="264871" src="https://github.com/user-attachments/assets/59730659-0157-4e5a-b03b-064bb68c8c6b" />
+<img width="1080" height="2400" alt="264872" src="https://github.com/user-attachments/assets/4ac22a83-9d43-41f8-9c14-c884b67a940a" />
+<img width="1080" height="2400" alt="264873" src="https://github.com/user-attachments/assets/f14098b3-4e4e-431f-a798-e9476dcb7248" />
+<img width="1080" height="2400" alt="264874" src="https://github.com/user-attachments/assets/83be637a-7b84-4721-b23e-39c7ebff88e9" />
+<img width="1080" height="2400" alt="264875" src="https://github.com/user-attachments/assets/c68ba7e7-b689-44d0-a3e9-86c32783bda7" />
+<img width="1080" height="2400" alt="264876" src="https://github.com/user-attachments/assets/11de15ff-98b7-48a4-be99-728d7c741a6e" />
+<img width="1080" height="2400" alt="264877" src="https://github.com/user-attachments/assets/5614de8c-958b-4e17-988e-1b15e564e835" />
+<img width="1080" height="2400" alt="264878" src="https://github.com/user-attachments/assets/dd726fba-945b-469f-8732-2ad89aaafc21" />
+
 
 ### Pemutaran
 - Pemutaran musik lokal dengan kontrol play/pause, sebelumnya, berikutnya, shuffle, dan repeat (satu lagu atau semua).
