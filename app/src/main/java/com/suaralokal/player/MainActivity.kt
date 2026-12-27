@@ -4593,6 +4593,9 @@ private fun PlaylistsScreen(
                 letterSpacing = m3eHeaderTracking()
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(44.dp).bounceClick { showCreate = true }, contentAlignment = Alignment.Center) {
+                    PlusIcon(tint = TextPrimary, size = 20.dp)
+                }
                 Box(Modifier.size(44.dp).bounceClick(onImportClick), contentAlignment = Alignment.Center) {
                     ImportIcon(tint = TextPrimary, size = 20.dp)
                 }
