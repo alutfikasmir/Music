@@ -3329,7 +3329,7 @@ private fun HomeScreen(
                                 },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                         ) {
-                            PlayOutlineIcon(tint = fg.copy(alpha = if (hasSongs) 1f else 0.55f), size = 16.dp)
+                            PlayFillIcon(tint = fg.copy(alpha = if (hasSongs) 1f else 0.55f), size = 14.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(tr(R.string.play_now), color = fg.copy(alpha = if (hasSongs) 1f else 0.55f), fontWeight = FontWeight.SemiBold, fontSize = AppType.BodyLarge)
                         }
@@ -8473,6 +8473,9 @@ private fun ConceptMenuRow(
     icon: (@Composable () -> Unit)? = null,
     iconBorderColor: Color? = null,
     plainIcon: Boolean = false,
+    rowPadding: Dp = 6.dp,
+    rowVertical: Dp = 9.dp,
+    textSize: androidx.compose.ui.unit.TextUnit? = null,
     onClick: () -> Unit
 ) {
     val rowInteraction = remember { MutableInteractionSource() }
@@ -8494,7 +8497,7 @@ private fun ConceptMenuRow(
             .clip(RoundedCornerShape(AppRadius.control))
             .background(rowBg)
             .clickable(interactionSource = rowInteraction, indication = null, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 9.dp),
+            .padding(horizontal = rowPadding, vertical = rowVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -8513,7 +8516,7 @@ private fun ConceptMenuRow(
         Text(
             label,
             color = color,
-            fontSize = AppType.BodyLarge,
+            fontSize = textSize ?: AppType.BodyLarge,
             fontWeight = weight,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -8540,6 +8543,8 @@ private fun SongActionSheet(
     onShare: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val sidePad = 20.dp
+    val menuText = 15.sp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -8554,12 +8559,11 @@ private fun SongActionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(top = 10.dp, bottom = 24.dp)
             ) {
+                // Header: cover sejajar sidePad
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -8582,39 +8586,53 @@ private fun SongActionSheet(
                         )
                     }
                 }
+                HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth, modifier = Modifier.padding(horizontal = sidePad))
 
+                // Quick actions (Track List saja)
                 if (!fromNowPlaying) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        QuickCircleAction(tr(R.string.play_next), { PlayNextIcon(TextPrimary, 18.dp) }, Modifier.weight(1f)) { onDismiss(); onPlayNext() }
-                        QuickCircleAction(tr(R.string.add_to_queue), { QueueMinimalIcon(TextPrimary, 18.dp) }, Modifier.weight(1f)) { onDismiss(); onAddToQueue() }
-                        QuickCircleAction(tr(R.string.playlist), { PlusIcon(TextPrimary, 18.dp) }, Modifier.weight(1f)) { onDismiss(); onAddToPlaylist() }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        QuickCircleAction(tr(R.string.play_next), { PlayNextIcon(TextPrimary, 21.dp) }, Modifier.weight(1f)) { onDismiss(); onPlayNext() }
+                        QuickCircleAction(tr(R.string.add_to_queue), { QueueMinimalIcon(TextPrimary, 21.dp) }, Modifier.weight(1f)) { onDismiss(); onAddToQueue() }
+                        QuickCircleAction(tr(R.string.playlist), { PlusIcon(TextPrimary, 21.dp) }, Modifier.weight(1f)) { onDismiss(); onAddToPlaylist() }
                         QuickCircleAction(
                             if (isFavorite) tr(R.string.liked) else tr(R.string.like),
-                            { HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 18.dp) },
+                            { HeartOutlineIcon(if (isFavorite) AccentMint else TextPrimary, isFavorite, 21.dp) },
                             Modifier.weight(1f)
                         ) { onDismiss(); onToggleFavorite() }
                     }
-                    HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
+                    HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth, modifier = Modifier.padding(horizontal = sidePad))
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    // Navigasi
-                    ConceptMenuRow(tr(R.string.go_to_album), TextPrimary, icon = { DiscIcon(TextPrimary, 17.dp) }, plainIcon = true) { onDismiss(); onGoToAlbum() }
-                    ConceptMenuRow(tr(R.string.go_to_artist), TextPrimary, icon = { UserIcon(TextPrimary, 17.dp) }, plainIcon = true) { onDismiss(); onGoToArtist() }
-                    ConceptMenuRow(tr(R.string.track_info), TextPrimary, icon = { InfoIcon(TextPrimary, 17.dp) }, plainIcon = true) { onDismiss(); onTrackInfo() }
-                    HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(top = 6.dp)
+                ) {
+                    // Grup 1: Navigasi
+                    ConceptMenuRow(tr(R.string.go_to_album), TextPrimary, icon = { DiscIcon(TextPrimary, 17.dp) }, plainIcon = true, rowPadding = 0.dp, rowVertical = 13.dp, textSize = menuText) { onDismiss(); onGoToAlbum() }
+                    ConceptMenuRow(tr(R.string.go_to_artist), TextPrimary, icon = { UserIcon(TextPrimary, 17.dp) }, plainIcon = true, rowPadding = 0.dp, rowVertical = 13.dp, textSize = menuText) { onDismiss(); onGoToArtist() }
+                    ConceptMenuRow(tr(R.string.track_info), TextPrimary, icon = { InfoIcon(TextPrimary, 17.dp) }, plainIcon = true, rowPadding = 0.dp, rowVertical = 13.dp, textSize = menuText) { onDismiss(); onTrackInfo() }
+                }
+                HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth, modifier = Modifier.padding(horizontal = sidePad))
 
-                    // Kontrol
-                    ConceptMenuRow(tr(R.string.sleep_timer), TextPrimary, icon = { SleepTimerIcon(TextPrimary, 17.dp) }, plainIcon = true) { onDismiss(); onSleepTimer() }
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(vertical = 6.dp)
+                ) {
+                    // Grup 2: Utilitas
+                    ConceptMenuRow(tr(R.string.sleep_timer), TextPrimary, icon = { SleepTimerIcon(TextPrimary, 17.dp) }, plainIcon = true, rowPadding = 0.dp, rowVertical = 13.dp, textSize = menuText) { onDismiss(); onSleepTimer() }
                     if (fromNowPlaying) {
-                        ConceptMenuRow(tr(R.string.equalizer_settings), TextPrimary, icon = { SettingsOutlineIcon(TextPrimary, 17.dp) }, plainIcon = true) { onDismiss(); onSettings() }
+                        ConceptMenuRow(tr(R.string.equalizer_settings), TextPrimary, icon = { SettingsOutlineIcon(TextPrimary, 17.dp) }, plainIcon = true, rowPadding = 0.dp, rowVertical = 13.dp, textSize = menuText) { onDismiss(); onSettings() }
                     }
-                    HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
+                    ConceptMenuRow(tr(R.string.share_file), TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }, plainIcon = true, rowPadding = 0.dp, rowVertical = 13.dp, textSize = menuText) { onDismiss(); onShare() }
+                }
+                HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth, modifier = Modifier.padding(horizontal = sidePad))
 
-                    // File
-                    ConceptMenuRow(tr(R.string.share_file), TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }, plainIcon = true) { onDismiss(); onShare() }
-                    HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
-                    ConceptMenuRow(tr(R.string.delete_from_device), DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f), plainIcon = true) { onDismiss(); onDelete() }
+                // Grup 3: Destruktif
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = sidePad).padding(vertical = 6.dp)
+                ) {
+                    ConceptMenuRow(tr(R.string.delete_from_device), DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f), plainIcon = true, rowPadding = 0.dp, rowVertical = 13.dp, textSize = menuText) { onDismiss(); onDelete() }
                 }
             }
         }
@@ -8670,7 +8688,7 @@ private fun QuickCircleAction(label: String, icon: @Composable () -> Unit, modif
         label = "QuickActionBg"
     )
     val circleBorder by animateColorAsState(
-        targetValue = if (actionPressed) AccentMint.copy(alpha = 0.45f) else GlassBorder,
+        targetValue = if (actionPressed) AccentMint.copy(alpha = 0.45f) else GlassBorder.copy(alpha = 0.55f),
         animationSpec = tween(120),
         label = "QuickActionBorder"
     )
@@ -9158,7 +9176,7 @@ private fun SettingsEqualizerSheet(
                             Text(tr(R.string.dynamic_color), color = TextPrimary, fontSize = AppType.BodyLarge, fontWeight = FontWeight.Medium)
                             Text(tr(R.string.follow_playing_song_cover), color = TextMuted, fontSize = AppType.Label)
                         }
-                        Switch(checked = useDynamicColor, onCheckedChange = onDynamicColorChange, modifier = Modifier.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(percent = 50)), colors = themedSwitchColors())
+                        FlatToggleSwitch(checked = useDynamicColor, onCheckedChange = onDynamicColorChange)
                     }
                 }
             }
@@ -9170,7 +9188,7 @@ private fun SettingsEqualizerSheet(
                         Text(tr(R.string.hide_short_audio), color = TextPrimary, fontSize = AppType.BodyLarge, fontWeight = FontWeight.SemiBold)
                         Text(tr(R.string.skip_clips_shorter_than_30_seconds), color = TextMuted, fontSize = AppType.Body)
                     }
-                    Switch(checked = hideShortAudio, onCheckedChange = onHideShortChange, modifier = Modifier.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(percent = 50)), colors = themedSwitchColors())
+                    FlatToggleSwitch(checked = hideShortAudio, onCheckedChange = onHideShortChange)
                 }
                     HorizontalDivider(color = GlassBorder, thickness = GlassBorderWidth)
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -9210,8 +9228,9 @@ private fun SettingsEqualizerSheet(
                                 ChevronDownIcon(tint = TextMuted, size = 14.dp)
                             }
                         }
+                        Spacer(Modifier.width(12.dp))
                         // Toggle terpisah: tidak ikut memicu expand
-                        Switch(checked = eqEnabled, onCheckedChange = onEqToggle, modifier = Modifier.border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(percent = 50)), colors = themedSwitchColors())
+                        FlatToggleSwitch(checked = eqEnabled, onCheckedChange = onEqToggle)
                     }
                     if (eqExpanded) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -9603,6 +9622,32 @@ private fun JumpToPlayingIcon(tint: Color, size: Dp) {
         val w = this.size.width; val sw = w * 0.095f
         drawCircle(tint, w * 0.30f, Offset(w * 0.44f, w * 0.44f), style = Stroke(sw))
         drawLine(tint, Offset(w * 0.66f, w * 0.66f), Offset(w * 0.88f, w * 0.88f), sw, StrokeCap.Round)
+    }
+}
+
+// Toggle custom: track + thumb solid, tanpa halo / state layer
+@Composable
+private fun FlatToggleSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val progress by animateFloatAsState(if (checked) 1f else 0f, tween(160), label = "FlatSwitchProgress")
+    val trackColor by animateColorAsState(if (checked) TextPrimary else Color.Transparent, tween(160), label = "FlatSwitchTrack")
+    val thumbColor by animateColorAsState(if (checked) BgMatte else TextMuted, tween(160), label = "FlatSwitchThumb")
+    val trackShape = RoundedCornerShape(50)
+    Box(
+        modifier = modifier
+            .size(width = 52.dp, height = 30.dp)
+            .clip(trackShape)
+            .background(trackColor)
+            .border(1.dp, if (checked) Color.Transparent else TextPrimary.copy(alpha = 0.5f), trackShape)
+            .noRippleClickable { onCheckedChange(!checked) }
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 4.dp)
+                .offset(x = 22.dp * progress)
+                .size(22.dp)
+                .background(thumbColor, CircleShape)
+        )
     }
 }
 
