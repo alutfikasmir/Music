@@ -221,6 +221,13 @@ private fun activeButtonShape(): androidx.compose.ui.graphics.Shape = when {
     else -> CircleShape
 }
 private fun m3eNumFeature(): String? = if (ExpressiveEnabled || SwissEnabled || VinylEnabled || CassetteEnabled || BraunEnabled || ZineEnabled) "tnum" else null
+// Back stack: setiap halaman detail yang dibuka dicatat berurutan (LIFO)
+private sealed interface DetailRoute {
+    data class PlaylistPage(val playlist: CustomPlaylist) : DetailRoute
+    data class ArtistPage(val artist: ArtistGroup) : DetailRoute
+    data class AlbumPage(val album: AlbumGroup) : DetailRoute
+}
+
 private enum class UiStyleMode(val key: String, val label: String) {
     DEFAULT("default", "Glass"),
     M3_EXPRESSIVE("m3_expressive", "M3 Expressive"),
@@ -1804,6 +1811,29 @@ private fun MusicAppRoot(
     var selectedArtist by remember { mutableStateOf<ArtistGroup?>(null) }
     var selectedAlbum by remember { mutableStateOf<AlbumGroup?>(null) }
     var selectedPlaylist by remember { mutableStateOf<CustomPlaylist?>(null) }
+
+    val backStack = remember { mutableStateListOf<DetailRoute>() }
+    fun openRoute(route: DetailRoute) {
+        backStack.add(route)
+        when (route) {
+            is DetailRoute.PlaylistPage -> selectedPlaylist = route.playlist
+            is DetailRoute.ArtistPage -> selectedArtist = route.artist
+            is DetailRoute.AlbumPage -> selectedAlbum = route.album
+        }
+    }
+    // Hanya menutup halaman paling atas (yang terakhir dibuka)
+    fun closeTopRoute() {
+        val top = backStack.removeLastOrNull() ?: return
+        when (top) {
+            is DetailRoute.PlaylistPage -> selectedPlaylist = null
+            is DetailRoute.ArtistPage -> selectedArtist = null
+            is DetailRoute.AlbumPage -> selectedAlbum = null
+        }
+    }
+    fun clearDetailRoutes() {
+        backStack.clear()
+        selectedPlaylist = null; selectedArtist = null; selectedAlbum = null
+    }
     var searchQuery by remember { mutableStateOf("") }
 
     var controller by remember { mutableStateOf<MediaController?>(null) }
@@ -1838,8 +1868,7 @@ private fun MusicAppRoot(
     }
 
     BackHandler(
-        enabled = showNowPlaying || showSettings || selectedPlaylist != null ||
-            selectedArtist != null || selectedAlbum != null ||
+        enabled = showNowPlaying || showSettings || backStack.isNotEmpty() ||
             expandedShelf != null || infoSong != null || addPlaylistSongs != null ||
             confirmDeleteSongs != null || actionSheetSong != null || showSleepTimerSheet ||
             activeTab != AppTab.HOME
@@ -1852,9 +1881,7 @@ private fun MusicAppRoot(
             infoSong != null -> infoSong = null
             showSettings -> showSettings = false
             showNowPlaying -> showNowPlaying = false
-            selectedAlbum != null -> selectedAlbum = null
-            selectedArtist != null -> selectedArtist = null
-            selectedPlaylist != null -> selectedPlaylist = null
+            backStack.isNotEmpty() -> closeTopRoute()
             expandedShelf != null -> expandedShelf = null
             activeTab != AppTab.HOME -> activeTab = AppTab.HOME
         }
@@ -2326,13 +2353,13 @@ private fun MusicAppRoot(
 
     fun openArtistByName(name: String) {
         artists.find { it.name.equals(name, ignoreCase = true) }?.let {
-            selectedAlbum = null; selectedArtist = it; showNowPlaying = false
+            clearDetailRoutes(); openRoute(DetailRoute.ArtistPage(it)); showNowPlaying = false
         }
     }
 
     fun openAlbumByName(name: String) {
         albums.find { it.name.equals(name, ignoreCase = true) }?.let {
-            selectedArtist = null; selectedAlbum = it; showNowPlaying = false
+            clearDetailRoutes(); openRoute(DetailRoute.AlbumPage(it)); showNowPlaying = false
         }
     }
 
@@ -2438,7 +2465,7 @@ private fun MusicAppRoot(
                     onSongLongClick = { actionSheetSong = it },
                     onArtistClick = { openArtistByName(it) },
                     onOpenMixPage = { mix ->
-                        selectedPlaylist = CustomPlaylist(id = "__today_mix__", name = mix.title, songIds = mix.songs.map { it.id })
+                        openRoute(DetailRoute.PlaylistPage(CustomPlaylist(id = "__today_mix__", name = mix.title, songIds = mix.songs.map { it.id })))
                     },
                     onPlayMix = { mix ->
                         if (mix.songs.isNotEmpty()) playQueue(mix.songs, 0, mix.title, shuffle = false)
@@ -2464,8 +2491,8 @@ private fun MusicAppRoot(
                     onShareMultiple = { shareMultipleSongs(it) },
                     onDeleteMultiple = { list -> confirmDeleteSongs = list },
                     onOpenActionSheet = { actionSheetSong = it },
-                    onAlbumClick = { selectedAlbum = it },
-                    onArtistClick = { selectedArtist = it }
+                    onAlbumClick = { openRoute(DetailRoute.AlbumPage(it)) },
+                    onArtistClick = { openRoute(DetailRoute.ArtistPage(it)) }
                 )
 
                 AppTab.PLAYLISTS -> PlaylistsScreen(
@@ -2484,9 +2511,9 @@ private fun MusicAppRoot(
                         }
                     },
                     onOpenFavorites = {
-                        selectedPlaylist = CustomPlaylist(id = "__favorites__", name = tr(R.string.favorites), songIds = favoriteSongs.map { it.id })
+                        openRoute(DetailRoute.PlaylistPage(CustomPlaylist(id = "__favorites__", name = tr(R.string.favorites), songIds = favoriteSongs.map { it.id })))
                     },
-                    onOpenPlaylist = { selectedPlaylist = it },
+                    onOpenPlaylist = { openRoute(DetailRoute.PlaylistPage(it)) },
                     onPlayPlaylist = { list, name, shuffle -> if (list.isNotEmpty()) playQueue(list, 0, name, shuffle = shuffle, isExplicitShuffle = shuffle) },
                     onTogglePinPlaylist = { plId ->
                         if (pinnedPlaylistIds.contains(plId)) {
@@ -2551,8 +2578,8 @@ private fun MusicAppRoot(
                     onShareMultiple = { shareMultipleSongs(it) },
                     onDeleteMultiple = { confirmDeleteSongs = it },
                     onSongMoreClick = { actionSheetSong = it },
-                    onAlbumClick = { selectedAlbum = it },
-                    onArtistClick = { selectedArtist = it },
+                    onAlbumClick = { openRoute(DetailRoute.AlbumPage(it)) },
+                    onArtistClick = { openRoute(DetailRoute.ArtistPage(it)) },
                     onArtistNameClick = { openArtistByName(it) }
                 )
             }
@@ -2659,7 +2686,7 @@ private fun MusicAppRoot(
                     isPlaying = isPlaying,
                     isReadOnly = isSpecial,
                     bottomPadding = detailBottomInset,
-                    onBack = { selectedPlaylist = null },
+                    onBack = { closeTopRoute() },
                     onPlayAll = { if (plSongs.isNotEmpty()) playQueue(plSongs, 0, livePl.name, shuffle = false) },
                     onShuffleAll = { if (plSongs.isNotEmpty()) playQueue(plSongs, 0, livePl.name, shuffle = true, isExplicitShuffle = true) },
                     onSongClick = { list, idx -> playQueue(list, idx, livePl.name, shuffle = isShuffle) },
@@ -2752,7 +2779,7 @@ private fun MusicAppRoot(
                                 pinnedPlaylistIds = updatedPins
                                 savePinnedPlaylistIds(context, updatedPins)
                             }
-                            selectedPlaylist = null
+                            closeTopRoute()
                         }
                     }
                 )
@@ -2770,10 +2797,10 @@ private fun MusicAppRoot(
                     currentSongId = currentSong?.id,
                     isPlaying = isPlaying,
                     bottomPadding = detailBottomInset,
-                    onBack = { selectedArtist = null },
+                    onBack = { closeTopRoute() },
                     onPlayAll = { list -> playQueue(list, 0, artist.name, shuffle = false) },
                     onShuffleAll = { list -> playQueue(list, 0, artist.name, shuffle = true, isExplicitShuffle = true) },
-                    onAlbumClick = { alb -> selectedArtist = null; selectedAlbum = alb },
+                    onAlbumClick = { alb -> openRoute(DetailRoute.AlbumPage(alb)) },
                     onSongClick = { list, idx -> playQueue(list, idx, artist.name, shuffle = isShuffle) },
                     onPlayNext = { playNextSong(it) },
                     onPlayNextMultiple = { playNextMultiple(it) },
@@ -2798,7 +2825,7 @@ private fun MusicAppRoot(
                     currentSongId = currentSong?.id,
                     isPlaying = isPlaying,
                     bottomPadding = detailBottomInset,
-                    onBack = { selectedAlbum = null },
+                    onBack = { closeTopRoute() },
                     onPlayAll = { list -> playQueue(list, 0, album.name, shuffle = false) },
                     onShuffleAll = { list -> playQueue(list, 0, album.name, shuffle = true, isExplicitShuffle = true) },
                     onSongClick = { list, idx -> playQueue(list, idx, album.name, shuffle = isShuffle) },
@@ -5063,6 +5090,22 @@ private fun PlaylistDetailFullScreen(
             }
             .background(BgMatte)
     ) {
+    // Tombol back: lapisan tetap (overlay), tidak ikut ter-scroll
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .zIndex(1f)
+            .statusBarsPadding()
+            .padding(start = 20.dp, top = 10.dp)
+            .size(40.dp)
+            .clip(activeButtonShape())
+            .bounceClick(onBack)
+            .background(GlassFill)
+            .border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()),
+        contentAlignment = Alignment.Center
+    ) {
+        ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
+    }
     LazyColumn(
         state = plListState,
         modifier = Modifier.fillMaxSize(),
@@ -5082,10 +5125,7 @@ private fun PlaylistDetailFullScreen(
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick(onBack).background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
-                        ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
-                    }
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                     Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick { showMenu = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
                         MoreDotsIcon(tint = TextPrimary, size = 16.dp)
                     }
@@ -5648,6 +5688,19 @@ private fun ArtistDetailFullScreen(
             }
             .background(BgMatte)
     ) {
+    // Tombol back: lapisan tetap (overlay), tidak ikut ter-scroll
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .zIndex(1f)
+            .statusBarsPadding()
+            .padding(start = 18.dp, top = 10.dp)
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .bounceClick(onBack),
+        contentAlignment = Alignment.Center
+    ) { ChevronLeftIcon(tint = Color.White, size = 18.dp) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
@@ -5691,16 +5744,6 @@ private fun ArtistDetailFullScreen(
                                 )
                             )
                     )
-                    Box(
-                        modifier = Modifier
-                            .statusBarsPadding()
-                            .padding(start = 18.dp, top = 10.dp)
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .bounceClick(onBack),
-                        contentAlignment = Alignment.Center
-                    ) { ChevronLeftIcon(tint = Color.White, size = 18.dp) }
                 }
 
                 Column(
@@ -5983,6 +6026,22 @@ private fun AlbumDetailFullScreen(
             }
             .background(BgMatte)
     ) {
+    // Tombol back: lapisan tetap (overlay), tidak ikut ter-scroll
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .zIndex(1f)
+            .statusBarsPadding()
+            .padding(start = 20.dp, top = 10.dp)
+            .size(40.dp)
+            .clip(activeButtonShape())
+            .bounceClick(onBack)
+            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+            .border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()),
+        contentAlignment = Alignment.Center
+    ) {
+        ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = bottomPadding)
@@ -6001,12 +6060,7 @@ private fun AlbumDetailFullScreen(
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick(onBack).background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
-                        ChevronLeftIcon(tint = TextPrimary, size = 18.dp)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(52.dp))
                 AlbumArtBox(uri = album.artUri, size = 196.dp, radius = AppRadius.thumbLg)
                 Spacer(Modifier.height(14.dp))
                 Text(album.name, color = TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
