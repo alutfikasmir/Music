@@ -32,6 +32,9 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+        freeCompilerArgs += listOf(
+            "-opt-in=androidx.compose.animation.ExperimentalSharedTransitionApi"
+        )
     }
 
     buildFeatures {
@@ -53,6 +56,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.palette:palette-ktx:1.0.0")
+    
 
     // Media3 (ExoPlayer + MediaSessionService)
     implementation("androidx.media3:media3-exoplayer:1.4.0")
