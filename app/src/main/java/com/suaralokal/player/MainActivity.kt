@@ -5750,7 +5750,7 @@ private fun ArtistDetailFullScreen(
                     }
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(340.dp)
+                    modifier = Modifier.fillMaxWidth().height(400.dp)
                 ) {
                     if (artist.artUri != null) {
                         AsyncImage(
@@ -5794,6 +5794,7 @@ private fun ArtistDetailFullScreen(
                                 artist.name,
                                 color = TextPrimary,
                                 fontSize = AppType.Hero,
+                                lineHeight = 42.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
