@@ -137,6 +137,7 @@
     <string name="sort_album_tracks">Sort album tracks</string>
     <string name="see_all">See all %1$s</string>
     <string name="label_default">Default</string>
+    <string name="see_all_link">See all</string>
     <string name="type_song_artist_or_album">Type song, artist, or album...</string>
     <string name="start_typing_to_search_songs_albums">Start typing to search songs, albums &amp; artists</string>
     <string name="no_results_for">No results for \"%1$s\"</string>
