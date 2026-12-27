@@ -3329,7 +3329,7 @@ private fun HomeScreen(
                                 },
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                         ) {
-                            PlayFillIcon(tint = fg.copy(alpha = if (hasSongs) 1f else 0.55f), size = 14.dp)
+                            PlayFillIcon(tint = fg.copy(alpha = if (hasSongs) 1f else 0.55f), size = 16.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(tr(R.string.play_now), color = fg.copy(alpha = if (hasSongs) 1f else 0.55f), fontWeight = FontWeight.SemiBold, fontSize = AppType.BodyLarge)
                         }
