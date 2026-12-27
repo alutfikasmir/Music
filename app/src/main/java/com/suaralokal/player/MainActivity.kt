@@ -5653,7 +5653,6 @@ private fun PlaylistDetailFullScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 // Judul penuh (tanpa potong) yang baris-barisnya dibuat seimbang:
 // mencari lebar paling sempit yang masih menghasilkan jumlah baris yang sama.
 @Composable
@@ -5690,6 +5689,7 @@ private fun BalancedTitle(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ArtistDetailFullScreen(
     artist: ArtistGroup,
@@ -9948,6 +9948,7 @@ private fun sentenceCase(t: String): String =
     if (t.any { it.isLetter() } && t == t.uppercase()) t.lowercase().replaceFirstChar { it.uppercase() } else t
 
 // Judul berjalan (marquee) dengan fading halus di tepi kiri & kanan
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MarqueeTitle(
     text: String,
@@ -9980,7 +9981,7 @@ private fun MarqueeTitle(
             .basicMarquee(
                 iterations = Int.MAX_VALUE,
                 initialDelayMillis = 2500,
-                repeatDelayMillis = 2000,
+                delayMillis = 2000,
                 spacing = androidx.compose.foundation.MarqueeSpacing(32.dp),
                 velocity = 30.dp
             )
