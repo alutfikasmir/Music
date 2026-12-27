@@ -54,6 +54,7 @@
     <string name="play_now">Play now</string>
     <string name="no_songs_found_on_your_device">No songs found on your device. Add audio files or check \"Hide short audio\" in Settings.</string>
     <string name="today_s_mix">Today\'s Mix</string>
+    <string name="made_for_you">Made for you</string>
     <string name="most_played">Most played</string>
     <string name="recently_played">Recently played</string>
     <string name="recently_added">Recently added</string>
@@ -82,6 +83,10 @@
     <string name="label_import">Import</string>
     <string name="export">Export</string>
     <string name="playlists_2">%1$s playlists</string>
+    <plurals name="playlist_count">
+        <item quantity="one">%d playlist</item>
+        <item quantity="other">%d playlists</item>
+    </plurals>
     <string name="create_playlist">Create playlist</string>
     <string name="no_custom_playlists_yet">No custom playlists yet</string>
     <string name="no_favorite_songs_yet">No favorite songs yet.</string>
@@ -121,6 +126,10 @@
     <string name="all_songs_are_already_in_this">All songs are already in this playlist.</string>
     <string name="albums_2">Albums</string>
     <string name="tracks">%1$s tracks</string>
+    <plurals name="track_count">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
     <string name="songs_4">Songs</string>
     <string name="sort_artist_songs">Sort artist songs</string>
     <string name="tracks_2">Tracks</string>
