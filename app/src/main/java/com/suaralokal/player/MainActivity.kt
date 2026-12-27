@@ -1308,7 +1308,7 @@ private fun Modifier.npSharedCover(songId: Any): Modifier {
     val s = LocalNpShared.current ?: return this
     return with(s.shared) {
         this@npSharedCover.sharedElement(
-            sharedContentState = rememberSharedContentState(key = "np-cover-$songId"),
+            rememberSharedContentState(key = "np-cover-$songId"),
             animatedVisibilityScope = s.vis,
             boundsTransform = NpBoundsTransform
         )
