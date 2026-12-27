@@ -3407,22 +3407,22 @@ private fun HomeScreen(
         }
 
         if (favorites.isNotEmpty()) item(key = "home_fav") {
-            SongShelfLimited(tr(R.string.favorites), currentSongId, favorites.take(5), favorites.size, { onSongClick(favorites, it, tr(R.string.favorites)) }, onSongLongClick, onArtistClick) {
+            SongShelfLimited(tr(R.string.favorites), currentSongId, favorites.take(10), favorites.size, { onSongClick(favorites, it, tr(R.string.favorites)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.favorites), favorites)
             }
         }
         if (mostPlayed.isNotEmpty()) item(key = "home_most") {
-            SongShelfLimited(tr(R.string.most_played), currentSongId, mostPlayed.take(5), mostPlayed.size, { onSongClick(mostPlayed, it, tr(R.string.most_played)) }, onSongLongClick, onArtistClick) {
+            SongShelfLimited(tr(R.string.most_played), currentSongId, mostPlayed.take(10), mostPlayed.size, { onSongClick(mostPlayed, it, tr(R.string.most_played)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.most_played), mostPlayed)
             }
         }
         if (recentSongs.isNotEmpty()) item(key = "home_recent") {
-            SongShelfLimited(tr(R.string.recently_played), currentSongId, recentSongs.take(5), recentSongs.size, { onSongClick(recentSongs, it, tr(R.string.recently_played)) }, onSongLongClick, onArtistClick) {
+            SongShelfLimited(tr(R.string.recently_played), currentSongId, recentSongs.take(10), recentSongs.size, { onSongClick(recentSongs, it, tr(R.string.recently_played)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.recently_played), recentSongs)
             }
         }
         if (recentlyAdded.isNotEmpty()) item(key = "home_added") {
-            SongShelfLimited(tr(R.string.recently_added), currentSongId, recentlyAdded.take(5), recentlyAdded.size, { onSongClick(recentlyAdded, it, tr(R.string.recently_added)) }, onSongLongClick, onArtistClick) {
+            SongShelfLimited(tr(R.string.recently_added), currentSongId, recentlyAdded.take(10), recentlyAdded.size, { onSongClick(recentlyAdded, it, tr(R.string.recently_added)) }, onSongLongClick, onArtistClick) {
                 onOpenFullList(tr(R.string.recently_added), recentlyAdded)
             }
         }
@@ -5128,8 +5128,10 @@ private fun PlaylistDetailFullScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                    Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick { showMenu = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
-                        MoreDotsIcon(tint = TextPrimary, size = 16.dp)
+                    if (playlist.id != "__today_mix__") {
+                        Box(modifier = Modifier.size(40.dp).clip(activeButtonShape()).bounceClick { showMenu = true }.background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), activeButtonShape()), contentAlignment = Alignment.Center) {
+                            MoreDotsIcon(tint = TextPrimary, size = 16.dp)
+                        }
                     }
                 }
 
@@ -5141,23 +5143,51 @@ private fun PlaylistDetailFullScreen(
                 Text(tr(R.string.songs_3, songs.size, durationLabel), color = TextMuted, fontSize = AppType.Body)
                 Spacer(Modifier.height(18.dp))
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Satu baris: "Tracks • Sort ▾" (kiri) dan Shuffle bulat + Play pill (kanan)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Row(
-                        modifier = Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(AppRadius.pill)).bounceClick(onPlayAll).background(AccentMint),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).bounceClick { showSortSheet = true },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        PlayFillIcon(tint = OnAccent, size = 15.dp); Spacer(Modifier.width(8.dp))
-                        Text(tr(R.string.play), color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = AppType.BodyLarge)
+                        Text(tr(R.string.tracks_2), color = TextPrimary, fontSize = AppType.Title, fontWeight = FontWeight.SemiBold)
+                        Text("•", color = TextMuted, fontSize = AppType.Body)
+                        Text(
+                            if (customOrder) tr(R.string.custom_order) else sortOption.label,
+                            color = TextMuted, fontSize = AppType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        ChevronDownIcon(tint = TextMuted, size = 12.dp)
                     }
-                    Row(
-                        modifier = Modifier.weight(1f).height(48.dp)
-                            
-                            .clip(RoundedCornerShape(AppRadius.pill)).bounceClick(onShuffleAll)
-                            .background(GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
-                    ) {
-                        ShuffleIcon(tint = TextPrimary, size = 16.dp); Spacer(Modifier.width(8.dp))
-                        Text(tr(R.string.shuffle), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = AppType.BodyLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier.size(48.dp).bounceClick(onShuffleAll),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier.size(42.dp).clip(CircleShape)
+                                    .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill)
+                                    .border(GlassBorderWidth, glassBorderBrush(), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) { ShuffleIcon(tint = TextPrimary, size = 18.dp) }
+                        }
+                        Box(
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).bounceClick(onPlayAll),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                modifier = Modifier.height(42.dp).clip(RoundedCornerShape(AppRadius.pill))
+                                    .background(AccentMint).padding(horizontal = 18.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PlayFillIcon(tint = OnAccent, size = 14.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(tr(R.string.play), color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = AppType.BodyLarge)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -5454,11 +5484,10 @@ private fun PlaylistDetailFullScreen(
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(playlist.name, color = TextPrimary, fontSize = AppType.Title, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                 if (!isReadOnly) {
-                    ConceptMenuRow(tr(R.string.add_songs_to_playlist), TextPrimary, FontWeight.SemiBold, { PlusIcon(TextPrimary, 17.dp) }) { showMenu = false; showAddSongs = true }
+                    PlainMenuRow(tr(R.string.add_songs_to_playlist), TextPrimary, FontWeight.SemiBold, { PlusIcon(TextPrimary, 17.dp) }) { showMenu = false; showAddSongs = true }
                 }
-                ConceptMenuRow(tr(R.string.sort_songs), TextPrimary, icon = { SortIcon(TextPrimary, 17.dp) }) { showMenu = false; showSortSheet = true }
                 if (!isReadOnly && songs.size > 1) {
-                    ConceptMenuRow(tr(R.string.reorder_songs), TextPrimary, icon = { DragHandleIcon(TextPrimary, 17.dp) }) {
+                    PlainMenuRow(tr(R.string.reorder_songs), TextPrimary, icon = { DragHandleIcon(TextPrimary, 17.dp) }) {
                         showMenu = false
                         selectedIds = emptySet()
                         customOrder = true
@@ -5466,9 +5495,9 @@ private fun PlaylistDetailFullScreen(
                     }
                 }
                 if (!isReadOnly) {
-                    ConceptMenuRow(tr(R.string.export_playlist), TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }) { showMenu = false; showExportSingle = true }
-                    ConceptMenuRow(tr(R.string.rename_playlist), TextPrimary, icon = { EditIcon(TextPrimary, 17.dp) }) { showMenu = false; showRename = true }
-                    ConceptMenuRow(tr(R.string.delete_playlist), DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) { showMenu = false; showDeleteConfirm = true }
+                    PlainMenuRow(tr(R.string.export_playlist), TextPrimary, icon = { ShareIcon(TextPrimary, 17.dp) }) { showMenu = false; showExportSingle = true }
+                    PlainMenuRow(tr(R.string.rename_playlist), TextPrimary, icon = { EditIcon(TextPrimary, 17.dp) }) { showMenu = false; showRename = true }
+                    PlainMenuRow(tr(R.string.delete_playlist), DangerRed, FontWeight.Medium, { TrashIcon(DangerRed, 17.dp) }, iconBorderColor = DangerRed.copy(alpha = 0.35f)) { showMenu = false; showDeleteConfirm = true }
                 }
             }
                     }
@@ -6264,7 +6293,25 @@ private fun SongShelfLimited(
 ) {
     val shelfHaptic = LocalHapticFeedback.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, color = TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                title, color = TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp)
+            )
+            Row(
+                modifier = Modifier.defaultMinSize(minHeight = 44.dp).bounceClick(onViewAll),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(tr(R.string.see_all_link), color = TextMuted, fontSize = AppType.Body, fontWeight = FontWeight.Medium)
+                ChevronRightIcon(tint = TextMuted, size = 14.dp)
+            }
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             items(songs.size, key = { "${title}_${songs[it].id}" }) { idx ->
                 val song = songs[idx]
@@ -6305,20 +6352,6 @@ private fun SongShelfLimited(
                     Spacer(Modifier.height(8.dp))
                     Text(song.title, color = if (isActive) AccentMint else TextPrimary, fontSize = AppType.Body, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable { onSongClick(idx) })
                     Text(song.artist, color = TextMuted, fontSize = AppType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable { onArtistClick(song.artist) })
-                }
-            }
-            if (totalCount > 5) {
-                item(key = "${title}_all") {
-                    Column(
-                        modifier = Modifier.width(114.dp).height(132.dp)
-                            
-                            .clip(RoundedCornerShape(AppRadius.control)).bounceClick(onViewAll)
-                            .background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.control)),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-                    ) {
-                        ChevronRightIcon(tint = TextPrimary, size = 24.dp); Spacer(Modifier.height(8.dp))
-                        Text(tr(R.string.see_all, totalCount), color = TextPrimary, fontSize = AppType.Body, fontWeight = FontWeight.SemiBold)
-                    }
                 }
             }
         }
@@ -6405,8 +6438,7 @@ private fun FullSongListSheet(
                                     sortAsc -> sortAsc = false
                                     else -> { sortOption = null; sortAsc = true }
                                 }
-                            }.clip(RoundedCornerShape(AppRadius.pill)).background(if (ExpressiveEnabled) SecondaryContainer else GlassFill).border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            }.defaultMinSize(minHeight = 44.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             if (sortOption == null) SortIcon(tint = TextPrimary, size = 13.dp) else ArrowIcon(tint = TextPrimary, size = 11.dp, up = sortAsc)
@@ -6419,36 +6451,42 @@ private fun FullSongListSheet(
                             .fillMaxWidth()
                             .padding(horizontal = 6.dp)
                             .padding(bottom = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .clip(RoundedCornerShape(AppRadius.pill))
-                                .bounceClick { if (displayed.isNotEmpty()) onPlayAll(displayed) }
-                                .background(AccentMint),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                .bounceClick { if (displayed.isNotEmpty()) onPlayAll(displayed) },
+                            contentAlignment = Alignment.Center
                         ) {
-                            PlayFillIcon(tint = OnAccent, size = 14.dp)
-                            Spacer(Modifier.width(7.dp))
-                            Text(tr(R.string.play), color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = AppType.Body)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                                    .clip(RoundedCornerShape(AppRadius.pill))
+                                    .background(AccentMint),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                PlayFillIcon(tint = OnAccent, size = 14.dp)
+                                Spacer(Modifier.width(7.dp))
+                                Text(tr(R.string.play), color = OnAccent, fontWeight = FontWeight.SemiBold, fontSize = AppType.Body)
+                            }
                         }
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(44.dp)
-                                .clip(RoundedCornerShape(AppRadius.pill))
-                                .bounceClick { if (displayed.isNotEmpty()) onShuffleAll(displayed) }
-                                .background(GlassFill)
-                                .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                                .bounceClick { if (displayed.isNotEmpty()) onShuffleAll(displayed) },
+                            contentAlignment = Alignment.Center
                         ) {
-                            ShuffleIcon(tint = TextPrimary, size = 15.dp)
-                            Spacer(Modifier.width(7.dp))
-                            Text(tr(R.string.shuffle), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = AppType.Body)
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                                    .clip(RoundedCornerShape(AppRadius.pill))
+                                    .background(GlassFill)
+                                    .border(GlassBorderWidth, glassBorderBrush(), RoundedCornerShape(AppRadius.pill)),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                ShuffleIcon(tint = TextPrimary, size = 15.dp)
+                                Spacer(Modifier.width(7.dp))
+                                Text(tr(R.string.shuffle), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = AppType.Body)
+                            }
                         }
                     }
                 }
@@ -8364,6 +8402,17 @@ private fun CassetteNowPlaying(
 }
 
 
+// Baris menu tanpa lingkaran/border di ikon (dipakai di menu ⋮ halaman Playlist)
+@Composable
+private fun PlainMenuRow(
+    label: String,
+    color: Color,
+    weight: FontWeight = FontWeight.Normal,
+    icon: (@Composable () -> Unit)? = null,
+    iconBorderColor: Color? = null,
+    onClick: () -> Unit
+) = ConceptMenuRow(label, color, weight, icon, iconBorderColor, plainIcon = true, onClick = onClick)
+
 @Composable
 private fun ConceptMenuRow(
     label: String,
@@ -8371,6 +8420,7 @@ private fun ConceptMenuRow(
     weight: FontWeight = FontWeight.Normal,
     icon: (@Composable () -> Unit)? = null,
     iconBorderColor: Color? = null,
+    plainIcon: Boolean = false,
     onClick: () -> Unit
 ) {
     val rowInteraction = remember { MutableInteractionSource() }
@@ -8398,7 +8448,7 @@ private fun ConceptMenuRow(
     ) {
         if (icon != null) {
             Box(
-                modifier = Modifier
+                modifier = if (plainIcon) Modifier.size(24.dp) else Modifier
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(if (!ExpressiveEnabled) GlassFill else if (color == DangerRed) M3eDangerContainer else SurfaceElevated)
