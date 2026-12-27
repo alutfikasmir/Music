@@ -129,6 +129,9 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -5651,6 +5654,42 @@ private fun PlaylistDetailFullScreen(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+// Judul penuh (tanpa potong) yang baris-barisnya dibuat seimbang:
+// mencari lebar paling sempit yang masih menghasilkan jumlah baris yang sama.
+@Composable
+private fun BalancedTitle(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        val maxPx = with(density) { maxWidth.roundToPx() }
+        val fullLines = remember(text, style, maxPx) {
+            measurer.measure(AnnotatedString(text), style, constraints = Constraints(maxWidth = maxPx)).lineCount
+        }
+        val balancedPx = remember(text, style, maxPx, fullLines) {
+            var lo = maxPx / 2
+            var hi = maxPx
+            while (lo < hi) {
+                val mid = (lo + hi) / 2
+                val lines = measurer.measure(AnnotatedString(text), style, constraints = Constraints(maxWidth = mid)).lineCount
+                if (lines <= fullLines) hi = mid else lo = mid + 1
+            }
+            hi
+        }
+        Text(
+            text,
+            color = color,
+            style = style,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(with(density) { balancedPx.toDp() })
+        )
+    }
+}
+
 @Composable
 private fun ArtistDetailFullScreen(
     artist: ArtistGroup,
@@ -6100,7 +6139,12 @@ private fun AlbumDetailFullScreen(
                 Spacer(Modifier.height(52.dp))
                 AlbumArtBox(uri = album.artUri, size = 196.dp, radius = AppRadius.thumbLg)
                 Spacer(Modifier.height(14.dp))
-                Text(album.name, color = TextPrimary, fontSize = AppType.Headline, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                BalancedTitle(
+                    album.name,
+                    style = LocalTextStyle.current.merge(TextStyle(fontSize = AppType.Headline, fontWeight = FontWeight.Bold)),
+                    color = TextPrimary,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Text(tr(R.string.songs_2, album.artist, album.songs.size), color = TextMuted, fontSize = AppType.Body)
                 Spacer(Modifier.height(16.dp))
                 // Satu baris: "Tracks • Track order ▾" (kiri) dan Shuffle bulat + Play pill (kanan)
@@ -9903,6 +9947,46 @@ private fun readableAccent(accent: Color): Color {
 private fun sentenceCase(t: String): String =
     if (t.any { it.isLetter() } && t == t.uppercase()) t.lowercase().replaceFirstChar { it.uppercase() } else t
 
+// Judul berjalan (marquee) dengan fading halus di tepi kiri & kanan
+@Composable
+private fun MarqueeTitle(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val fadeWidth = 16.dp
+    Text(
+        text = text,
+        color = color,
+        style = style,
+        maxLines = 1,
+        softWrap = false,
+        modifier = modifier
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val stop = (fadeWidth.toPx() / size.width).coerceIn(0f, 0.45f)
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to Color.Transparent,
+                        stop to Color.Black,
+                        (1f - stop) to Color.Black,
+                        1f to Color.Transparent
+                    ),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                )
+            }
+            .basicMarquee(
+                iterations = Int.MAX_VALUE,
+                initialDelayMillis = 2500,
+                repeatDelayMillis = 2000,
+                spacing = androidx.compose.foundation.MarqueeSpacing(32.dp),
+                velocity = 30.dp
+            )
+    )
+}
+
 private fun Modifier.verticalFade(top: Float, bottom: Float): Modifier = this
     .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
     .drawWithContent {
@@ -12350,11 +12434,11 @@ private fun BoxScope.DefaultNowPlaying(
                             (fadeIn(tween(220)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 4 }) togetherWith
                                 (fadeOut(tween(170)) + slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { -it / 4 })
                         },
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         label = "NpTrackInfo"
                     ) { current ->
                         Column {
-                            Text(current.title, color = TextPrimary, fontSize = if (ExpressiveEnabled) AppType.Display else AppType.Headline, fontWeight = m3eHeaderWeight(), letterSpacing = m3eHeaderTracking(), maxLines = 1, modifier = Modifier.basicMarquee())
+                            MarqueeTitle(current.title, style = TextStyle(fontSize = if (ExpressiveEnabled) AppType.Display else AppType.Headline, fontWeight = m3eHeaderWeight(), letterSpacing = m3eHeaderTracking()), color = TextPrimary, modifier = Modifier.fillMaxWidth())
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(current.artist, color = TextMuted, fontSize = AppType.BodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.noRippleClickable(onArtistClick))
