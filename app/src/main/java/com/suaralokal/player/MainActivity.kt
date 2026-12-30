@@ -6712,7 +6712,7 @@ private fun SearchScreen(
             leadingIcon = { SearchFillIcon(tint = TextMuted, size = 18.dp) },
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
+                autoCorrect = false,
                 keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Search
             ),
