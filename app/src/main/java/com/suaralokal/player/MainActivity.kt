@@ -720,11 +720,15 @@ private val MotionTween = tween<IntOffset>(durationMillis = 280, easing = FastOu
 private val FadeInTween = fadeIn(tween(200, easing = FastOutSlowInEasing))
 private val FadeOutTween = fadeOut(tween(170, easing = FastOutSlowInEasing))
 
-private fun androidx.compose.animation.AnimatedContentTransitionScope<*>.lyricsSwapTransform(): androidx.compose.animation.ContentTransform {
-    return (fadeIn(tween(240, delayMillis = 60, easing = FastOutSlowInEasing)) +
-        slideInVertically(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it / 12 }) togetherWith
+internal var npLastDragDelta = 0f
+
+internal fun androidx.compose.animation.AnimatedContentTransitionScope<*>.lyricsSwapTransform(): androidx.compose.animation.ContentTransform {
+    return (fadeIn(tween(260, delayMillis = 70, easing = FastOutSlowInEasing)) +
+        scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) +
+        slideInVertically(animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { 36 }) togetherWith
         (fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-            slideOutVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 12 }) using
+            scaleOut(targetScale = 0.92f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+            slideOutVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { 24 }) using
         SizeTransform(clip = false)
 }
 
@@ -2490,8 +2494,19 @@ private fun MusicAppRoot(
     val detailBottomInset = (if (currentSong != null) 98.dp else 24.dp) + navBottomInset
 
     Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
+        val npOpen = showNowPlaying && currentSong != null
+        val npProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(npOpen) {
+            if (npOpen) npProgress.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+            else npProgress.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+        }
         AnimatedContent(
             targetState = activeTab,
+            modifier = Modifier.graphicsLayer {
+                val k = npProgress.value
+                scaleX = 1f - 0.04f * k
+                scaleY = 1f - 0.04f * k
+            },
             transitionSpec = { tabSlideTransform(forward = targetState.index > initialState.index) },
             label = "TabTransition"
         ) { tab ->
@@ -2892,6 +2907,12 @@ private fun MusicAppRoot(
         if (!isDetailOpen) {
             StatusBarTopScrim(modifier = Modifier.align(Alignment.TopCenter))
         }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = 0.45f * npProgress.value }
+                .background(Color.Black)
+        )
         // Bottom fade tipis di belakang dock (MiniPlayer + BottomNavBar)
         Box(
             Modifier
@@ -3003,13 +3024,7 @@ private fun MusicAppRoot(
             }
         }
 
-        val npOpen = showNowPlaying && currentSong != null
-        val npProgress = remember { androidx.compose.animation.core.Animatable(0f) }
         var npHeightPx by remember { mutableFloatStateOf(0f) }
-        LaunchedEffect(npOpen) {
-            if (npOpen) npProgress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
-            else npProgress.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
-        }
         if (npOpen || npProgress.value > 0.001f) {
         Box(
             modifier = Modifier
@@ -8017,9 +8032,9 @@ private fun CassetteNowPlaying(
                 if (!showLyrics) {
                     detectVerticalDragGestures(
                         onDragStart = { isNpDragging = true },
-                        onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                        onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx() || npLastDragDelta > 18.dp.toPx()) onDismiss() else npDragY = 0f },
                         onDragCancel = { isNpDragging = false; npDragY = 0f },
-                        onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                        onVerticalDrag = { _, delta -> npLastDragDelta = delta; npDragY = (npDragY + delta).coerceAtLeast(0f) }
                     )
                 }
             },
@@ -10488,9 +10503,9 @@ private fun BoxScope.SwissNowPlaying(
                         if (!showLyrics) {
                             detectVerticalDragGestures(
                                 onDragStart = { isNpDragging = true },
-                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx() || npLastDragDelta > 18.dp.toPx()) onDismiss() else npDragY = 0f },
                                 onDragCancel = { isNpDragging = false; npDragY = 0f },
-                                onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                                onVerticalDrag = { _, delta -> npLastDragDelta = delta; npDragY = (npDragY + delta).coerceAtLeast(0f) }
                             )
                         }
                     }
@@ -10984,9 +10999,9 @@ private fun BoxScope.VinylNowPlaying(
                         if (!showLyrics) {
                             detectVerticalDragGestures(
                                 onDragStart = { isNpDragging = true },
-                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx() || npLastDragDelta > 18.dp.toPx()) onDismiss() else npDragY = 0f },
                                 onDragCancel = { isNpDragging = false; npDragY = 0f },
-                                onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                                onVerticalDrag = { _, delta -> npLastDragDelta = delta; npDragY = (npDragY + delta).coerceAtLeast(0f) }
                             )
                         }
                     },
@@ -11480,9 +11495,9 @@ private fun BoxScope.ExpressiveNowPlaying(
                             if (!showLyrics) {
                                 detectVerticalDragGestures(
                                     onDragStart = { isNpDragging = true },
-                                    onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                                    onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx() || npLastDragDelta > 18.dp.toPx()) onDismiss() else npDragY = 0f },
                                     onDragCancel = { isNpDragging = false; npDragY = 0f },
-                                    onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                                    onVerticalDrag = { _, delta -> npLastDragDelta = delta; npDragY = (npDragY + delta).coerceAtLeast(0f) }
                                 )
                             }
                         },
@@ -12462,9 +12477,9 @@ private fun BoxScope.DefaultNowPlaying(
                         if (!showLyrics) {
                             detectVerticalDragGestures(
                                 onDragStart = { isNpDragging = true },
-                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                                onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx() || npLastDragDelta > 18.dp.toPx()) onDismiss() else npDragY = 0f },
                                 onDragCancel = { isNpDragging = false; npDragY = 0f },
-                                onVerticalDrag = { _, delta -> npDragY = (npDragY + delta).coerceAtLeast(0f) }
+                                onVerticalDrag = { _, delta -> npLastDragDelta = delta; npDragY = (npDragY + delta).coerceAtLeast(0f) }
                             )
                         }
                     },
@@ -13209,7 +13224,7 @@ private fun BraunNowPlaying(
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { isNpDragging = true },
-                    onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                    onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx() || npLastDragDelta > 18.dp.toPx()) onDismiss() else npDragY = 0f },
                     onDragCancel = { isNpDragging = false; npDragY = 0f },
                     onVerticalDrag = { _, d -> npDragY = (npDragY + d).coerceAtLeast(0f) }
                 )
@@ -13548,7 +13563,7 @@ private fun ZineNowPlaying(
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { isNpDragging = true },
-                    onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx()) onDismiss() else npDragY = 0f },
+                    onDragEnd = { isNpDragging = false; if (npDragY > 56.dp.toPx() || npLastDragDelta > 18.dp.toPx()) onDismiss() else npDragY = 0f },
                     onDragCancel = { isNpDragging = false; npDragY = 0f },
                     onVerticalDrag = { _, d -> npDragY = (npDragY + d).coerceAtLeast(0f) }
                 )
