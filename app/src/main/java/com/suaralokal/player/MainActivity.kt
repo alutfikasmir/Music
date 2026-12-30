@@ -125,6 +125,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -716,6 +719,38 @@ private fun GlassFloatingSheet(
 private val MotionTween = tween<IntOffset>(durationMillis = 280, easing = FastOutSlowInEasing)
 private val FadeInTween = fadeIn(tween(200, easing = FastOutSlowInEasing))
 private val FadeOutTween = fadeOut(tween(170, easing = FastOutSlowInEasing))
+
+private fun androidx.compose.animation.AnimatedContentTransitionScope<*>.lyricsSwapTransform(): androidx.compose.animation.ContentTransform {
+    return (fadeIn(tween(240, delayMillis = 60, easing = FastOutSlowInEasing)) +
+        slideInVertically(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it / 12 }) togetherWith
+        (fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+            slideOutVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 12 }) using
+        SizeTransform(clip = false)
+}
+
+@Composable
+private fun SkeletonList(count: Int = 6) {
+    val t = rememberInfiniteTransition(label = "skeleton")
+    val alpha by t.animateFloat(
+        initialValue = 0.35f, targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "skAlpha"
+    )
+    val block = SurfaceElevated.copy(alpha = alpha)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        repeat(count) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(block))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Box(Modifier.width(160.dp).height(14.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.width(100.dp).height(12.dp).clip(RoundedCornerShape(4.dp)).background(block))
+                }
+            }
+        }
+    }
+}
 
 private fun applyThemePalette(
     mode: ThemeMode,
@@ -1790,7 +1825,10 @@ private fun MusicAppRoot(
     var permissionDenied by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasPermission = granted
-        if (!granted) permissionDenied = true
+        if (!granted) {
+            permissionDenied = true
+            LibraryScanning = false
+        }
     }
     LaunchedEffect(Unit) {
         if (!hasPermission) permissionLauncher.launch(requiredPermission)
@@ -2965,10 +3003,19 @@ private fun MusicAppRoot(
             }
         }
 
-        AnimatedVisibility(
-            visible = showNowPlaying && currentSong != null,
-            enter = slideInVertically(MotionTween) { it },
-            exit = slideOutVertically(MotionTween) { it }
+        val npOpen = showNowPlaying && currentSong != null
+        val npProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+        var npHeightPx by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(npOpen) {
+            if (npOpen) npProgress.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow))
+            else npProgress.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
+        }
+        if (npOpen || npProgress.value > 0.001f) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { npHeightPx = it.height.toFloat() }
+                .graphicsLayer { translationY = (1f - npProgress.value) * npHeightPx }
         ) {
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = activeTypography()) {
             ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = activeHeaderFontFamily())) {
@@ -3047,6 +3094,7 @@ private fun MusicAppRoot(
             }
             }
             }
+        }
         }
     }
 
@@ -3359,7 +3407,9 @@ private fun HomeScreen(
             }
         }
 
-        if (totalSongs == 0) {
+        if (totalSongs == 0 && LibraryScanning) {
+            item(key = "home_loading") { SkeletonList() }
+        } else if (totalSongs == 0) {
             item(key = "home_empty") {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
@@ -6630,7 +6680,13 @@ private fun SearchScreen(
     onArtistClick: (ArtistGroup) -> Unit,
     onArtistNameClick: (String) -> Unit
 ) {
-    val trimmed = query.trim()
+    var input by rememberSaveable { mutableStateOf(query) }
+    val debouncedQuery by produceState(initialValue = query, key1 = input) {
+        delay(150)
+        value = input
+    }
+    LaunchedEffect(debouncedQuery) { onQueryChange(debouncedQuery) }
+    val trimmed = debouncedQuery.trim()
     var showAllSongs by remember(trimmed) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
@@ -6647,20 +6703,25 @@ private fun SearchScreen(
         else songs.filter { it.title.contains(trimmed, true) || it.artist.contains(trimmed, true) || it.album.contains(trimmed, true) }
     }
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Text(tr(R.string.search), color = TextPrimary, fontSize = AppType.Hero, fontWeight = m3eHeaderWeight(), letterSpacing = m3eHeaderTracking(), modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp))
         OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
+            value = input,
+            onValueChange = { input = it },
             singleLine = true,
             leadingIcon = { SearchFillIcon(tint = TextMuted, size = 18.dp) },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Search
+            ),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             placeholder = { Text(tr(R.string.type_song_artist_or_album), color = TextMuted, fontSize = AppType.BodyLarge) },
             trailingIcon = {
-                if (query.isNotEmpty()) {
+                if (input.isNotEmpty()) {
                     Box(
-                        modifier = Modifier.size(34.dp).bounceClick { onQueryChange("") }.clip(CircleShape),
+                        modifier = Modifier.size(34.dp).bounceClick { input = "" }.clip(CircleShape),
                         contentAlignment = Alignment.Center
                     ) { CloseIcon(tint = TextMuted, size = 14.dp) }
                 }
@@ -8031,7 +8092,7 @@ private fun CassetteNowPlaying(
         // 2. Transparent Cassette Shell Card (or Lyrics inside cassette window)
         AnimatedContent(
             targetState = showLyrics,
-            transitionSpec = { FadeInTween togetherWith FadeOutTween },
+            transitionSpec = { lyricsSwapTransform() },
             label = "CassetteArtLyrics"
         ) { lyricsMode ->
             if (!lyricsMode) {
@@ -10505,7 +10566,7 @@ private fun BoxScope.SwissNowPlaying(
                 ) {
                     AnimatedContent(
                         targetState = showLyrics,
-                        transitionSpec = { FadeInTween togetherWith FadeOutTween },
+                        transitionSpec = { lyricsSwapTransform() },
                         label = "SwissArtLyrics"
                     ) { lyricsMode ->
                         if (!lyricsMode) {
@@ -10957,7 +11018,7 @@ private fun BoxScope.VinylNowPlaying(
                 // 2. Vinyl Turntable & Animated Tonearm / Lyrics
                 AnimatedContent(
                     targetState = showLyrics,
-                    transitionSpec = { FadeInTween togetherWith FadeOutTween },
+                    transitionSpec = { lyricsSwapTransform() },
                     label = "VinylArtLyrics"
                 ) { lyricsMode ->
                     if (!lyricsMode) {
@@ -11494,10 +11555,7 @@ private fun BoxScope.ExpressiveNowPlaying(
                     )
                     AnimatedContent(
                         targetState = showLyrics,
-                        transitionSpec = {
-                            (fadeIn(tween(240)) + scaleIn(initialScale = 0.94f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))) togetherWith
-                                (fadeOut(tween(180)) + scaleOut(targetScale = 0.96f))
-                        },
+                        transitionSpec = { lyricsSwapTransform() },
                         label = "M3eArtLyrics"
                     ) { lyricsMode ->
                         if (!lyricsMode) {
@@ -12440,7 +12498,7 @@ private fun BoxScope.DefaultNowPlaying(
                     animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
                     label = "CoverSwipeX"
                 )
-                AnimatedContent(targetState = showLyrics, transitionSpec = { FadeInTween togetherWith FadeOutTween }, label = "ArtLyrics") { lyricsMode ->
+                AnimatedContent(targetState = showLyrics, transitionSpec = { lyricsSwapTransform() }, label = "ArtLyrics") { lyricsMode ->
                     if (!lyricsMode) {
                         BreathingCoverArt(
                             trackKey = song.id,
