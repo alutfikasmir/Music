@@ -115,6 +115,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -722,10 +723,53 @@ private val FadeOutTween = fadeOut(tween(170, easing = FastOutSlowInEasing))
 
 internal var npLastDragDelta = 0f
 
+// Status morph artwork: posisi thumbnail mini player -> cover besar Now Playing (varian default)
+internal class NpMorphState {
+    val progress = androidx.compose.animation.core.Animatable(0f)
+    var miniBounds: androidx.compose.ui.geometry.Rect? = null
+    var coverBounds: androidx.compose.ui.geometry.Rect? = null
+    var artUri: android.net.Uri? = null
+}
+internal val npMorph = NpMorphState()
+
+@Composable
+private fun NpArtworkMorphOverlay(panelHeightPx: Float) {
+    val p = npMorph.progress.value
+    if (p <= 0.001f || p >= 0.999f) return
+    val mini = npMorph.miniBounds ?: return
+    val cover = npMorph.coverBounds ?: return
+    val uri = npMorph.artUri ?: return
+    val density = LocalDensity.current
+    // Target ikut bergeser bersama panel (panel naik dari bawah), sehingga morph menyambung ke posisi cover asli
+    val targetTop = cover.top + (1f - p) * panelHeightPx
+    val left = androidx.compose.ui.util.lerp(mini.left, cover.left, p)
+    val top = androidx.compose.ui.util.lerp(mini.top, targetTop, p)
+    val width = androidx.compose.ui.util.lerp(mini.width, cover.width, p)
+    val height = androidx.compose.ui.util.lerp(mini.height, cover.height, p)
+    val radius = androidx.compose.ui.util.lerp(mini.width / 2f, 20f * density.density, p)
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(left.toInt(), top.toInt()) }
+            .requiredSize(with(density) { width.toDp() }, with(density) { height.toDp() })
+            .clip(RoundedCornerShape(with(density) { radius.toDp() }))
+    ) {
+        AsyncImage(
+            model = rememberArtworkRequest(uri, targetSize = 240.dp),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+// Kurva untuk buka-tutup Now Playing: awal cepat, akhir pelan dan halus (tanpa pantulan)
+internal val NpOpenEasing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+internal val NpCloseEasing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 1f, 1f)
+
 internal fun androidx.compose.animation.AnimatedContentTransitionScope<*>.lyricsSwapTransform(): androidx.compose.animation.ContentTransform {
     return (fadeIn(tween(260, delayMillis = 70, easing = FastOutSlowInEasing)) +
-        scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) +
-        slideInVertically(animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { 36 }) togetherWith
+        scaleIn(initialScale = 0.96f, animationSpec = tween(300, easing = NpOpenEasing)) +
+        slideInVertically(animationSpec = tween(300, easing = NpOpenEasing)) { 36 }) togetherWith
         (fadeOut(tween(160, easing = FastOutSlowInEasing)) +
             scaleOut(targetScale = 0.92f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
             slideOutVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { 24 }) using
@@ -2495,10 +2539,11 @@ private fun MusicAppRoot(
 
     Box(modifier = Modifier.fillMaxSize().background(BgMatte)) {
         val npOpen = showNowPlaying && currentSong != null
-        val npProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+        val npProgress = npMorph.progress
+        SideEffect { npMorph.artUri = currentSong?.albumArtUri }
         LaunchedEffect(npOpen) {
-            if (npOpen) npProgress.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
-            else npProgress.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
+            if (npOpen) npProgress.animateTo(1f, tween(440, easing = NpOpenEasing))
+            else npProgress.animateTo(0f, tween(360, easing = NpCloseEasing))
         }
         AnimatedContent(
             targetState = activeTab,
@@ -3030,7 +3075,10 @@ private fun MusicAppRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .onSizeChanged { npHeightPx = it.height.toFloat() }
-                .graphicsLayer { translationY = (1f - npProgress.value) * npHeightPx }
+                .graphicsLayer {
+                    translationY = (1f - npProgress.value) * npHeightPx
+                    alpha = (npProgress.value * 3f).coerceIn(0f, 1f)
+                }
         ) {
             MaterialTheme(colorScheme = MaterialTheme.colorScheme, shapes = MaterialTheme.shapes, typography = activeTypography()) {
             ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = activeHeaderFontFamily())) {
@@ -3111,6 +3159,7 @@ private fun MusicAppRoot(
             }
         }
         }
+        NpArtworkMorphOverlay(panelHeightPx = npHeightPx)
     }
 
     actionSheetSong?.let { song ->
@@ -6943,7 +6992,11 @@ private fun MiniPlayerBar(
             ),
             label = "MiniVinylAngle"
         )
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        val miniInset = with(LocalDensity.current) { 4.dp.toPx() }
+        Box(
+            modifier = Modifier.size(48.dp).onGloballyPositioned { npMorph.miniBounds = it.boundsInRoot().deflate(miniInset) },
+            contentAlignment = Alignment.Center
+        ) {
             if (SwissEnabled || CassetteEnabled || ZineEnabled || sharpCorners) {
                 Box(
                     modifier = Modifier
@@ -7279,7 +7332,7 @@ private fun NowPlayingFullScreen(
     var isNpDragging by isNpDraggingState
     val animatedNpDragY by animateFloatAsState(
         targetValue = npDragY,
-        animationSpec = if (isNpDragging) spring(stiffness = Spring.StiffnessHigh) else if (ExpressiveEnabled) spring(dampingRatio = 0.8f, stiffness = 380f) else spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (isNpDragging) androidx.compose.animation.core.snap() else tween(320, easing = NpOpenEasing),
         label = "NpDragY"
     )
     var upNextDragY by remember { mutableFloatStateOf(0f) }
@@ -7376,6 +7429,9 @@ private fun NowPlayingFullScreen(
             }
             .background(BgMatte, npShape)
     ) {
+        SideEffect {
+            if (SwissEnabled || ZineEnabled || BraunEnabled || CassetteEnabled || VinylEnabled || ExpressiveEnabled || TerminalEnabled || BlueprintEnabled) npMorph.coverBounds = null
+        }
         if (SwissEnabled) {
             SwissNowPlaying(
                 song = song,
@@ -12522,6 +12578,8 @@ private fun BoxScope.DefaultNowPlaying(
                                 .fillMaxWidth(0.88f)
                                 .widthIn(max = 360.dp)
                                 .aspectRatio(1f)
+                                .onGloballyPositioned { npMorph.coverBounds = it.boundsInRoot() }
+                                .graphicsLayer { alpha = if (npMorph.progress.value >= 0.98f) 1f else 0f }
                                 .graphicsLayer {
                                     translationX = coverAnimX
                                     rotationZ = (coverAnimX / 48f).coerceIn(-4f, 4f)
